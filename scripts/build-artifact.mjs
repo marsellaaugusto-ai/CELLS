@@ -11,7 +11,9 @@ const scripts = [...html.matchAll(/<script[^>]*src="\.\/([^"]+)"[^>]*><\/script>
 const styles = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="\.\/([^"]+)"[^>]*>/g)].map((m) => m[1]);
 if (scripts.length !== 1) throw new Error(`Expected one script, got ${scripts.length}: the build was split`);
 
-const js = readFileSync(join(dir, scripts[0]), 'utf8').replace(/<\/script/gi, '<\\/script');
+const js = readFileSync(join(dir, scripts[0]), 'utf8').replace(/<\/script/gi, '<\\/script')
+  // Libraries spell U+FFFD literally inside strings; publishing refuses it raw, the escape means the same.
+  .replace(/\uFFFD/g, '\\uFFFD');
 const css = styles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
 const icon = 'data:image/svg+xml,' + encodeURIComponent(readFileSync('public/favicon.svg', 'utf8'));
 const page = `<title>Cells</title>
