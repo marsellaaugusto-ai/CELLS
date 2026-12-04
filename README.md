@@ -59,6 +59,13 @@ Si ya habías ejecutado `supabase/schema.sql` antes, ejecutalo de nuevo: agrega 
 
 El detalle de qué se conserva está en [`docs/relevamiento-y-hoja-de-ruta.md`](docs/relevamiento-y-hoja-de-ruta.md).
 
+## Usarla con un link de claude.ai
+
+`npm run build:artifact` genera `dist-artifact/cells.html`: la app entera en un solo archivo.
+Se publica como página de claude.ai (con el permiso de descargas, para bajar .xlsx y .csv), igual
+que las demás apps del proyecto. Los libros se guardan en el navegador de cada persona: para
+conservar un trabajo, descargalo como .xlsx.
+
 ## Publicarlo en internet (gratis)
 
 El repositorio es privado, así que GitHub Pages no sirve en el plan gratuito. Usá Vercel, Netlify o Cloudflare Pages:
