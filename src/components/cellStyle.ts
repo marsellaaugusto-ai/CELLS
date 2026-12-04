@@ -2,13 +2,17 @@ import type { CSSProperties } from 'react';
 import type { BorderSide, CellFormat, RichRun, Value } from '../model/types';
 import { alignFor, codeColor } from '../engine/format';
 
-// How a cell's format is drawn on Cells' dark tiles. The stored format is never changed:
+// How a cell's format is drawn on Cells' tiles (dark or light theme). The stored format is never changed:
 // colors from an Excel file (made for white paper) are only adjusted on screen when they
 // would be unreadable, so they go back to Excel exactly as they came.
 
-const TILE = '#222d3a';
-const TEXT = '#dfe6ee';
-const LINE = '#c9d2dc';
+export type ThemeName = 'dark' | 'light';
+
+// Cell background, normal text and fallback line color for each theme.
+const PALETTE = {
+  dark: { tile: '#222d3a', text: '#dfe6ee', line: '#c9d2dc' },
+  light: { tile: '#ffffff', text: '#1b232d', line: '#5b6675' },
+} as const;
 
 function luminance(hex: string) {
   const ch = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -28,15 +32,16 @@ const BORDER_WIDTH: Record<BorderSide['style'], number> = {
   mediumDashed: 2, dashDot: 1, mediumDashDot: 2, dashDotDot: 1, mediumDashDotDot: 2, slantDashDot: 2,
 };
 
-function borderCss(b: BorderSide | undefined, bg: string) {
+function borderCss(b: BorderSide | undefined, bg: string, fallback: string) {
   if (!b) return undefined;
   // CSS has no dash-dot lines; those show as dashes (the stored style keeps Excel's exact one).
   const style = b.style === 'double' ? 'double' : /dot/i.test(b.style) && !/dash/i.test(b.style) ? 'dotted' : b.style === 'hair' ? 'dotted' : /dash/i.test(b.style) ? 'dashed' : 'solid';
-  const color = b.color && contrast(b.color, bg) >= 2 ? b.color : LINE;
+  const color = b.color && contrast(b.color, bg) >= 2 ? b.color : fallback;
   return `${BORDER_WIDTH[b.style]}px ${style} ${color}`;
 }
 
-export function cellLook(v: Value, fmt: CellFormat | undefined): CSSProperties {
+export function cellLook(v: Value, fmt: CellFormat | undefined, theme: ThemeName = 'dark'): CSSProperties {
+  const { tile: TILE, text: TEXT, line: LINE } = PALETTE[theme];
   const align = alignFor(v, fmt);
   const s: CSSProperties = {
     justifyContent: align === 'right' ? 'flex-end' : align === 'center' || align === 'centerContinuous' ? 'center' : 'flex-start',
@@ -66,18 +71,18 @@ export function cellLook(v: Value, fmt: CellFormat | undefined): CSSProperties {
     s.paddingBottom = 4;
   }
   if (fmt.border) {
-    s.borderTop = borderCss(fmt.border.top, bg);
-    s.borderRight = borderCss(fmt.border.right, bg);
-    s.borderBottom = borderCss(fmt.border.bottom, bg);
-    s.borderLeft = borderCss(fmt.border.left, bg);
+    s.borderTop = borderCss(fmt.border.top, bg, LINE);
+    s.borderRight = borderCss(fmt.border.right, bg, LINE);
+    s.borderBottom = borderCss(fmt.border.bottom, bg, LINE);
+    s.borderLeft = borderCss(fmt.border.left, bg, LINE);
   }
   return s;
 }
 
 /** One piece of a mixed-format text (m², a bold word…), readable on the cell's background. */
-export function richRunLook(run: RichRun, fmt: CellFormat | undefined): CSSProperties {
+export function richRunLook(run: RichRun, fmt: CellFormat | undefined, theme: ThemeName = 'dark'): CSSProperties {
   const s: CSSProperties = {};
-  const bg = fmt?.fill ?? TILE;
+  const bg = fmt?.fill ?? PALETTE[theme].tile;
   if (run.bold) s.fontWeight = 700;
   if (run.italic) s.fontStyle = 'italic';
   const deco = [run.underline && 'underline', run.strike && 'line-through'].filter(Boolean).join(' ');

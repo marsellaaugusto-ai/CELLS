@@ -1,0 +1,26 @@
+// Builds Cells as a single HTML page for claude.ai: everything inline, nothing to load.
+// Usage: npm run build:artifact  →  dist-artifact/cells.html
+import { execSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+execSync('npx vite build --mode artifact', { stdio: 'inherit' });
+const dir = 'dist-artifact';
+const html = readFileSync(join(dir, 'index.html'), 'utf8');
+const scripts = [...html.matchAll(/<script[^>]*src="\.\/([^"]+)"[^>]*><\/script>/g)].map((m) => m[1]);
+const styles = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="\.\/([^"]+)"[^>]*>/g)].map((m) => m[1]);
+if (scripts.length !== 1) throw new Error(`Expected one script, got ${scripts.length}: the build was split`);
+
+const js = readFileSync(join(dir, scripts[0]), 'utf8').replace(/<\/script/gi, '<\\/script');
+const css = styles.map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
+const icon = 'data:image/svg+xml,' + encodeURIComponent(readFileSync('public/favicon.svg', 'utf8'));
+const page = `<title>Cells</title>
+<link rel="icon" href="${icon}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>${css}</style>
+<div id="root"></div>
+<script type="module">${js}</script>
+`;
+writeFileSync(join(dir, 'cells.html'), page);
+console.log(`dist-artifact/cells.html: ${(page.length / 1024 / 1024).toFixed(2)} MB`);

@@ -43,11 +43,40 @@ export function toCsv(rows: string[][]): string {
     .join('\r\n');
 }
 
-export function download(filename: string, content: BlobPart, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+type Downloads = { save(req: { filename: string; data: Blob }): Promise<unknown> };
+type ClaudeHost = { use?(name: string): Promise<unknown> };
+
+/**
+ * Hands a generated file to the person. Inside a published claude.ai page the browser can't
+ * download directly, so the page's `downloads` capability asks the viewer to confirm the save;
+ * anywhere else a normal browser download starts.
+ */
+export async function download(filename: string, content: BlobPart, type: string): Promise<void> {
+  const blob = new Blob([content], { type });
+  const host = (window as unknown as { claude?: ClaudeHost }).claude;
+  const downloads = (host?.use ? await host.use('downloads').catch(() => null) : null) as Downloads | null;
+  if (downloads) {
+    try {
+      await downloads.save({ filename, data: blob });
+    } catch {
+      // declined or unavailable: nothing to do, the person stays where they were
+    }
+    return;
+  }
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Opens a link in a new tab with a plain link click (published pages block window.open). */
+export function openLink(href: string) {
+  if (!/^https?:\/\//i.test(href)) return;
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.click();
 }

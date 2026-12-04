@@ -3,7 +3,8 @@ import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/ad
 import type { Sheet, Value } from '../model/types';
 import { isError } from '../model/types';
 import { formatValue } from '../engine/format';
-import { cellLook, richRunLook } from './cellStyle';
+import { openLink } from '../model/csv';
+import { cellLook, richRunLook, type ThemeName } from './cellStyle';
 import { mergedBorder } from '../model/merge';
 
 export interface Selection {
@@ -31,7 +32,8 @@ interface Props {
   approx: Set<string>;
   sel: Selection;
   editing: { initial: string } | null;
-  show: { colHeads: boolean; rowHeads: boolean; formulas: boolean; compact: boolean };
+  show: { colHeads: boolean; rowHeads: boolean; formulas: boolean; compact: boolean; spacing: Spacing };
+  theme: ThemeName;
   actions: GridActions;
   /** Cells where other people have their cursor. */
   peers: { key: string; name: string; color: string }[];
@@ -44,12 +46,14 @@ interface Props {
 export const DEFAULT_COL_W = 112;
 const HEAD_W = 40;
 const HEAD_H = 26;
-const GAP = { normal: 6, compact: 3 };
-const ROW_H = { normal: 32, compact: 26 };
+export type Spacing = 'lines' | 'thin' | 'cards';
+// Pixels between cells for each spacing option (must match --gap in styles.css).
+const GAP: Record<Spacing, number> = { lines: 1, thin: 2, cards: 6 };
+const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, actions, peers, baseFont, onCopy, onPaste }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const [resizing, setResizing] = useState<{ c: number; px: number } | null>(null);
@@ -58,7 +62,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, actions, peers
   const peerAt = new Map(peers.map((p) => [p.key, p]));
 
   const layout = sheet.layout ?? {};
-  const gap = show.compact ? GAP.compact : GAP.normal;
+  const gap = GAP[show.spacing];
   const defaultRowH = show.compact ? ROW_H.compact : ROW_H.normal;
   const hiddenCols = new Set(layout.hiddenCols ?? []);
   const hiddenRows = new Set(layout.hiddenRows ?? []);
@@ -277,7 +281,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, actions, peers
                       height: 'auto',
                       gridRow: merge ? `${r + rowOffset} / span ${merge.r1 - merge.r0 + 1}` : r + rowOffset,
                       gridColumn: merge ? `${c + colOffset} / span ${merge.c1 - merge.c0 + 1}` : c + colOffset,
-                      ...cellLook(v, fmt),
+                      ...cellLook(v, fmt, theme),
                       ...sticky,
                       ...(shadows.length && !active ? { boxShadow: shadows.join(', ') } : {}),
                     }}
@@ -285,7 +289,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, actions, peers
                     onMouseDown={(e) => {
                       if (e.button !== 0) return;
                       if (cell?.link && (e.ctrlKey || e.metaKey)) {
-                        window.open(cell.link, '_blank', 'noopener,noreferrer');
+                        openLink(cell.link);
                         return;
                       }
                       if (editing) return; // the editor's blur commits; then this click selects
@@ -302,7 +306,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, actions, peers
                     ) : cell?.rich && !show.formulas ? (
                       <span>
                         {cell.rich.map((run, i) => (
-                          <span key={i} style={richRunLook(run, fmt)}>
+                          <span key={i} style={richRunLook(run, fmt, theme)}>
                             {run.text}
                           </span>
                         ))}

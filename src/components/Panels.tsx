@@ -9,12 +9,14 @@ import type { CollabState } from '../App';
 import type { ImportReport } from '../io/xlsx';
 import { supabaseUrl } from '../storage/cloud';
 import { Card, PlayIcon, Toggle } from './ui';
+import type { Spacing } from './Grid';
 
 export interface ShowOptions {
   colHeads: boolean;
   rowHeads: boolean;
   formulas: boolean;
   compact: boolean;
+  spacing: Spacing;
 }
 
 export interface PanelProps {
@@ -25,6 +27,8 @@ export interface PanelProps {
   edit(e: Edit): void;
   show: ShowOptions;
   setShow(s: ShowOptions): void;
+  themePref: 'dark' | 'light' | 'system';
+  setThemePref(t: 'dark' | 'light' | 'system'): void;
   chartOn: boolean;
   setChartOn(v: boolean): void;
   recalc(): void;
@@ -55,6 +59,7 @@ export interface PanelProps {
 }
 
 export function ArchivoPanel(p: PanelProps) {
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [name, setName] = useState(p.wb.name);
   const [prevName, setPrevName] = useState(p.wb.name);
   if (p.wb.name !== prevName) {
@@ -86,14 +91,20 @@ export function ArchivoPanel(p: PanelProps) {
               <button type="button" className="name" onClick={() => p.openBook(b.id)}>
                 {b.name}
               </button>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label={`Borrar ${b.name}`}
-                onClick={() => confirm(`¿Borrar "${b.name}"? No se puede deshacer.`) && p.deleteBook(b.id)}
-              >
-                ×
-              </button>
+              {confirming === b.id ? (
+                <>
+                  <button type="button" className="pill danger" onClick={() => { setConfirming(null); p.deleteBook(b.id); }}>
+                    Borrar
+                  </button>
+                  <button type="button" className="pill" onClick={() => setConfirming(null)}>
+                    No
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="icon-btn" aria-label={`Borrar ${b.name}`} onClick={() => setConfirming(b.id)}>
+                  ×
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -197,12 +208,6 @@ export function DatosPanel(p: PanelProps) {
         </div>
         <p>{sortable ? 'Ordena las filas seleccionadas por la primera columna.' : 'Seleccioná varias filas para ordenar.'}</p>
       </Card>
-      <Card title="Qué mostrar">
-        <Toggle on={p.show.colHeads} onChange={(v) => p.setShow({ ...p.show, colHeads: v })}>Letras de columna</Toggle>
-        <Toggle on={p.show.rowHeads} onChange={(v) => p.setShow({ ...p.show, rowHeads: v })}>Números de fila</Toggle>
-        <Toggle on={p.show.formulas} onChange={(v) => p.setShow({ ...p.show, formulas: v })}>Fórmulas en celdas</Toggle>
-        <Toggle on={p.show.compact} onChange={(v) => p.setShow({ ...p.show, compact: v })}>Celdas compactas</Toggle>
-      </Card>
       <Card title="Fijar al desplazarse">
         <Toggle
           on={(p.sheet.layout?.frozen?.rows ?? 0) > 0}
@@ -230,14 +235,14 @@ export function DatosPanel(p: PanelProps) {
 }
 
 const TINTS: { id: Tint; label: string; color: string }[] = [
-  { id: 'none', label: 'Sin color', color: '#222d3a' },
-  { id: 'blue', label: 'Azul', color: '#1d3047' },
-  { id: 'green', label: 'Verde', color: '#1f3a27' },
-  { id: 'teal', label: 'Turquesa', color: '#163a40' },
-  { id: 'orange', label: 'Naranja', color: '#40261a' },
-  { id: 'yellow', label: 'Amarillo', color: '#3d3217' },
-  { id: 'red', label: 'Rojo', color: '#4a2326' },
-  { id: 'purple', label: 'Violeta', color: '#3a1d4a' },
+  { id: 'none', label: 'Sin color', color: 'var(--tile)' },
+  { id: 'blue', label: 'Azul', color: 'var(--tint-blue)' },
+  { id: 'green', label: 'Verde', color: 'var(--tint-green)' },
+  { id: 'teal', label: 'Turquesa', color: 'var(--tint-teal)' },
+  { id: 'orange', label: 'Naranja', color: 'var(--tint-orange)' },
+  { id: 'yellow', label: 'Amarillo', color: 'var(--tint-yellow)' },
+  { id: 'red', label: 'Rojo', color: 'var(--tint-red)' },
+  { id: 'purple', label: 'Violeta', color: 'var(--tint-purple)' },
 ];
 
 const NUM_FMTS: { id: NumFmt; label: string }[] = [
@@ -475,7 +480,7 @@ export function ConectarPanel(p: PanelProps) {
             <div className="field mono" style={{ display: 'flex', alignItems: 'center', fontSize: 12, overflowX: 'auto', whiteSpace: 'nowrap' }}>
               GET {endpoint}
             </div>
-            <button type="button" className="pill" onClick={() => navigator.clipboard.writeText(endpoint)}>
+            <button type="button" className="pill" onClick={() => void navigator.clipboard.writeText(endpoint).catch(() => {})}>
               Copiar dirección
             </button>
             <p>
@@ -531,5 +536,59 @@ function ReportCard({ report, onClose }: { report: ImportReport; onClose(): void
         </>
       )}
     </section>
+  );
+}
+
+const SPACINGS: { id: Spacing; label: string; help: string; gap: number }[] = [
+  { id: 'lines', label: 'Rejilla', help: 'Celdas pegadas con líneas finas, como Excel.', gap: 1 },
+  { id: 'thin', label: 'Fina', help: 'Separación mínima entre celdas.', gap: 2 },
+  { id: 'cards', label: 'Tarjetas', help: 'Celdas separadas, el diseño original.', gap: 4 },
+];
+
+const THEMES: { id: 'light' | 'dark' | 'system'; label: string }[] = [
+  { id: 'light', label: 'Claro' },
+  { id: 'dark', label: 'Oscuro' },
+  { id: 'system', label: 'Automático' },
+];
+
+export function VistaPanel(p: PanelProps) {
+  const spacing = SPACINGS.find((s) => s.id === p.show.spacing) ?? SPACINGS[0];
+  return (
+    <>
+      <Card title="Tema">
+        <div className="choice" role="group" aria-label="Tema">
+          {THEMES.map((t) => (
+            <button key={t.id} type="button" aria-pressed={p.themePref === t.id} onClick={() => p.setThemePref(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <p>Automático sigue la configuración de tu computadora. También podés cambiarlo con el botón de abajo del menú.</p>
+      </Card>
+      <Card title="Espacio entre celdas">
+        <div className="choice" role="group" aria-label="Espacio entre celdas">
+          {SPACINGS.map((s) => (
+            <button key={s.id} type="button" aria-pressed={p.show.spacing === s.id} onClick={() => p.setShow({ ...p.show, spacing: s.id })}>
+              <span className="mini" style={{ gap: s.gap }} aria-hidden="true">
+                {Array.from({ length: 6 }, (_, i) => (
+                  <span key={i} style={{ borderRadius: s.id === 'lines' ? 0 : s.gap }} />
+                ))}
+              </span>
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <p>{spacing.help}</p>
+      </Card>
+      <Card title="Qué mostrar">
+        <Toggle on={p.show.colHeads} onChange={(v) => p.setShow({ ...p.show, colHeads: v })}>Letras de columna</Toggle>
+        <Toggle on={p.show.rowHeads} onChange={(v) => p.setShow({ ...p.show, rowHeads: v })}>Números de fila</Toggle>
+        <Toggle on={p.show.formulas} onChange={(v) => p.setShow({ ...p.show, formulas: v })}>Fórmulas en celdas</Toggle>
+        <Toggle on={p.show.compact} onChange={(v) => p.setShow({ ...p.show, compact: v })}>Filas más bajas</Toggle>
+      </Card>
+      <Card title="Más espacio para la hoja">
+        <p>Hacé clic otra vez en el modo abierto del menú de la izquierda para ocultar este panel.</p>
+      </Card>
+    </>
   );
 }

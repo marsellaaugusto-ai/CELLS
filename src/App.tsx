@@ -24,10 +24,11 @@ import {
   FormatoPanel,
   FormulasPanel,
   GraficosPanel,
+  VistaPanel,
   type PanelProps,
   type ShowOptions,
 } from './components/Panels';
-import { MODES, ModeHead, People, Rail, type ModeId } from './components/ui';
+import { MODES, ModeHead, People, Rail, type ModeId, type Theme } from './components/ui';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'offline';
@@ -39,7 +40,47 @@ const PANELS = {
   formulas: FormulasPanel,
   graficos: GraficosPanel,
   conectar: ConectarPanel,
+  vista: VistaPanel,
 };
+
+type ThemePref = 'dark' | 'light' | 'system';
+
+const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'lines' };
+
+// View preferences are per person and per browser: they live in localStorage.
+function readPref<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writePref(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // private mode or blocked storage: the choice just isn't remembered
+  }
+}
+
+/** The theme to show: the chosen one, or the system's when set to automatic. */
+function useResolvedTheme(pref: ThemePref): Theme {
+  const query = '(prefers-color-scheme: light)';
+  const [systemLight, setSystemLight] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(query).matches);
+  useEffect(() => {
+    const mq = matchMedia(query);
+    const onChange = () => setSystemLight(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const theme: Theme = pref === 'system' ? (systemLight ? 'light' : 'dark') : pref;
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+  return theme;
+}
 
 const bookFrom = (stored: StoredBook) => (stored.state ? new Book(fromBase64(stored.state)) : Book.fromWorkbook(stored.wb));
 
@@ -73,10 +114,22 @@ export default function App() {
   const [sel, setSel] = useState<Selection>({ anchor: { r: 0, c: 0 }, focus: { r: 0, c: 0 } });
   const [editing, setEditing] = useState<{ initial: string } | null>(null);
   const [mode, setMode] = useState<ModeId>('datos');
-  const [show, setShow] = useState<ShowOptions>({ colHeads: true, rowHeads: true, formulas: false, compact: false });
+  const [show, setShowState] = useState<ShowOptions>(() => ({ ...DEFAULT_SHOW, ...readPref('cells:show', {}) }));
+  const setShow = (next: ShowOptions) => {
+    setShowState(next);
+    writePref('cells:show', next);
+  };
+  const [themePref, setThemePrefState] = useState<ThemePref>(() => readPref('cells:theme', 'system'));
+  const setThemePref = (t: ThemePref) => {
+    setThemePrefState(t);
+    writePref('cells:theme', t);
+  };
+  const theme = useResolvedTheme(themePref);
+  const [panelOpen, setPanelOpen] = useState(true);
   const [chartOn, setChartOn] = useState(false);
   const [recalcTick, setRecalcTick] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [deletingSheet, setDeletingSheet] = useState<string | null>(null);
 
   const [ready, setReady] = useState(false);
   const [books, setBooks] = useState<WorkbookSummary[]>([]);
@@ -205,10 +258,10 @@ export default function App() {
         setReport(null);
       }
       refreshBooks();
-    } catch (e) {
-      alert(`No se pudo abrir ${file.name}: ${e instanceof Error ? e.message : e}`);
-    } finally {
       setBusy(null);
+    } catch (e) {
+      // Shown in the Archivo panel; published pages ignore alert().
+      setBusy(`No se pudo abrir ${file.name}: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
@@ -297,6 +350,8 @@ export default function App() {
     edit,
     show,
     setShow,
+    themePref,
+    setThemePref,
     chartOn,
     setChartOn,
     recalc: () => setRecalcTick((t) => t + 1),
@@ -356,21 +411,25 @@ export default function App() {
   const m = MODES[modeIndex];
   const Panel = PANELS[mode];
   const appStyle = {
-    '--mode': m.color,
+    '--mode': theme === 'light' ? m.inkLight : m.color,
     '--mode-strong': m.strong,
-    '--mode-tint': m.tint,
-    '--gap': show.compact ? '3px' : '6px',
-    '--row-h': show.compact ? '26px' : '32px',
+    '--mode-tint': theme === 'light' ? m.tintLight : m.tint,
   } as CSSProperties;
 
   const formulaValue = formulaDraft ?? activeRaw;
 
   return (
-    <div className="app" style={appStyle}>
+    <div className={`app${panelOpen ? '' : ' panel-hidden'}`} data-spacing={show.spacing} style={appStyle}>
       <Rail
         mode={mode}
+        panelOpen={panelOpen}
+        theme={theme}
+        onToggleTheme={() => setThemePref(theme === 'dark' ? 'light' : 'dark')}
         onMode={(id) => {
+          // Clicking the open mode again hides the panel, to give the sheet more room.
+          if (id === mode && panelOpen) return setPanelOpen(false);
           setMode(id);
+          setPanelOpen(true);
           if (id === 'graficos') setChartOn(true);
         }}
       />
@@ -382,12 +441,9 @@ export default function App() {
 
       <main className="main">
         <section className="display" aria-label="Barra de fórmula">
-          <div className="display-strip">
-            <span>Fórmula</span>
-            <span>{rectLabel(rect)}</span>
-          </div>
           <div className="formula">
-            <span className="addr">{activeKey}</span>
+            <span className="addr" title="Celda o rango seleccionado">{rectLabel(rect)}</span>
+            <span className="fx" aria-hidden="true">fx</span>
             <input
               aria-label={`Contenido de ${activeKey}`}
               value={formulaValue}
@@ -422,6 +478,7 @@ export default function App() {
             sel={sel}
             editing={editing}
             show={show}
+            theme={theme}
             actions={actions}
             approx={approx}
             peers={peerMarks}
@@ -472,7 +529,7 @@ export default function App() {
                 onDoubleClick={() => setRenaming(s.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  if (wb.sheets.length > 1 && confirm(`¿Borrar la hoja "${s.name}"?`)) edit({ type: 'deleteSheet', sheetId: s.id });
+                  if (wb.sheets.length > 1) setDeletingSheet(s.id);
                 }}
               >
                 {s.name}
@@ -482,6 +539,17 @@ export default function App() {
           <button type="button" className="tab" aria-label="Nueva hoja" onClick={() => edit({ type: 'addSheet' })}>
             +
           </button>
+          {deletingSheet && (
+            <span className="row" role="alert">
+              <span style={{ fontSize: 13 }}>¿Borrar la hoja «{wb.sheets.find((x) => x.id === deletingSheet)?.name}»?</span>
+              <button type="button" className="pill danger" onClick={() => { edit({ type: 'deleteSheet', sheetId: deletingSheet }); setDeletingSheet(null); }}>
+                Borrar
+              </button>
+              <button type="button" className="pill" onClick={() => setDeletingSheet(null)}>
+                No
+              </button>
+            </span>
+          )}
           <span className="status" role="status">
             {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : 'Guardado en este navegador'}
           </span>

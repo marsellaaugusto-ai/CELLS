@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
+import ICON from '../assets/icon.svg';
 import type { Peer } from '../collab/presence';
 
-export type ModeId = 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'conectar';
+export type ModeId = 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'conectar' | 'vista';
+export type Theme = 'dark' | 'light';
 
 export interface Mode {
   id: ModeId;
@@ -12,15 +14,19 @@ export interface Mode {
   strong: string;
   /** Active pill / selected background. */
   tint: string;
+  /** Light mode: section-title color (readable on white) and selected background. */
+  inkLight: string;
+  tintLight: string;
 }
 
 export const MODES: Mode[] = [
-  { id: 'archivo', label: 'Archivo', color: '#4b9ff0', strong: '#2a6fc0', tint: '#1d3047' },
-  { id: 'datos', label: 'Datos', color: '#5cc26a', strong: '#2f8f3a', tint: '#1f3a27' },
-  { id: 'formato', label: 'Formato', color: '#2bb5c9', strong: '#1c7c8a', tint: '#163a40' },
-  { id: 'formulas', label: 'Fórmulas', color: '#e8743b', strong: '#b0501e', tint: '#40261a' },
-  { id: 'graficos', label: 'Gráficos', color: '#e9b326', strong: '#8a640b', tint: '#3d3217' },
-  { id: 'conectar', label: 'Conectar', color: '#a77de0', strong: '#6b44a8', tint: '#2e2440' },
+  { id: 'archivo', label: 'Archivo', color: '#4b9ff0', strong: '#2a6fc0', tint: '#1d3047', inkLight: '#1f62b8', tintLight: '#dce9fb' },
+  { id: 'datos', label: 'Datos', color: '#5cc26a', strong: '#2f8f3a', tint: '#1f3a27', inkLight: '#2b7a35', tintLight: '#dcf0de' },
+  { id: 'formato', label: 'Formato', color: '#2bb5c9', strong: '#1c7c8a', tint: '#163a40', inkLight: '#12707d', tintLight: '#d5f1f4' },
+  { id: 'formulas', label: 'Fórmulas', color: '#e8743b', strong: '#b0501e', tint: '#40261a', inkLight: '#a84b1b', tintLight: '#fde4d6' },
+  { id: 'graficos', label: 'Gráficos', color: '#e9b326', strong: '#8a640b', tint: '#3d3217', inkLight: '#7d5a07', tintLight: '#fbf1cf' },
+  { id: 'conectar', label: 'Conectar', color: '#a77de0', strong: '#6b44a8', tint: '#2e2440', inkLight: '#6440a0', tintLight: '#ece2f8' },
+  { id: 'vista', label: 'Vista', color: '#9aa5b1', strong: '#55606e', tint: '#26303c', inkLight: '#4b5563', tintLight: '#e3e8ee' },
 ];
 
 export function Triangle({ color }: { color: string }) {
@@ -31,11 +37,23 @@ export function Triangle({ color }: { color: string }) {
   );
 }
 
-export function Rail({ mode, onMode }: { mode: ModeId; onMode(m: ModeId): void }) {
+export function Rail({
+  mode,
+  panelOpen,
+  onMode,
+  theme,
+  onToggleTheme,
+}: {
+  mode: ModeId;
+  panelOpen: boolean;
+  onMode(m: ModeId): void;
+  theme: Theme;
+  onToggleTheme(): void;
+}) {
   return (
     <nav className="rail" aria-label="Modos">
       <div className="brand">
-        <img src="./favicon.svg" width="28" height="28" alt="" />
+        <img src={ICON} width="28" height="28" alt="" />
         Cells
       </div>
       {MODES.map((m) => (
@@ -43,13 +61,24 @@ export function Rail({ mode, onMode }: { mode: ModeId; onMode(m: ModeId): void }
           key={m.id}
           type="button"
           className="rail-btn"
-          aria-current={m.id === mode ? 'page' : undefined}
+          aria-current={m.id === mode && panelOpen ? 'page' : undefined}
+          title={m.id === mode && panelOpen ? 'Clic para ocultar el panel' : undefined}
           onClick={() => onMode(m.id)}
         >
           <Triangle color={m.color} />
           {m.label}
         </button>
       ))}
+      <div className="rail-spacer" />
+      <button
+        type="button"
+        className="rail-btn theme-btn"
+        aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+        title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
+        onClick={onToggleTheme}
+      >
+        {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+      </button>
     </nav>
   );
 }
@@ -106,5 +135,22 @@ export function People({ me, peers }: { me: Peer; peers: Peer[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function SunIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+    </svg>
   );
 }
