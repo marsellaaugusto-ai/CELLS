@@ -170,6 +170,11 @@ export default function App() {
     setEqPlotState(v);
     writePref('cells:eqPlot', v);
   };
+  const [eqSparks, setEqSparksState] = useState(() => readPref('cells:eqSparks', true));
+  const setEqSparks = (v: boolean) => {
+    setEqSparksState(v);
+    writePref('cells:eqSparks', v);
+  };
   const [eqCrossings, setEqCrossings] = useState(0);
   const onEqLayout = useCallback((info: { crossings: number }) => setEqCrossings(info.crossings), []);
   // The sheet chart shown under the grid (charts are saved in the sheet, as in Excel and Sheets).
@@ -611,8 +616,11 @@ export default function App() {
                 {eqCrossings > 0 && ` · ${eqCrossings} cruce${eqCrossings === 1 ? '' : 's'} de flechas`}
               </span>
               <span className="chart-tabs">
+                <button type="button" className="pill" aria-pressed={eqSparks} title="Un gráfico chico junto a cada ecuación y a cada dato" onClick={() => setEqSparks(!eqSparks)}>
+                  Mini gráficos
+                </button>
                 <button type="button" className="pill" aria-pressed={eqPlot} onClick={() => setEqPlot(!eqPlot)}>
-                  Gráfico
+                  Gráfico grande
                 </button>
                 <button
                   type="button"
@@ -646,6 +654,8 @@ export default function App() {
               theme={theme}
               lines={eqLines}
               plot={eqPlot}
+              setPlot={setEqPlot}
+              sparks={eqSparks}
               onLayout={onEqLayout}
               onSelect={(cell) => goTo(cell.sheetId, cell.key)}
             />

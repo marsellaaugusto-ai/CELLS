@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Workbook } from '../model/types';
 import type { Evaluation } from '../engine/evaluate';
 import { buildDag, type Dag, type DagCell } from '../equations/dag';
 import { edgeDashes, type LineOptions } from '../equations/lines';
-import { readGrowth, sweep } from '../equations/growth';
+import { readGrowth, type Sample } from '../equations/growth';
 import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
 // FormulaDAG (wigglystuff, MIT): see src/vendor/formula-dag/LICENSE.
@@ -17,24 +18,112 @@ interface Props {
   depth: number;
   theme: 'dark' | 'light';
   lines: LineOptions;
-  /** Show the function plot under the diagram. */
+  /** Show the large function plot under the diagram. */
   plot: boolean;
+  setPlot(v: boolean): void;
+  /** Small charts beside each formula and in each number's chip. */
+  sparks: boolean;
   /** Clicking an equation goes to its cell. */
   onSelect(cell: DagCell): void;
   /** How many arrow crossings were left, for the strip above. */
   onLayout?(info: { crossings: number }): void;
 }
 
+type Param = { value: number; symbol: string; label: string };
+type Formula = { name: string; symbol: string; label: string; color: { light: string; dark: string } };
+/** Which result to plot against which number, and the range typed for it ('' = automatic). */
+export interface Pick {
+  param: string;
+  out: string;
+  from: string;
+  to: string;
+}
+/** One number swept over its range: every formula's value at each step. */
+interface Sweep {
+  xs: number[];
+  outs: Record<string, (number | null)[]>;
+}
+
+const SPARK_POINTS = 21;
+const autoRange = (v: number): [number, number] => (v > 0 ? [0, 2 * v] : v < 0 ? [2 * v, 0] : [-1, 1]);
+
 /** The selected cell and the formulas that feed it, drawn as linked equations with FormulaDAG. */
-export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, onSelect, onLayout }: Props) {
+export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, setPlot, sparks, onSelect, onLayout }: Props) {
   const slot = useRef<HTMLDivElement>(null);
   const dag = useMemo(() => buildDag(wb, evaluation.values, root, { depth, maxFormulas: 30 }), [wb, evaluation, root.sheetId, root.key, depth]);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const dashes = useMemo(() => edgeDashes(lines), [lines]);
   const dashKey = JSON.stringify(dashes);
+  const [slots, setSlots] = useState<{ cards: Record<string, HTMLElement>; chips: Record<string, HTMLElement> }>({ cards: {}, chips: {} });
+  const [pick, setPick] = useState<Pick | null>(null);
 
   useEffect(() => onLayout?.({ crossings: dag?.crossings ?? 0 }), [dag, onLayout]);
+  useEffect(() => setPick(null), [dag]);
+
+  const params = (dag?.state.parameters ?? {}) as Record<string, Param>;
+  const formulas = (dag?.state.formulas ?? []) as Formula[];
+  const values = (dag?.state.values ?? {}) as Record<string, number>;
+  const rootName = formulas[0]?.name;
+
+  // A number that actually moves the result is the useful default to plot against.
+  const defaultParam = useMemo(() => {
+    if (!dag) return '';
+    const ids = Object.keys(params);
+    const moves = (p: string) => {
+      const v = values[p] || 1;
+      const a = dag.recompute({ ...values, [p]: v }).outputs[rootName];
+      const b = dag.recompute({ ...values, [p]: v * 1.5 }).outputs[rootName];
+      return a !== null && b !== null && Math.abs(a - b) > 1e-12 * (Math.abs(a) + 1);
+    };
+    return ids.find(moves) ?? ids[0] ?? '';
+  }, [dag]); // eslint-disable-line react-hooks/exhaustive-deps
+  const param = pick && params[pick.param] ? pick.param : defaultParam;
+  const out = pick && formulas.some((f) => f.name === pick.out) ? pick.out : rootName;
+
+  // Sweep every number in small slices, so the page stays responsive while the charts fill in.
+  // Kept while the diagram stays the same; choosing another number only moves it to the front.
+  const [sweeps, setSweeps] = useState<Record<string, Sweep>>({});
+  const sweptFor = useRef<{ dag: Dag | null; done: Set<string> }>({ dag: null, done: new Set() });
+  useEffect(() => {
+    if (sweptFor.current.dag !== dag) {
+      sweptFor.current = { dag, done: new Set() };
+      setSweeps({});
+    }
+    if (!dag || !sparks) return;
+    const done = sweptFor.current.done;
+    const order = [param, ...Object.keys(params).filter((p) => p !== param)].filter((p) => p && !done.has(p));
+    let cancelled = false;
+    let timer = 0;
+    let i = 0, k = 0;
+    let current: Sweep | null = null;
+    const step = () => {
+      const until = performance.now() + 12;
+      while (!cancelled && i < order.length && performance.now() < until) {
+        const p = order[i];
+        const [from, to] = autoRange(values[p]);
+        current ??= { xs: [], outs: Object.fromEntries(formulas.map((f) => [f.name, []])) };
+        const x = from + ((to - from) * k) / (SPARK_POINTS - 1);
+        const r = dag.recompute({ ...values, [p]: x }).outputs;
+        current.xs.push(x);
+        for (const f of formulas) current.outs[f.name].push(r[f.name] !== null && Number.isFinite(r[f.name]) ? r[f.name] : null);
+        if (++k === SPARK_POINTS) {
+          const finished = current;
+          done.add(p);
+          setSweeps((s) => ({ ...s, [p]: finished }));
+          current = null;
+          k = 0;
+          i++;
+        }
+      }
+      if (!cancelled && i < order.length) timer = window.setTimeout(step, 0);
+    };
+    timer = window.setTimeout(step, 30);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [dag, sparks, param]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!dag || !slot.current) return;
@@ -48,7 +137,14 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
     const el = document.createElement('div');
     shadow.append(style, el);
 
-    const state: Record<string, unknown> = { ...dag.state, theme, edge_dash: dashes };
+    // After each build, find the slots FormulaDAG left for the small charts.
+    const onBuild = () => {
+      const cards: Record<string, HTMLElement> = {}, chips: Record<string, HTMLElement> = {};
+      shadow.querySelectorAll<HTMLElement>('[data-spark]').forEach((n) => (cards[n.dataset.spark!] = n));
+      shadow.querySelectorAll<HTMLElement>('[data-spark-param]').forEach((n) => (chips[n.dataset.sparkParam!] = n));
+      setSlots({ cards, chips });
+    };
+    const state: Record<string, unknown> = { ...dag.state, theme, edge_dash: dashes, sparks, on_build: onBuild };
     const listeners: Record<string, (() => void)[]> = {};
     const fire = (key: string) => (listeners[`change:${key}`] ?? []).slice().forEach((cb) => cb());
     const model = {
@@ -86,70 +182,181 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
     });
     return () => {
       gone = true;
+      setSlots({ cards: {}, chips: {} });
       window.removeEventListener('beforeprint', beforePrint);
       window.removeEventListener('afterprint', afterPrint);
       cleanup?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dag, theme, dashKey]);
+  }, [dag, theme, dashKey, sparks]);
 
   if (!dag) return <p className="empty">Elegí una celda con fórmula para ver su ecuación y de dónde salen sus datos.</p>;
+  const nameOfParam = (p: string) => (params[p] ? texToPlain(params[p].symbol) : '');
+  const colorOf = (f: Formula) => (theme === 'light' ? f.color.light : f.color.dark);
+  const open = (next: Pick) => {
+    setPick(next);
+    setPlot(true);
+  };
   return (
     <>
       <div ref={slot} className="equation-dag" />
+      {sparks &&
+        formulas.map((f) => {
+          const el = slots.cards[f.name];
+          const sw = sweeps[param];
+          if (!el) return null;
+          return createPortal(
+            <Spark
+              key={f.name}
+              size="card"
+              samples={sw ? sw.xs.map((x, j) => ({ x, y: sw.outs[f.name][j] })) : null}
+              current={values[param]}
+              color={colorOf(f)}
+              caption={(g) => (g.kind === 'constant' ? `no depende de ${nameOfParam(param)}` : `${g.short} · ${nameOfParam(param)}`)}
+              title={(g) => `${texToPlain(f.symbol)} según ${nameOfParam(param)}: ${g.text} Clic para ampliar.`}
+              onClick={() => open({ param, out: f.name, from: '', to: '' })}
+            />,
+            el,
+            f.name,
+          );
+        })}
+      {sparks &&
+        Object.keys(params).map((p) => {
+          const el = slots.chips[p];
+          const sw = sweeps[p];
+          if (!el) return null;
+          el.classList.toggle('is-chosen', p === param);
+          return createPortal(
+            <Spark
+              key={p}
+              size="chip"
+              samples={sw ? sw.xs.map((x, j) => ({ x, y: sw.outs[rootName][j] })) : null}
+              current={values[p]}
+              color="currentColor"
+              title={(g) => `${texToPlain(formulas[0].symbol)} según ${nameOfParam(p)}: ${g.text} Clic para ver cada ecuación según ${nameOfParam(p)}.`}
+              onClick={() => setPick({ param: p, out: out, from: '', to: '' })}
+            />,
+            el,
+            p,
+          );
+        })}
       {dag.cut > 0 && (
         <p className="empty" style={{ paddingTop: 0 }}>
           {dag.cut} fórmula{dag.cut === 1 ? '' : 's'} más arriba no se dibuja{dag.cut === 1 ? '' : 'n'}: aparecen como datos. Subí los niveles en el panel para verlas.
         </p>
       )}
-      {plot && <FunctionPlot dag={dag} />}
+      {plot && <FunctionPlot dag={dag} param={param} out={out} pick={pick} setPick={setPick} />}
     </>
   );
 }
 
-type Param = { value: number; symbol: string; label: string };
-type Formula = { name: string; symbol: string; label: string };
+/**
+ * A small chart in a FormulaDAG slot: the curve, a dot at today's value, and (on cards) a short
+ * reading of its shape. It lives inside the widget's shadow root, so it takes clicks natively.
+ */
+function Spark({ size, samples, current, color, caption, title, onClick }: {
+  size: 'card' | 'chip';
+  samples: Sample[] | null;
+  current: number;
+  color: string;
+  caption?: (g: ReturnType<typeof readGrowth>) => string;
+  title: (g: ReturnType<typeof readGrowth>) => string;
+  onClick(): void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const clickRef = useRef(onClick);
+  clickRef.current = onClick;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // Keep FormulaDAG from treating this as a click on the card or a drag of the chip.
+    const stop = (e: Event) => e.stopPropagation();
+    const click = (e: Event) => {
+      e.stopPropagation();
+      clickRef.current();
+    };
+    el.addEventListener('pointerdown', stop);
+    el.addEventListener('mousedown', stop);
+    el.addEventListener('click', click);
+    return () => {
+      el.removeEventListener('pointerdown', stop);
+      el.removeEventListener('mousedown', stop);
+      el.removeEventListener('click', click);
+    };
+  }, []);
+  const W = size === 'card' ? 92 : 48, H = size === 'card' ? 30 : 16, pad = 3;
+  const growth = samples ? readGrowth(samples) : null;
+  const pts = samples?.filter((s): s is { x: number; y: number } => s.y !== null) ?? [];
+  let path = '', dot: { x: number; y: number } | null = null;
+  if (pts.length > 1) {
+    const x0 = samples![0].x, x1 = samples![samples!.length - 1].x;
+    const ys = pts.map((p) => p.y);
+    const lo = Math.min(...ys), hi = Math.max(...ys), flat = hi - lo <= Math.max(Math.abs(hi), 1) * 1e-9;
+    const px = (x: number) => pad + ((x - x0) / (x1 - x0 || 1)) * (W - 2 * pad);
+    const py = (y: number) => (flat ? H / 2 : H - pad - ((y - lo) / (hi - lo)) * (H - 2 * pad));
+    let pen = false;
+    for (const s of samples!) {
+      if (s.y === null) {
+        pen = false;
+        continue;
+      }
+      path += `${pen ? 'L' : 'M'}${px(s.x).toFixed(1)},${py(s.y).toFixed(1)}`;
+      pen = true;
+    }
+    // Today's value: the sample nearest to it.
+    const near = pts.reduce((a, b) => (Math.abs(b.x - current) < Math.abs(a.x - current) ? b : a));
+    dot = { x: px(near.x), y: py(near.y) };
+  }
+  const faint = growth?.kind === 'constant';
+  return (
+    <div
+      ref={ref}
+      role="button"
+      tabIndex={-1}
+      title={growth ? title(growth) : 'Calculando…'}
+      style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, width: W, opacity: faint ? 0.45 : 1 }}
+    >
+      <svg width={W} height={H} aria-hidden="true" style={{ display: 'block', overflow: 'visible' }}>
+        {!samples && <line x1={pad} x2={W - pad} y1={H / 2} y2={H / 2} stroke="currentColor" strokeOpacity={0.2} strokeDasharray="2 3" />}
+        {path && <path d={path} fill="none" stroke={color} strokeWidth={size === 'card' ? 1.6 : 1.3} strokeLinejoin="round" strokeLinecap="round" />}
+        {dot && <circle cx={dot.x} cy={dot.y} r={size === 'card' ? 2.8 : 2.2} fill={color} stroke="var(--well, #fff)" strokeWidth={1} />}
+      </svg>
+      {size === 'card' && caption && (
+        <span style={{ fontSize: 10, lineHeight: '12px', whiteSpace: 'nowrap', color: 'color-mix(in srgb, currentColor, transparent 35%)', fontFamily: 'var(--mono, monospace)' }}>
+          {growth ? caption(growth) : '…'}
+        </span>
+      )}
+    </div>
+  );
+}
 
 /** How one result changes when one of its data changes, recalculated with Cells' engine. */
-function FunctionPlot({ dag }: { dag: Dag }) {
+function FunctionPlot({ dag, param, out, pick, setPick }: { dag: Dag; param: string; out: string; pick: Pick | null; setPick(p: Pick): void }) {
   const params = dag.state.parameters as Record<string, Param>;
   const formulas = dag.state.formulas as Formula[];
   const values = dag.state.values as Record<string, number>;
   const paramIds = Object.keys(params);
-  const rootName = formulas[0]?.name;
-  const [pick, setPick] = useState<{ param: string; out: string; from: string; to: string } | null>(null);
-
-  // A data value that actually moves the result is the useful default.
-  const defaults = useMemo(() => {
-    const moves = (p: string) => {
-      const v = values[p] || 1;
-      const a = dag.recompute({ ...values, [p]: v }).outputs[rootName];
-      const b = dag.recompute({ ...values, [p]: v * 1.5 }).outputs[rootName];
-      return a !== null && b !== null && Math.abs(a - b) > 1e-12 * (Math.abs(a) + 1);
-    };
-    const param = paramIds.find(moves) ?? paramIds[0];
-    return { param, out: rootName };
-  }, [dag]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const param = pick && params[pick.param] ? pick.param : defaults.param;
-  const out = pick && formulas.some((f) => f.name === pick.out) ? pick.out : defaults.out;
   const v = param ? values[param] : 0;
-  const auto = v > 0 ? [0, 2 * v] : v < 0 ? [2 * v, 0] : [-1, 1];
-  const from = pick && pick.param === param && pick.from !== '' && Number.isFinite(+pick.from) ? +pick.from : auto[0];
-  const to = pick && pick.param === param && pick.to !== '' && Number.isFinite(+pick.to) ? +pick.to : auto[1];
+  const auto = autoRange(v);
+  const typed = pick && pick.param === param ? pick : null;
+  const from = typed && typed.from !== '' && Number.isFinite(+typed.from) ? +typed.from : auto[0];
+  const to = typed && typed.to !== '' && Number.isFinite(+typed.to) ? +typed.to : auto[1];
 
-  const samples = useMemo(
-    () => (param && out ? sweep((x) => dag.recompute({ ...values, [param]: x }).outputs[out] ?? null, from, to) : []),
-    [dag, param, out, from, to], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const samples = useMemo(() => {
+    if (!param || !out) return [];
+    return Array.from({ length: 61 }, (_, i) => {
+      const x = from + ((to - from) * i) / 60;
+      const y = dag.recompute({ ...values, [param]: x }).outputs[out] ?? null;
+      return { x, y: y !== null && Number.isFinite(y) ? y : null };
+    });
+  }, [dag, param, out, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!paramIds.length) return <p className="empty">Esta fórmula no tiene datos numéricos para variar.</p>;
 
   const p = params[param];
   const f = formulas.find((x) => x.name === out)!;
   const xName = texToPlain(p.symbol), yName = texToPlain(f.symbol);
   const growth = readGrowth(samples);
-  const set = (patch: Partial<{ param: string; out: string; from: string; to: string }>) =>
-    setPick({ param, out, from: pick?.param === param ? pick.from : '', to: pick?.param === param ? pick.to : '', ...patch });
+  const set = (patch: Partial<Pick>) => setPick({ param, out, from: typed?.from ?? '', to: typed?.to ?? '', ...patch });
 
   return (
     <div className="function-plot">
@@ -166,8 +373,8 @@ function FunctionPlot({ dag }: { dag: Dag }) {
             {paramIds.map((id) => <option key={id} value={id}>{texToPlain(params[id].symbol)} · {params[id].label}</option>)}
           </select>
         </label>
-        <label>desde <input inputMode="decimal" value={pick?.param === param && pick.from !== '' ? pick.from : String(from)} onChange={(e) => set({ from: e.target.value })} /></label>
-        <label>hasta <input inputMode="decimal" value={pick?.param === param && pick.to !== '' ? pick.to : String(to)} onChange={(e) => set({ to: e.target.value })} /></label>
+        <label>desde <input inputMode="decimal" value={typed && typed.from !== '' ? typed.from : String(from)} onChange={(e) => set({ from: e.target.value })} /></label>
+        <label>hasta <input inputMode="decimal" value={typed && typed.to !== '' ? typed.to : String(to)} onChange={(e) => set({ to: e.target.value })} /></label>
       </div>
       <Plot
         kind="line"

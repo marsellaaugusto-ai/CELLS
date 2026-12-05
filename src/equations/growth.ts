@@ -38,24 +38,28 @@ const POWER_NAMES: Record<string, string> = {
   '-2': 'inversa al cuadrado: al duplicar el dato, el resultado se reduce a la cuarta parte',
 };
 
+const POWER_SHORT: Record<string, string> = { '2': '∝ x²', '3': '∝ x³', '4': '∝ x⁴', '0.5': '∝ √x', '-1': '∝ 1/x', '-2': '∝ 1/x²' };
+
 export interface Growth {
   kind: 'constant' | 'linear' | 'power' | 'other' | 'none';
   /** One sentence in plain Spanish. */
   text: string;
+  /** A few characters for a small chart: "lineal", "∝ x³", "∝ 1/x"… */
+  short: string;
   slope?: number;
   exponent?: number;
 }
 
 export function readGrowth(samples: Sample[], fmt: (v: number) => string = (v) => v.toPrecision(3)): Growth {
   const pts = samples.filter((s): s is { x: number; y: number } => s.y !== null);
-  if (pts.length < 3) return { kind: 'none', text: 'No hay suficientes resultados numéricos para leer la forma.' };
+  if (pts.length < 3) return { kind: 'none', short: '—', text: 'No hay suficientes resultados numéricos para leer la forma.' };
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
   const span = Math.max(...ys) - Math.min(...ys);
   const scale = Math.max(...ys.map(Math.abs)) || 1;
-  if (span <= scale * 1e-9) return { kind: 'constant', text: 'Constante: este dato no cambia el resultado.' };
+  if (span <= scale * 1e-9) return { kind: 'constant', short: 'no depende', text: 'Constante: este dato no cambia el resultado.' };
   const line = fit(xs, ys);
   if (line.r2 > 0.99999) {
-    return { kind: 'linear', slope: line.slope, text: `Lineal: cada unidad más del dato ${line.slope >= 0 ? 'suma' : 'resta'} ${fmt(Math.abs(line.slope))} al resultado.` };
+    return { kind: 'linear', short: line.slope >= 0 ? 'lineal ↗' : 'lineal ↘', slope: line.slope, text: `Lineal: cada unidad más del dato ${line.slope >= 0 ? 'suma' : 'resta'} ${fmt(Math.abs(line.slope))} al resultado.` };
   }
   // A power law looks like a straight line in log–log: try it where both sides are positive.
   const pos = pts.filter((p) => p.x > 0 && p.y !== 0 && Math.sign(p.y) === Math.sign(pts[pts.length - 1].y));
@@ -66,11 +70,12 @@ export function readGrowth(samples: Sample[], fmt: (v: number) => string = (v) =
       const near = [2, 3, 4, 0.5, -1, -2].find((k) => Math.abs(k - ll.slope) < 0.02);
       return {
         kind: 'power', exponent: ll.slope,
+        short: near !== undefined ? POWER_SHORT[String(near)] : `∝ x^${p}`,
         text: near !== undefined ? `Potencia ${POWER_NAMES[String(near)]}.` : `Potencia: crece como el dato elevado a ${p}.`,
       };
     }
   }
   const rising = ys[ys.length - 1] > ys[0];
   const monotone = ys.every((y, i) => i === 0 || (rising ? y >= ys[i - 1] : y <= ys[i - 1]));
-  return { kind: 'other', text: monotone ? `No lineal: ${rising ? 'crece' : 'baja'} todo el tramo, pero no a ritmo parejo.` : 'No lineal: sube y baja en este tramo.' };
+  return { kind: 'other', short: monotone ? (rising ? 'no lineal ↗' : 'no lineal ↘') : 'sube y baja', text: monotone ? `No lineal: ${rising ? 'crece' : 'baja'} todo el tramo, pero no a ritmo parejo.` : 'No lineal: sube y baja en este tramo.' };
 }

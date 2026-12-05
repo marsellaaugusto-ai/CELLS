@@ -436,6 +436,8 @@ async function render({ model, el }) {
     renderOutputs();
     showSelected();
     relayout();
+    // Cells: tell the host app the slots for its small charts are in place.
+    model.get("on_build")?.();
   }
 
   // The legend strip: one chip per number, with its symbol, what it means
@@ -473,6 +475,13 @@ async function render({ model, el }) {
       value.className = "formula-dag__chip-value";
       setColorVars(value, p.color);
       chip.appendChild(value);
+      // Cells: a slot for a small chart of how the result changes with this number.
+      if (model.get("sparks")) {
+        const spark = document.createElement("span");
+        spark.className = "formula-dag__chip-spark";
+        spark.dataset.sparkParam = name;
+        chip.appendChild(spark);
+      }
       inputs.appendChild(chip);
       legend[name] = { chip, value };
     }
@@ -576,7 +585,17 @@ async function render({ model, el }) {
     const caption = document.createElement("div");
     caption.className = "formula-dag__label";
     caption.textContent = spec.label;
-    card.append(stage, caption);
+    // Cells: a slot beside the formula for a small chart of its value, filled by the host app.
+    const body = document.createElement("div");
+    body.className = "formula-dag__body";
+    body.appendChild(stage);
+    if (model.get("sparks")) {
+      const spark = document.createElement("div");
+      spark.className = "formula-dag__spark";
+      spark.dataset.spark = id;
+      body.appendChild(spark);
+    }
+    card.append(body, caption);
     card.addEventListener("mouseenter", () => isInteractive() && focus(id));
     card.addEventListener("mouseleave", () => isInteractive() && focus(null));
     card.addEventListener("click", (event) => {

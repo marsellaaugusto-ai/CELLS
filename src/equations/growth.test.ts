@@ -19,3 +19,11 @@ describe('readGrowth', () => {
     expect(readGrowth(s).kind).toBe('linear');
   });
 });
+
+describe('short labels', () => {
+  it('fit a small chart', () => {
+    expect(readGrowth(sweep((x) => x ** 3, 0, 4)).short).toBe('∝ x³');
+    expect(readGrowth(sweep((x) => 2 - x, 0, 4)).short).toBe('lineal ↘');
+    expect(readGrowth(sweep(() => 1, 0, 4)).short).toBe('no depende');
+  });
+});

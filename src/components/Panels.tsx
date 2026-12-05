@@ -842,11 +842,16 @@ export function EcuacionPanel(p: PanelProps) {
         </div>
         <p>Desde la celda elegida hacia las fórmulas que la alimentan. Clic en una ecuación lleva a su celda.</p>
       </Card>
-      <Card title="Gráfico de la función">
-        <Toggle on={p.eqPlot} onChange={p.setEqPlot}>Mostrar debajo del diagrama</Toggle>
+      <Card title="Gráficos de la función">
+        <Toggle on={p.eqPlot} onChange={p.setEqPlot}>Gráfico grande debajo del diagrama</Toggle>
         <p>
-          Elegís un resultado y uno de sus datos: Cells recalcula el resultado para muchos valores del dato y dibuja la curva,
-          con una lectura de cómo crece (lineal, cuadrática, cúbica, inversa…). La hoja no cambia.
+          Con «Mini gráficos» (arriba del diagrama) cada ecuación lleva al lado un gráfico chico de cómo cambia su valor
+          según el dato elegido, con su forma: lineal, ∝ x², ∝ x³, ∝ 1/x… y cada dato, uno de cómo cambia el resultado
+          final con ese dato. El punto marca el valor de hoy.
+        </p>
+        <p>
+          Tocá la ficha de un dato para ver todas las ecuaciones según ese dato, o el gráfico chico de una ecuación para
+          ampliarlo. La hoja no cambia.
         </p>
       </Card>
       <Card title="Flechas">
