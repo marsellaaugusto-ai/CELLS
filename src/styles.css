@@ -478,3 +478,19 @@ button { cursor: pointer; }
   body.printing-eq .display.equation .display-strip button { display: none; }
 }
 .plot-title { margin: 10px 16px 0; font-size: 14px; font-weight: 600; color: var(--text); }
+
+/* Right-click menu of the Ecuación diagram */
+.ctx-menu {
+  position: fixed; z-index: 50; min-width: 220px; max-width: 360px;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+  padding: 5px; display: flex; flex-direction: column; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+.ctx-menu button {
+  display: flex; align-items: center; gap: 8px; text-align: left; font: inherit; font-size: 13px;
+  background: none; color: inherit; border: 0; border-radius: 6px; padding: 6px 8px; cursor: pointer;
+}
+.ctx-menu button:hover, .ctx-menu button:focus-visible { background: var(--hover); outline: none; }
+.ctx-menu button:disabled { opacity: 0.55; cursor: default; }
+.ctx-menu .ctx-title { font-size: 12px; color: var(--muted); padding: 4px 8px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.ctx-menu .ctx-check { width: 14px; flex: none; color: var(--accent); }
+.ctx-menu .ctx-quiet { color: var(--muted); border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: 4px; }

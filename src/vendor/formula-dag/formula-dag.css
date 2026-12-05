@@ -485,14 +485,17 @@
 }
 .formula-dag__spark {
   flex: none;
-  width: 92px;
-  height: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .formula-dag__chip-spark {
   display: inline-block;
-  width: 48px;
-  height: 16px;
   align-self: center;
+}
+.formula-dag__spark:empty,
+.formula-dag__chip-spark:empty {
+  display: none;
 }
 .formula-dag__chip-spark.is-chosen {
   border-radius: 4px;

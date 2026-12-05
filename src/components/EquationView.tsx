@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Workbook } from '../model/types';
 import type { Evaluation } from '../engine/evaluate';
-import { buildDag, type Dag, type DagCell } from '../equations/dag';
+import { buildDag, type Dag, type DagCell, type DagRange } from '../equations/dag';
+import { parseKey, toKey } from '../model/address';
 import { edgeDashes, type LineOptions } from '../equations/lines';
 import { readGrowth, type Sample } from '../equations/growth';
 import { texToPlain } from '../equations/names';
@@ -21,8 +22,11 @@ interface Props {
   /** Show the large function plot under the diagram. */
   plot: boolean;
   setPlot(v: boolean): void;
-  /** Small charts beside each formula and in each number's chip. */
-  sparks: boolean;
+  /** Small charts beside every formula and in every number's chip. */
+  sparksAll: boolean;
+  /** The charts chosen one by one (right click): keys from chartKey(). */
+  charts: string[];
+  setCharts(keys: string[]): void;
   /** Clicking an equation goes to its cell. */
   onSelect(cell: DagCell): void;
   /** How many arrow crossings were left, for the strip above. */
@@ -47,8 +51,15 @@ interface Sweep {
 const SPARK_POINTS = 21;
 const autoRange = (v: number): [number, number] => (v > 0 ? [0, 2 * v] : v < 0 ? [2 * v, 0] : [-1, 1]);
 
+/**
+ * A chosen chart, kept by cell so it stays when the diagram is drawn again:
+ * "sheetId!D4|curva" (a formula's curve), "sheetId!B4|dato" (a number's chip),
+ * "sheetId!E10|datos|E2:E8" (the data of a range a formula reads).
+ */
+export const chartKey = (cell: DagCell, what: string) => `${cell.sheetId}!${cell.key}|${what}`;
+
 /** The selected cell and the formulas that feed it, drawn as linked equations with FormulaDAG. */
-export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, setPlot, sparks, onSelect, onLayout }: Props) {
+export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, setPlot, sparksAll, charts, setCharts, onSelect, onLayout }: Props) {
   const slot = useRef<HTMLDivElement>(null);
   const dag = useMemo(() => buildDag(wb, evaluation.values, root, { depth, maxFormulas: 30 }), [wb, evaluation, root.sheetId, root.key, depth]);
   const onSelectRef = useRef(onSelect);
@@ -56,7 +67,9 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
   const dashes = useMemo(() => edgeDashes(lines), [lines]);
   const dashKey = JSON.stringify(dashes);
   const [slots, setSlots] = useState<{ cards: Record<string, HTMLElement>; chips: Record<string, HTMLElement> }>({ cards: {}, chips: {} });
+  const relayout = useRef<() => void>(() => {});
   const [pick, setPick] = useState<Pick | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; kind: 'card' | 'chip'; name: string } | null>(null);
 
   useEffect(() => onLayout?.({ crossings: dag?.crossings ?? 0 }), [dag, onLayout]);
   useEffect(() => setPick(null), [dag]);
@@ -81,8 +94,23 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
   const param = pick && params[pick.param] ? pick.param : defaultParam;
   const out = pick && formulas.some((f) => f.name === pick.out) ? pick.out : rootName;
 
-  // Sweep every number in small slices, so the page stays responsive while the charts fill in.
-  // Kept while the diagram stays the same; choosing another number only moves it to the front.
+  // Which charts show: all of them, or the ones chosen with a right click.
+  const chosen = new Set(charts);
+  const keyOf = (kind: 'card' | 'chip', name: string, what: string) => {
+    const cell = kind === 'card' ? dag?.formulaCell[name] : dag?.paramCell[name];
+    return cell ? chartKey(cell, what) : '';
+  };
+  const showsCurve = (f: string) => sparksAll || chosen.has(keyOf('card', f, 'curva'));
+  const showsChip = (p: string) => sparksAll || chosen.has(keyOf('chip', p, 'dato'));
+  const shownRanges = (f: string) => (dag?.ranges[f] ?? []).filter((r) => chosen.has(keyOf('card', f, `datos|${r.ref}`)));
+  const toggle = (key: string) => setCharts(chosen.has(key) ? charts.filter((k) => k !== key) : [...charts, key]);
+
+  // Numbers to sweep: the one the curves follow (if any curve shows) and each chip with a chart.
+  const needed = [...new Set([...(formulas.some((f) => showsCurve(f.name)) ? [param] : []), ...Object.keys(params).filter(showsChip)])].filter(Boolean);
+  const neededKey = needed.join(',');
+
+  // Sweep in small slices, so the page stays responsive while the charts fill in. Results are
+  // kept while the diagram stays the same.
   const [sweeps, setSweeps] = useState<Record<string, Sweep>>({});
   const sweptFor = useRef<{ dag: Dag | null; done: Set<string> }>({ dag: null, done: new Set() });
   useEffect(() => {
@@ -90,9 +118,9 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
       sweptFor.current = { dag, done: new Set() };
       setSweeps({});
     }
-    if (!dag || !sparks) return;
+    if (!dag) return;
     const done = sweptFor.current.done;
-    const order = [param, ...Object.keys(params).filter((p) => p !== param)].filter((p) => p && !done.has(p));
+    const order = needed.filter((p) => !done.has(p));
     let cancelled = false;
     let timer = 0;
     let i = 0, k = 0;
@@ -123,7 +151,7 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [dag, sparks, param]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dag, neededKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!dag || !slot.current) return;
@@ -138,13 +166,27 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
     shadow.append(style, el);
 
     // After each build, find the slots FormulaDAG left for the small charts.
-    const onBuild = () => {
+    const onBuild = (relayoutSoon: () => void) => {
+      relayout.current = relayoutSoon;
       const cards: Record<string, HTMLElement> = {}, chips: Record<string, HTMLElement> = {};
       shadow.querySelectorAll<HTMLElement>('[data-spark]').forEach((n) => (cards[n.dataset.spark!] = n));
       shadow.querySelectorAll<HTMLElement>('[data-spark-param]').forEach((n) => (chips[n.dataset.sparkParam!] = n));
       setSlots({ cards, chips });
     };
-    const state: Record<string, unknown> = { ...dag.state, theme, edge_dash: dashes, sparks, on_build: onBuild };
+    // Right click on a formula or a number: the menu to add a chart beside it.
+    const onContext = (e: Event) => {
+      const me = e as MouseEvent;
+      const target = me.composedPath()[0] as Element;
+      const num = target.closest?.('[data-tangle-param]') as HTMLElement | null;
+      const card = target.closest?.('[data-node]') as HTMLElement | null;
+      const result = target.closest?.('[data-fdag-link]') as HTMLElement | null;
+      const pick = num ? { kind: 'chip' as const, name: num.dataset.tangleParam! } : card ? { kind: 'card' as const, name: card.dataset.node! } : result ? { kind: 'card' as const, name: result.dataset.fdagLink! } : null;
+      if (!pick) return;
+      me.preventDefault();
+      setMenu({ x: me.clientX, y: me.clientY, ...pick });
+    };
+    shadow.addEventListener('contextmenu', onContext);
+    const state: Record<string, unknown> = { ...dag.state, theme, edge_dash: dashes, on_build: onBuild };
     const listeners: Record<string, (() => void)[]> = {};
     const fire = (key: string) => (listeners[`change:${key}`] ?? []).slice().forEach((cb) => cb());
     const model = {
@@ -183,12 +225,20 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
     return () => {
       gone = true;
       setSlots({ cards: {}, chips: {} });
+      shadow.removeEventListener('contextmenu', onContext);
       window.removeEventListener('beforeprint', beforePrint);
       window.removeEventListener('afterprint', afterPrint);
       cleanup?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dag, theme, dashKey, sparks]);
+  }, [dag, theme, dashKey]);
+
+  // A chart that appears or goes changes a formula's size: lay the arrows out again.
+  const shownKey = [sparksAll, ...charts].join('|');
+  useEffect(() => {
+    const t = setTimeout(() => relayout.current(), 0);
+    return () => clearTimeout(t);
+  }, [shownKey, slots]);
 
   if (!dag) return <p className="empty">Elegí una celda con fórmula para ver su ecuación y de dónde salen sus datos.</p>;
   const nameOfParam = (p: string) => (params[p] ? texToPlain(params[p].symbol) : '');
@@ -197,56 +247,218 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
     setPick(next);
     setPlot(true);
   };
+  const cellText = (c: DagCell | undefined) => (c ? `${c.sheetId === root.sheetId ? '' : `${wb.sheets.find((s) => s.id === c.sheetId)?.name}!`}${c.key}` : '');
+
   return (
     <>
       <div ref={slot} className="equation-dag" />
-      {sparks &&
-        formulas.map((f) => {
-          const el = slots.cards[f.name];
-          const sw = sweeps[param];
-          if (!el) return null;
-          return createPortal(
-            <Spark
-              key={f.name}
-              size="card"
-              samples={sw ? sw.xs.map((x, j) => ({ x, y: sw.outs[f.name][j] })) : null}
-              current={values[param]}
-              color={colorOf(f)}
-              caption={(g) => (g.kind === 'constant' ? `no depende de ${nameOfParam(param)}` : `${g.short} · ${nameOfParam(param)}`)}
-              title={(g) => `${texToPlain(f.symbol)} según ${nameOfParam(param)}: ${g.text} Clic para ampliar.`}
-              onClick={() => open({ param, out: f.name, from: '', to: '' })}
-            />,
-            el,
-            f.name,
-          );
-        })}
-      {sparks &&
-        Object.keys(params).map((p) => {
-          const el = slots.chips[p];
-          const sw = sweeps[p];
-          if (!el) return null;
-          el.classList.toggle('is-chosen', p === param);
-          return createPortal(
-            <Spark
-              key={p}
-              size="chip"
-              samples={sw ? sw.xs.map((x, j) => ({ x, y: sw.outs[rootName][j] })) : null}
-              current={values[p]}
-              color="currentColor"
-              title={(g) => `${texToPlain(formulas[0].symbol)} según ${nameOfParam(p)}: ${g.text} Clic para ver cada ecuación según ${nameOfParam(p)}.`}
-              onClick={() => setPick({ param: p, out: out, from: '', to: '' })}
-            />,
-            el,
-            p,
-          );
-        })}
+      {formulas.map((f) => {
+        const el = slots.cards[f.name];
+        if (!el) return null;
+        const sw = sweeps[param];
+        const rs = shownRanges(f.name);
+        if (!showsCurve(f.name) && !rs.length) return null;
+        return createPortal(
+          <>
+            {showsCurve(f.name) && (
+              <Spark
+                size="card"
+                samples={sw ? sw.xs.map((x, j) => ({ x, y: sw.outs[f.name][j] })) : null}
+                current={values[param]}
+                color={colorOf(f)}
+                caption={(g) => (g.kind === 'constant' ? `no depende de ${nameOfParam(param)}` : `${g.short} · ${nameOfParam(param)}`)}
+                title={(g) => `${texToPlain(f.symbol)} según ${nameOfParam(param)}: ${g.text} Clic para ampliar.`}
+                onClick={() => open({ param, out: f.name, from: '', to: '' })}
+              />
+            )}
+            {rs.map((r) => (
+              <RangeBars key={r.ref} range={r} wb={wb} evaluation={evaluation} color={colorOf(f)} onClick={() => onSelect({ sheetId: r.sheetId, key: r.keys[0] })} />
+            ))}
+          </>,
+          el,
+          f.name,
+        );
+      })}
+      {Object.keys(params).map((p) => {
+        const el = slots.chips[p];
+        if (!el) return null;
+        el.classList.toggle('is-chosen', p === param && formulas.some((f) => showsCurve(f.name)));
+        if (!showsChip(p)) return null;
+        const sw = sweeps[p];
+        return createPortal(
+          <Spark
+            size="chip"
+            samples={sw ? sw.xs.map((x, j) => ({ x, y: sw.outs[rootName][j] })) : null}
+            current={values[p]}
+            color="currentColor"
+            title={(g) => `${texToPlain(formulas[0].symbol)} según ${nameOfParam(p)}: ${g.text} Clic para ver cada ecuación según ${nameOfParam(p)}.`}
+            onClick={() => setPick({ param: p, out, from: '', to: '' })}
+          />,
+          el,
+          p,
+        );
+      })}
+      {menu && (
+        <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+          {menu.kind === 'card' ? (() => {
+            const f = formulas.find((x) => x.name === menu.name);
+            if (!f) return null;
+            const sym = texToPlain(f.symbol);
+            const curveKey = keyOf('card', f.name, 'curva');
+            return (
+              <>
+                <div className="ctx-title">{sym} · {cellText(dag.formulaCell[f.name])}</div>
+                {Object.keys(params).length > 0 && (
+                  <MenuCheck on={showsCurve(f.name)} disabled={sparksAll} onClick={() => toggle(curveKey)}>
+                    Gráfico al lado: {sym} según {nameOfParam(param)}
+                  </MenuCheck>
+                )}
+                {(dag.ranges[f.name] ?? []).map((r) => {
+                  const key = keyOf('card', f.name, `datos|${r.ref}`);
+                  return (
+                    <MenuCheck key={r.ref} on={chosen.has(key)} onClick={() => toggle(key)}>
+                      Gráfico de los datos de {r.ref} ({r.keys.length} celdas)
+                    </MenuCheck>
+                  );
+                })}
+                {Object.keys(params).length > 0 && (
+                  <button type="button" onClick={() => open({ param, out: f.name, from: '', to: '' })}>Ampliar en el gráfico grande</button>
+                )}
+                <button type="button" onClick={() => dag.formulaCell[f.name] && onSelect(dag.formulaCell[f.name])}>Ir a la celda {cellText(dag.formulaCell[f.name])}</button>
+              </>
+            );
+          })() : (() => {
+            const p = menu.name;
+            if (!params[p]) return null;
+            const sym = nameOfParam(p), res = texToPlain(formulas[0].symbol);
+            return (
+              <>
+                <div className="ctx-title">{sym} · {params[p].label}</div>
+                <MenuCheck on={showsChip(p)} disabled={sparksAll} onClick={() => toggle(keyOf('chip', p, 'dato'))}>
+                  Gráfico al lado: {res} según {sym}
+                </MenuCheck>
+                <button type="button" onClick={() => setPick({ param: p, out, from: '', to: '' })}>Que las curvas de las ecuaciones sigan a {sym}</button>
+                <button type="button" onClick={() => open({ param: p, out: rootName, from: '', to: '' })}>Ampliar: {res} según {sym}</button>
+                {dag.paramCell[p] && <button type="button" onClick={() => onSelect(dag.paramCell[p])}>Ir a la celda {cellText(dag.paramCell[p])}</button>}
+              </>
+            );
+          })()}
+          {charts.length > 0 && <button type="button" className="ctx-quiet" onClick={() => setCharts([])}>Quitar todos los gráficos elegidos</button>}
+        </ContextMenu>
+      )}
       {dag.cut > 0 && (
         <p className="empty" style={{ paddingTop: 0 }}>
           {dag.cut} fórmula{dag.cut === 1 ? '' : 's'} más arriba no se dibuja{dag.cut === 1 ? '' : 'n'}: aparecen como datos. Subí los niveles en el panel para verlas.
         </p>
       )}
+      {!sparksAll && !charts.length && (
+        <p className="empty" style={{ paddingTop: 0 }}>Clic derecho en una ecuación o en un dato para poner un gráfico al lado.</p>
+      )}
       {plot && <FunctionPlot dag={dag} param={param} out={out} pick={pick} setPick={setPick} />}
     </>
+  );
+}
+
+/** A small menu at the pointer; closes on a click outside, Escape, or after a choice. */
+function ContextMenu({ x, y, onClose, children }: { x: number; y: number; onClose(): void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  useEffect(() => {
+    const el = ref.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
+      el.querySelector<HTMLElement>('button')?.focus();
+    }
+    const down = (e: Event) => !el?.contains(e.target as Node) && onClose();
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key);
+    window.addEventListener('resize', onClose);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('resize', onClose);
+    };
+  }, [x, y, onClose]);
+  return (
+    <div ref={ref} className="ctx-menu" role="menu" style={pos} onClick={(e) => (e.target as HTMLElement).closest('button') && onClose()}>
+      {children}
+    </div>
+  );
+}
+
+function MenuCheck({ on, disabled, onClick, children }: { on: boolean; disabled?: boolean; onClick(): void; children: ReactNode }) {
+  return (
+    <button type="button" role="menuitemcheckbox" aria-checked={on} disabled={disabled} title={disabled ? 'Con «En todas» prendido ya se muestra; apagalo para elegir uno por uno.' : undefined} onClick={onClick}>
+      <span className="ctx-check">{on ? '✓' : ''}</span>
+      {children}
+    </button>
+  );
+}
+
+/** The numbers of a range a formula reads, as small bars, named by the text to their left. */
+function RangeBars({ range, wb, evaluation, color, onClick }: { range: DagRange; wb: Workbook; evaluation: Evaluation; color: string; onClick(): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const clickRef = useRef(onClick);
+  clickRef.current = onClick;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const stop = (e: Event) => e.stopPropagation();
+    const click = (e: Event) => {
+      e.stopPropagation();
+      clickRef.current();
+    };
+    el.addEventListener('pointerdown', stop);
+    el.addEventListener('mousedown', stop);
+    el.addEventListener('click', click);
+    return () => {
+      el.removeEventListener('pointerdown', stop);
+      el.removeEventListener('mousedown', stop);
+      el.removeEventListener('click', click);
+    };
+  }, []);
+  const vals = evaluation.values[range.sheetId] ?? {};
+  const sheet = wb.sheets.find((s) => s.id === range.sheetId);
+  const points = range.keys.flatMap((key) => {
+    const v = vals[key];
+    if (typeof v !== 'number') return [];
+    const { r, c } = parseKey(key);
+    let name = key;
+    for (let cc = c - 1; cc >= 0 && sheet; cc--) {
+      const t = vals[toKey(r, cc)];
+      if (typeof t === 'string' && t.trim()) {
+        name = t;
+        break;
+      }
+    }
+    return [{ key, name, v }];
+  });
+  const shown = points.slice(0, 40);
+  const W = 150, H = 40;
+  const lo = Math.min(0, ...shown.map((p) => p.v)), hi = Math.max(0, ...shown.map((p) => p.v));
+  const span = hi - lo || 1, zero = H - ((0 - lo) / span) * H;
+  const bw = shown.length ? W / shown.length : W;
+  const sum = points.reduce((a, p) => a + p.v, 0);
+  const fmt = (v: number) => v.toLocaleString('es-AR', { maximumSignificantDigits: 4 });
+  const title = points.length
+    ? `${range.ref}: ${points.length} números · mín ${fmt(Math.min(...points.map((p) => p.v)))} · máx ${fmt(Math.max(...points.map((p) => p.v)))} · suma ${fmt(sum)}\n` +
+      shown.map((p) => `${p.name}: ${fmt(p.v)}`).join('\n')
+    : `${range.ref}: sin números`;
+  return (
+    <div ref={ref} role="button" tabIndex={-1} title={title} style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+      <svg width={W} height={H} aria-hidden="true" style={{ display: 'block' }}>
+        <line x1={0} x2={W} y1={zero} y2={zero} stroke="currentColor" strokeOpacity={0.25} />
+        {shown.map((p, i) => {
+          const y = H - ((p.v - lo) / span) * H;
+          return <rect key={p.key} x={i * bw + Math.min(1, bw * 0.15)} width={Math.max(1, bw - Math.min(2, bw * 0.3))} y={Math.min(y, zero)} height={Math.max(1, Math.abs(zero - y))} rx={Math.min(2, bw / 4)} fill={color} />;
+        })}
+      </svg>
+      <span style={{ fontSize: 10, lineHeight: '12px', whiteSpace: 'nowrap', color: 'color-mix(in srgb, currentColor, transparent 35%)', fontFamily: 'var(--mono, monospace)' }}>
+        {range.ref} · {points.length} dato{points.length === 1 ? '' : 's'}
+      </span>
+    </div>
   );
 }
 

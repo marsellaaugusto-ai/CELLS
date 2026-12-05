@@ -170,11 +170,17 @@ export default function App() {
     setEqPlotState(v);
     writePref('cells:eqPlot', v);
   };
-  const [eqSparks, setEqSparksState] = useState(() => readPref('cells:eqSparks', true));
-  const setEqSparks = (v: boolean) => {
-    setEqSparksState(v);
-    writePref('cells:eqSparks', v);
+  // Small charts in the diagram: in every formula and number, or only the ones chosen with a right click.
+  const [eqSparksAll, setEqSparksAllState] = useState(() => readPref('cells:eqSparksAll', false));
+  const setEqSparksAll = (v: boolean) => {
+    setEqSparksAllState(v);
+    writePref('cells:eqSparksAll', v);
   };
+  const [eqCharts, setEqChartsState] = useState<string[]>(() => readPref<string[]>('cells:eqCharts', []));
+  const setEqCharts = useCallback((v: string[]) => {
+    setEqChartsState(v);
+    writePref('cells:eqCharts', v);
+  }, []);
   const [eqCrossings, setEqCrossings] = useState(0);
   const onEqLayout = useCallback((info: { crossings: number }) => setEqCrossings(info.crossings), []);
   // The sheet chart shown under the grid (charts are saved in the sheet, as in Excel and Sheets).
@@ -616,8 +622,14 @@ export default function App() {
                 {eqCrossings > 0 && ` · ${eqCrossings} cruce${eqCrossings === 1 ? '' : 's'} de flechas`}
               </span>
               <span className="chart-tabs">
-                <button type="button" className="pill" aria-pressed={eqSparks} title="Un gráfico chico junto a cada ecuación y a cada dato" onClick={() => setEqSparks(!eqSparks)}>
-                  Mini gráficos
+                <button
+                  type="button"
+                  className="pill"
+                  aria-pressed={eqSparksAll}
+                  title="Un gráfico chico junto a cada ecuación y cada dato. Apagado: solo los que elijas con clic derecho."
+                  onClick={() => setEqSparksAll(!eqSparksAll)}
+                >
+                  Gráficos en todas
                 </button>
                 <button type="button" className="pill" aria-pressed={eqPlot} onClick={() => setEqPlot(!eqPlot)}>
                   Gráfico grande
@@ -655,7 +667,9 @@ export default function App() {
               lines={eqLines}
               plot={eqPlot}
               setPlot={setEqPlot}
-              sparks={eqSparks}
+              sparksAll={eqSparksAll}
+              charts={eqCharts}
+              setCharts={setEqCharts}
               onLayout={onEqLayout}
               onSelect={(cell) => goTo(cell.sheetId, cell.key)}
             />

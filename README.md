@@ -75,10 +75,11 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Manual**: en *Variable* escribís el símbolo (`J_alma`, `K_zt`, `alfa`…) y qué es, para esa
   celda o para toda la columna. Queda en el **diccionario de variables** del libro y manda sobre los
   encabezados.
-- **Mini gráficos**: junto a cada ecuación, un gráfico chico de cómo cambia su valor según el dato elegido, con
-  su forma (lineal, ∝ x², ∝ x³, ∝ 1/x…); en cada dato, uno de cómo cambia el resultado final con ese dato. Tocar
-  un dato cambia el dato de todas las curvas; tocar una curva la amplía en el **gráfico grande**, con ejes,
-  rango ajustable y una lectura de su forma.
+- **Gráficos al lado, a elección**: clic derecho en una ecuación o en un dato del diagrama para ponerle un
+  gráfico chico al lado. En una ecuación: cómo cambia su valor según el dato elegido, con su forma (lineal,
+  ∝ x², ∝ x³, ∝ 1/x…), y si suma o promedia un rango (`SUMA(E2:E8)`), los datos de ese rango en barras. En un
+  dato: cómo cambia el resultado final con ese dato. «Gráficos en todas» los muestra en todas a la vez; clic en
+  un gráfico chico lo amplía en el **gráfico grande**, con ejes, rango ajustable y una lectura de su forma.
 - **Flechas**: el orden de las fórmulas se busca para dejar la menor cantidad posible de cruces (la franja de
   arriba dice cuántos quedan). Para imprimir en blanco y negro, cada color de flecha puede tener su propio tipo
   de línea (continua, guiones, puntos…), elegido en el panel. «Imprimir» imprime solo el diagrama, en fondo blanco.

@@ -48,3 +48,14 @@ describe('buildDag', () => {
     expect(Object.values(dag.state.output_errors as Record<string, string>)).toContain('#DIV/0!');
   });
 });
+
+describe('ranges in the diagram', () => {
+  it('lists the big ranges a formula reads, to chart their data', () => {
+    const wb = newWorkbook('Suma');
+    const cells: Record<string, string> = { E10: '=SUMA(E2:E8)+MAX(F2:F3)' };
+    for (let r = 2; r <= 8; r++) cells[`E${r}`] = String(r);
+    wb.sheets[0].cells = Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, { raw: v }]));
+    const dag = buildDag(wb, evaluateWorkbook(wb).values, { sheetId: wb.sheets[0].id, key: 'E10' }, { depth: 3, maxFormulas: 20 })!;
+    expect(dag.ranges.c0).toEqual([{ sheetId: wb.sheets[0].id, ref: 'E2:E8', keys: ['E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'] }]);
+  });
+});

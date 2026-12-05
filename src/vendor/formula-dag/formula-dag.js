@@ -437,7 +437,8 @@ async function render({ model, el }) {
     showSelected();
     relayout();
     // Cells: tell the host app the slots for its small charts are in place.
-    model.get("on_build")?.();
+    // It gets the relayout function, to call when a chart it adds changes a formula's size.
+    model.get("on_build")?.(relayoutSoon);
   }
 
   // The legend strip: one chip per number, with its symbol, what it means
@@ -476,7 +477,7 @@ async function render({ model, el }) {
       setColorVars(value, p.color);
       chip.appendChild(value);
       // Cells: a slot for a small chart of how the result changes with this number.
-      if (model.get("sparks")) {
+      {
         const spark = document.createElement("span");
         spark.className = "formula-dag__chip-spark";
         spark.dataset.sparkParam = name;
@@ -589,7 +590,7 @@ async function render({ model, el }) {
     const body = document.createElement("div");
     body.className = "formula-dag__body";
     body.appendChild(stage);
-    if (model.get("sparks")) {
+    {
       const spark = document.createElement("div");
       spark.className = "formula-dag__spark";
       spark.dataset.spark = id;

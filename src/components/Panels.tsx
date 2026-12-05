@@ -845,13 +845,14 @@ export function EcuacionPanel(p: PanelProps) {
       <Card title="Gráficos de la función">
         <Toggle on={p.eqPlot} onChange={p.setEqPlot}>Gráfico grande debajo del diagrama</Toggle>
         <p>
-          Con «Mini gráficos» (arriba del diagrama) cada ecuación lleva al lado un gráfico chico de cómo cambia su valor
-          según el dato elegido, con su forma: lineal, ∝ x², ∝ x³, ∝ 1/x… y cada dato, uno de cómo cambia el resultado
+          <b>Clic derecho</b> en una ecuación o en un dato del diagrama para ponerle un gráfico al lado: en una ecuación,
+          cómo cambia su valor según el dato elegido, con su forma (lineal, ∝ x², ∝ x³, ∝ 1/x…); si la ecuación suma o
+          promedia un rango (SUMA(E2:E8)), también los datos de ese rango en barras; en un dato, cómo cambia el resultado
           final con ese dato. El punto marca el valor de hoy.
         </p>
         <p>
-          Tocá la ficha de un dato para ver todas las ecuaciones según ese dato, o el gráfico chico de una ecuación para
-          ampliarlo. La hoja no cambia.
+          «Gráficos en todas», arriba del diagrama, los muestra en todas a la vez. Clic en un gráfico chico lo amplía; la
+          hoja no cambia.
         </p>
       </Card>
       <Card title="Flechas">

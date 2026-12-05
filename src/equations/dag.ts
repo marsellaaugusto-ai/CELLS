@@ -17,6 +17,14 @@ export interface DagCell {
   key: string;
 }
 
+export interface DagRange {
+  sheetId: string;
+  /** As written: "E2:E8", or "'Hoja 2'!E2:E8" on another sheet. */
+  ref: string;
+  /** The range's cells, row by row. */
+  keys: string[];
+}
+
 export interface Dag {
   state: Record<string, unknown>;
   /** FormulaDAG names → cells, to jump to a cell from the diagram. */
@@ -26,6 +34,8 @@ export interface Dag {
   cut: number;
   /** Arrow crossings left after ordering the rows (0 = none). */
   crossings: number;
+  /** Ranges too big to draw cell by cell (SUM(E2:E8)), per formula: their data can be charted. */
+  ranges: Record<string, DagRange[]>;
   /** Values of every formula with these data values (FormulaDAG names → value). */
   recompute(params: Record<string, number>): { outputs: Record<string, number | null>; errors: Record<string, string> };
 }
@@ -237,6 +247,22 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
     return { cid, name: fname.get(cid)!, symbol: names.get(cid)!.symbol, label: names.get(cid)!.label, body };
   });
 
+  // Big ranges each formula reads, to chart their data on request.
+  const ranges: Record<string, DagRange[]> = {};
+  for (const f of formulas) {
+    const tree = trees.get(f.cid);
+    if (!tree) continue;
+    const at = cells.get(f.cid)!;
+    for (const n of walk(tree)) {
+      if (n.t !== 'range') continue;
+      const s = resolve(sheetOf(at), n.sheet);
+      const keys = cellsIn(n.from, n.to);
+      if (!s || keys.length <= SMALL_RANGE) continue;
+      const ref = `${s.id === at.sheetId ? '' : `'${s.name}'!`}${n.from}:${n.to}`;
+      if (!(ranges[f.name] ??= []).some((r) => r.ref === ref)) ranges[f.name].push({ sheetId: s.id, ref, keys });
+    }
+  }
+
   // 5. Which data each formula depends on, directly or through other formulas.
   const directParams = new Map<string, Set<string>>();
   for (const f of formulas) directParams.set(f.name, new Set([...f.body.matchAll(/\\tangle\{(\w+)\}/g)].map((m) => m[1])));
@@ -334,5 +360,5 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
     error: '',
     interactive: true,
   };
-  return { state, formulaCell, paramCell, cut, crossings, recompute };
+  return { state, formulaCell, paramCell, cut, crossings, ranges, recompute };
 }
