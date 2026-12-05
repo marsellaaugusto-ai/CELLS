@@ -436,7 +436,10 @@ export default function App() {
   const signIn = async (email: string) => {
     if (!supabase) return 'La nube no está configurada.';
     const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href } });
-    return error ? `No se pudo enviar: ${error.message}` : 'Listo: revisá tu email y abrí el enlace.';
+    if (!error) return 'Listo: revisá tu email (también en spam) y abrí el enlace en este mismo navegador.';
+    if (/rate limit/i.test(error.message) || error.status === 429)
+      return 'Se mandaron demasiados enlaces seguidos. Usá el último que te llegó (mirá también en spam) o probá de nuevo en un rato.';
+    return `No se pudo enviar: ${error.message}`;
   };
 
   const panelProps: PanelProps = {
