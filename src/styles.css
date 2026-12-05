@@ -30,9 +30,9 @@
   --tint-red: #4a2326;
   --tint-purple: #3a1d4a;
   --shadow: none;
-  --gap: 1px;
-  --radius: 0px;
-  --cell-pad: 5px;
+  --gap: 2px;
+  --radius: 3px;
+  --cell-pad: 6px;
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
   color-scheme: dark;

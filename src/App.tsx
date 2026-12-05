@@ -49,7 +49,7 @@ type ThemePref = 'dark' | 'light' | 'system';
 
 const statFmt = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 
-const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'lines', cellFont: '', toolbar: true };
+const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'thin', cellFont: 'IBM Plex Sans', toolbar: true };
 
 // View preferences are per person and per browser: they live in localStorage.
 function readPref<T>(key: string, fallback: T): T {
@@ -131,7 +131,7 @@ export default function App() {
     setShowState(next);
     writePref('cells:show', next);
   };
-  const [themePref, setThemePrefState] = useState<ThemePref>(() => readPref('cells:theme', 'system'));
+  const [themePref, setThemePrefState] = useState<ThemePref>(() => readPref('cells:theme', 'dark'));
   const setThemePref = (t: ThemePref) => {
     setThemePrefState(t);
     writePref('cells:theme', t);
