@@ -7,6 +7,8 @@ import type { Edit } from '../state/workbook';
 import type { Peer } from '../collab/presence';
 import type { CollabState } from '../App';
 import type { ImportReport } from '../io/xlsx';
+import type { Finding } from '../equations/audit';
+import { cellVarId, colVarId, nameOf, texToPlain } from '../equations/names';
 import { supabaseUrl } from '../storage/cloud';
 import { Card, PlayIcon, Toggle } from './ui';
 import type { Spacing } from './Grid';
@@ -54,6 +56,12 @@ export interface PanelProps {
   userEmail: string | null;
   signIn(email: string): Promise<string>;
   signOut(): void;
+  activeKey: string;
+  eqDepth: number;
+  setEqDepth(n: number): void;
+  findings: Finding[] | null;
+  runAudit(): void;
+  goTo(sheetId: string, key: string): void;
   me: Peer;
   peers: Peer[];
   collab: CollabState;
@@ -648,3 +656,126 @@ export function FontSelect({ value, onChange, emptyLabel, id }: { value: string;
 }
 
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];
+
+const SOURCE_TEXT = {
+  cell: 'del diccionario, para esta celda',
+  column: 'del diccionario, para toda la columna',
+  header: 'leído del encabezado',
+  address: 'la dirección de la celda (no hay encabezado que sirva)',
+} as const;
+
+const KIND_TEXT: Record<Finding['kind'], string> = {
+  error: 'Errores',
+  inconsistent: 'Fórmulas distintas a su columna',
+  manual: 'Números a mano entre fórmulas',
+  constant: 'Números fijos en fórmulas',
+  'empty-ref': 'Referencias a celdas vacías',
+  external: 'Vínculos a otros archivos',
+  approx: 'Fórmulas que Cells no calcula',
+  unreadable: 'Fórmulas que no se pudieron leer',
+};
+
+export function EcuacionPanel(p: PanelProps) {
+  const name = nameOf(p.wb, p.sheet, p.values, p.activeKey);
+  const [scope, setScope] = useState<'cell' | 'column'>(name.source === 'column' ? 'column' : 'cell');
+  const [symbol, setSymbol] = useState('');
+  const [label, setLabel] = useState('');
+  const [prevKey, setPrevKey] = useState('');
+  const varKey = `${p.sheet.id}!${p.activeKey}`;
+  if (varKey !== prevKey) {
+    setPrevKey(varKey);
+    const own = p.wb.vars?.[cellVarId(p.sheet.id, p.activeKey)] ?? p.wb.vars?.[colVarId(p.sheet.id, p.activeKey)];
+    setSymbol(own?.symbol ?? '');
+    setLabel(own?.label ?? '');
+    setScope(p.wb.vars?.[cellVarId(p.sheet.id, p.activeKey)] ? 'cell' : p.wb.vars?.[colVarId(p.sheet.id, p.activeKey)] ? 'column' : 'cell');
+  }
+  const idFor = (sc: 'cell' | 'column') => (sc === 'cell' ? cellVarId(p.sheet.id, p.activeKey) : colVarId(p.sheet.id, p.activeKey));
+  const column = p.activeKey.replace(/\d+$/, '');
+  const entries = Object.entries(p.wb.vars ?? {});
+  const sheetName = (id: string) => p.wb.sheets.find((s) => s.id === id)?.name ?? '?';
+  const counts = new Map<string, number>();
+  for (const f of p.findings ?? []) counts.set(f.kind, (counts.get(f.kind) ?? 0) + 1 + (f.more?.length ?? 0));
+
+  return (
+    <>
+      <Card title={`Variable · ${p.activeKey}`}>
+        <p>
+          Se llama <b className="mono">{texToPlain(name.symbol)}</b>, {SOURCE_TEXT[name.source]}.
+        </p>
+        <form
+          className="list"
+          onSubmit={(e) => {
+            e.preventDefault();
+            p.edit({ type: 'setVar', id: idFor(scope === 'cell' ? 'column' : 'cell'), def: null });
+            p.edit({ type: 'setVar', id: idFor(scope), def: { symbol, label } });
+          }}
+        >
+          <label htmlFor="var-symbol" style={{ fontSize: 13 }}>Símbolo (b, J_alma, K_zt, alfa…)</label>
+          <input id="var-symbol" className="field mono" value={symbol} placeholder={texToPlain(name.symbol)} onChange={(e) => setSymbol(e.target.value)} />
+          <label htmlFor="var-label" style={{ fontSize: 13 }}>Qué es</label>
+          <input id="var-label" className="field" value={label} placeholder={name.label} onChange={(e) => setLabel(e.target.value)} />
+          <div className="row" role="radiogroup" aria-label="Para qué celdas">
+            <button type="button" className="pill" aria-pressed={scope === 'cell'} onClick={() => setScope('cell')}>Solo {p.activeKey}</button>
+            <button type="button" className="pill" aria-pressed={scope === 'column'} onClick={() => setScope('column')}>Toda la columna {column}</button>
+          </div>
+          <div className="row">
+            <button type="submit" className="btn-primary" disabled={!symbol.trim()}>Guardar nombre</button>
+            {(name.source === 'cell' || name.source === 'column') && (
+              <button type="button" className="pill" onClick={() => p.edit({ type: 'setVar', id: idFor(name.source as 'cell' | 'column'), def: null })}>
+                Volver al automático
+              </button>
+            )}
+          </div>
+        </form>
+        <p>Lo que escribas acá manda sobre los encabezados y queda guardado en el libro.</p>
+      </Card>
+      <Card title="Cuántos niveles dibujar">
+        <div className="row">
+          {[1, 2, 3, 4, 6].map((n) => (
+            <button key={n} type="button" className="pill" aria-pressed={p.eqDepth === n} onClick={() => p.setEqDepth(n)}>{n}</button>
+          ))}
+        </div>
+        <p>Desde la celda elegida hacia las fórmulas que la alimentan. Clic en una ecuación lleva a su celda.</p>
+      </Card>
+      <Card title="Revisar la planilla">
+        <button type="button" className="btn-primary" onClick={p.runAudit}>{p.findings ? 'Volver a revisar' : 'Buscar defectos'}</button>
+        {p.findings && !p.findings.length && <p className="ok">No se encontraron defectos.</p>}
+        {p.findings && p.findings.length > 0 && (
+          <>
+            <p>
+              {[...counts].map(([k, n]) => `${KIND_TEXT[k as Finding['kind']]}: ${n}`).join(' · ')}
+            </p>
+            <div className="list findings">
+              {p.findings.slice(0, 150).map((f, i) => (
+                <button key={i} type="button" className={`finding ${f.severity}`} onClick={() => p.goTo(f.sheetId, f.key)}>
+                  <span className="mono">{p.wb.sheets.length > 1 ? `${sheetName(f.sheetId)}!` : ''}{f.key}{f.more?.length ? ` +${f.more.length}` : ''}</span>
+                  <b>{f.title}</b>
+                  <small>{f.detail}</small>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </Card>
+      {entries.length > 0 && (
+        <Card title={`Diccionario de variables (${entries.length})`}>
+          <div className="list">
+            {entries.map(([id, v]) => {
+              const [sid, where] = id.split('!');
+              return (
+                <div key={id} className="list-item">
+                  <button type="button" className="name" onClick={() => p.goTo(sid, where.startsWith('col:') ? `${where.slice(4)}1` : where)}>
+                    <span className="mono">{v.symbol}</span> · {where.startsWith('col:') ? `columna ${where.slice(4)}` : where}
+                    {p.wb.sheets.length > 1 ? ` (${sheetName(sid)})` : ''}
+                    {v.label ? <small style={{ display: 'block', color: 'var(--muted)' }}>{v.label}</small> : null}
+                  </button>
+                  <button type="button" className="icon-btn" aria-label={`Quitar ${v.symbol}`} onClick={() => p.edit({ type: 'setVar', id, def: null })}>×</button>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}

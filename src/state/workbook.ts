@@ -17,7 +17,9 @@ export type Edit =
   | { type: 'renameBook'; name: string }
   | { type: 'layout'; sheetId: string; patch: Partial<SheetLayout> }
   | { type: 'merge'; sheetId: string; rect: Rect }
-  | { type: 'unmerge'; sheetId: string; rect: Rect };
+  | { type: 'unmerge'; sheetId: string; rect: Rect }
+  /** Names a cell or column in the variable dictionary; null removes the entry. */
+  | { type: 'setVar'; id: string; def: { symbol: string; label?: string } | null };
 
 /** A cell with new text; mixed formats only make sense for the text they were made for. */
 function withRaw(prev: Cell | undefined, raw: string): Cell {
@@ -137,6 +139,12 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
         const merges = (s.layout?.merges ?? []).filter((m) => !overlaps(m, rect));
         return { ...s, cells, layout: { ...s.layout, merges: [...merges, { ...rect }] } };
       });
+    }
+    case 'setVar': {
+      const vars = { ...wb.vars };
+      if (edit.def?.symbol.trim()) vars[edit.id] = { symbol: edit.def.symbol.trim(), ...(edit.def.label?.trim() ? { label: edit.def.label.trim() } : {}) };
+      else delete vars[edit.id];
+      return { ...wb, vars };
     }
     case 'unmerge':
       return updateSheet(wb, edit.sheetId, (s) => ({

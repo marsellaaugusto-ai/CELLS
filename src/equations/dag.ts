@@ -1,0 +1,339 @@
+import { parseKey, toKey } from '../model/address';
+import type { Sheet, Value, Workbook } from '../model/types';
+import { isError } from '../model/types';
+import { evaluateWorkbook, type Computed } from '../engine/evaluate';
+import { SPANISH_FUNCTIONS } from '../engine/translate';
+import { formulaRows, orderAndRoute } from './layout';
+import { nameOf } from './names';
+import { parseFormula, walk, type Node } from './parse';
+
+// Turns one cell and the formulas that feed it into a FormulaDAG state: each formula as an
+// equation, each data cell as a draggable symbol, arrows from where a value is made to where
+// it's used. Values come from Cells' own engine, run on just the cells in the diagram.
+
+export interface DagCell {
+  sheetId: string;
+  key: string;
+}
+
+export interface Dag {
+  state: Record<string, unknown>;
+  /** FormulaDAG names → cells, to jump to a cell from the diagram. */
+  formulaCell: Record<string, DagCell>;
+  paramCell: Record<string, DagCell>;
+  /** Formulas left out because the diagram reached its depth or size limit. */
+  cut: number;
+  /** Values of every formula with these data values (FormulaDAG names → value). */
+  recompute(params: Record<string, number>): { outputs: Record<string, number | null>; errors: Record<string, string> };
+}
+
+const PRODUCER_COLORS = [
+  { light: '#246bce', dark: '#75a7ff' },
+  { light: '#b45b1b', dark: '#ffad66' },
+  { light: '#147a68', dark: '#5ed5bd' },
+  { light: '#a23b78', dark: '#f08bc2' },
+  { light: '#6f5cbd', dark: '#b9a8ff' },
+  { light: '#8a6d00', dark: '#e3c35a' },
+  { light: '#2f7d32', dark: '#86d38a' },
+  { light: '#b3262e', dark: '#ff8a8f' },
+];
+const INK = { light: '#25221d', dark: '#f2eee8' };
+
+const ENGLISH_TO_SPANISH = Object.fromEntries(Object.entries(SPANISH_FUNCTIONS).map(([es, en]) => [en, es]));
+
+const SMALL_RANGE = 4;
+
+function cellsIn(from: string, to: string): string[] {
+  const a = parseKey(from), b = parseKey(to);
+  const out: string[] = [];
+  for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r); r++)
+    for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c); c++) out.push(toKey(r, c));
+  return out;
+}
+
+const isFormula = (raw?: string) => !!raw && raw.length > 1 && raw.startsWith('=');
+const numTex = (src: string) => src.replace(/\.(\d)/, '{,}$1');
+
+function niceStep(v: number) {
+  const span = Math.abs(v) || 1;
+  return 10 ** (Math.floor(Math.log10(span)) - 2);
+}
+
+export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: { depth: number; maxFormulas: number }): Dag | null {
+  const byId = new Map(wb.sheets.map((s) => [s.id, s]));
+  const byName = new Map(wb.sheets.map((s) => [s.name.toLowerCase(), s]));
+  const rootSheet = byId.get(root.sheetId);
+  if (!rootSheet || !isFormula(rootSheet.cells[root.key]?.raw)) return null;
+
+  const id = (c: DagCell) => `${c.sheetId}!${c.key}`;
+  const valueOf = (c: DagCell): Value => computed[c.sheetId]?.[c.key] ?? null;
+  const sheetOf = (c: DagCell) => byId.get(c.sheetId)!;
+  const resolve = (from: Sheet, sheet: string | undefined) => (sheet ? byName.get(sheet.toLowerCase()) : from);
+
+  // 1. Walk up from the root through the formulas that feed it, level by level.
+  const trees = new Map<string, Node | null>();
+  const formulaIds: string[] = [];
+  const depthOf = new Map<string, number>();
+  const cells = new Map<string, DagCell>();
+  let cut = 0;
+  const queue: DagCell[] = [root];
+  depthOf.set(id(root), 0);
+  cells.set(id(root), root);
+  while (queue.length) {
+    const cell = queue.shift()!;
+    const cid = id(cell);
+    formulaIds.push(cid);
+    let tree: Node | null = null;
+    try {
+      tree = parseFormula(sheetOf(cell).cells[cell.key].raw);
+    } catch {
+      tree = null;
+    }
+    trees.set(cid, tree);
+    if (!tree) continue;
+    for (const n of walk(tree)) {
+      const refs: DagCell[] = [];
+      const s = n.t === 'ref' || n.t === 'range' ? resolve(sheetOf(cell), n.sheet) : null;
+      if (s && n.t === 'ref') refs.push({ sheetId: s.id, key: n.key });
+      if (s && n.t === 'range') {
+        const ks = cellsIn(n.from, n.to);
+        if (ks.length <= SMALL_RANGE) refs.push(...ks.map((key) => ({ sheetId: s.id, key })));
+      }
+      for (const r of refs) {
+        const rid = id(r);
+        if (cells.has(rid)) continue;
+        cells.set(rid, r);
+        const d = depthOf.get(cid)! + 1;
+        depthOf.set(rid, d);
+        if (isFormula(sheetOf(r).cells[r.key]?.raw)) {
+          if (d <= opts.depth && formulaIds.length + queue.length < opts.maxFormulas) queue.push(r);
+          else cut++;
+        }
+      }
+    }
+  }
+  const inDiagram = new Set(formulaIds);
+
+  // 2. Names, with an address added where two different cells would read the same.
+  const names = new Map<string, { symbol: string; label: string }>();
+  for (const [cid, c] of cells) {
+    const sheet = sheetOf(c);
+    const n = nameOf(wb, sheet, computed[sheet.id] ?? {}, c.key);
+    const where = sheet.id === root.sheetId ? c.key : `${sheet.name}!${c.key}`;
+    names.set(cid, { symbol: n.symbol, label: `${n.label} · ${where}` });
+  }
+  const bySymbol = new Map<string, string[]>();
+  for (const [cid, n] of names) bySymbol.set(n.symbol, [...(bySymbol.get(n.symbol) ?? []), cid]);
+  for (const ids of bySymbol.values()) {
+    if (ids.length < 2) continue;
+    // Tell them apart by what differs: the row (same column), the column (same row), or both.
+    const keys = ids.map((cid) => parseKey(cells.get(cid)!.key));
+    const sameCol = keys.every((k) => k.c === keys[0].c);
+    const sameRow = keys.every((k) => k.r === keys[0].r);
+    for (const cid of ids) {
+      const n = names.get(cid)!;
+      const key = cells.get(cid)!.key;
+      const tag = sameCol ? key.replace(/^[A-Z]+/, '') : sameRow ? `\\mathrm{${key.replace(/\d+$/, '')}}` : `\\mathrm{${key}}`;
+      const sub = /^(.*)_\{(.*)\}$/.exec(n.symbol);
+      n.symbol = sub ? `${sub[1]}_{${sub[2]},${tag}}` : `${n.symbol}_{${tag}}`;
+    }
+  }
+
+  // 3. FormulaDAG names: formulas c0…, draggable data p0…
+  const fname = new Map(formulaIds.map((cid, i) => [cid, `c${i}`]));
+  const pname = new Map<string, string>();
+  const parameters: Record<string, unknown> = {};
+  const values: Record<string, number> = {};
+  for (const [cid, c] of cells) {
+    if (inDiagram.has(cid)) continue;
+    const v = valueOf(c);
+    if (typeof v !== 'number') continue; // text, empty cells and errors stay plain symbols
+    const p = `p${pname.size}`;
+    pname.set(cid, p);
+    const step = niceStep(v);
+    const digits = Math.max(0, Math.min(6, -Math.floor(Math.log10(step))));
+    const formulaBeyond = isFormula(sheetOf(c).cells[c.key]?.raw);
+    parameters[p] = {
+      value: v,
+      min_value: v > 0 ? 0 : v < 0 ? v * 3 : -10,
+      max_value: v > 0 ? v * 3 : v < 0 ? 0 : 10,
+      step,
+      digits,
+      display: 'symbol',
+      symbol: names.get(cid)!.symbol,
+      label: names.get(cid)!.label + (formulaBeyond ? ' (fórmula, más arriba)' : ''),
+      pixels_per_step: 7,
+      color: INK,
+      order: pname.size - 1,
+    };
+    values[p] = v;
+  }
+
+  // 4. Each formula as LaTeX.
+  const edges: [string, string][] = [];
+  const toTex = (tree: Node, at: DagCell): string => {
+    const here = fname.get(id(at))!;
+    const ref = (c: DagCell) => {
+      const cid = id(c);
+      if (inDiagram.has(cid)) {
+        const src = fname.get(cid)!;
+        if (!edges.some(([a, b]) => a === src && b === here)) edges.push([src, here]);
+        return `\\use{${src}}`;
+      }
+      if (pname.has(cid)) return `\\tangle{${pname.get(cid)}}`;
+      return names.get(cid)?.symbol ?? `\\mathrm{${c.key}}`;
+    };
+    const wrap = (n: Node) => {
+      const s = go(n);
+      return n.t === 'op' || n.t === 'neg' ? `\\left(${s}\\right)` : s;
+    };
+    const inner = (n: Node) => (n.t === 'par' ? go(n.a) : go(n));
+    function go(n: Node): string {
+      switch (n.t) {
+        case 'num': return numTex(n.src);
+        case 'str': return `\\text{«${n.v.replace(/[\\{}]/g, '')}»}`;
+        case 'bool': return n.v ? '\\text{VERDADERO}' : '\\text{FALSO}';
+        case 'err': return `\\text{${n.v}}`;
+        case 'ext': return `\\text{${n.text.replace(/[\\{}$#%&_^~]/g, '')}}`;
+        case 'name': return `\\mathrm{${n.name.replace(/_/g, '\\_')}}`;
+        case 'ref': {
+          const s = resolve(sheetOf(at), n.sheet);
+          return s ? ref({ sheetId: s.id, key: n.key }) : `\\mathrm{${n.key}}`;
+        }
+        case 'range': {
+          const s = resolve(sheetOf(at), n.sheet);
+          const ks = cellsIn(n.from, n.to);
+          if (s && ks.length <= SMALL_RANGE) return ks.map((key) => ref({ sheetId: s.id, key })).join(',\\,');
+          return `\\mathrm{${n.from}{:}${n.to}}`;
+        }
+        case 'par': return `\\left(${go(n.a)}\\right)`;
+        case 'neg': return `-${wrap(n.a)}`;
+        case 'pct': return `${wrap(n.a)}\\%`;
+        case 'op': {
+          const { o, a, b } = n;
+          if (o === '/') return `\\frac{${inner(a)}}{${inner(b)}}`;
+          if (o === '^') return `{${a.t === 'par' ? go(a) : wrap(a)}}^{${inner(b)}}`;
+          const side = (x: Node) => (o === '*' && x.t === 'op' && (x.o === '+' || x.o === '-') ? `\\left(${go(x)}\\right)` : go(x));
+          const sym: Record<string, string> = { '*': '\\cdot', '<>': '\\neq', '<=': '\\leq', '>=': '\\geq', '&': '\\mathbin{\\&}' };
+          return `${side(a)} ${sym[o] ?? o} ${side(b)}`;
+        }
+        case 'fn': {
+          const args = n.args;
+          switch (n.f) {
+            case 'POWER': return `{${args[0].t === 'par' ? go(args[0]) : wrap(args[0])}}^{${inner(args[1])}}`;
+            case 'SQRT': return `\\sqrt{${go(args[0])}}`;
+            case 'PI': return '\\pi';
+            case 'ABS': return `\\left|${go(args[0])}\\right|`;
+            case 'EXP': return `e^{${go(args[0])}}`;
+            case 'SUM':
+              if (args.length === 1 && args[0].t === 'range' && cellsIn(args[0].from, args[0].to).length > SMALL_RANGE) return `\\sum ${go(args[0])}`;
+              return args.map(go).join(' + ').replace(/,\\,/g, ' + ');
+            case 'IF': return `\\begin{cases} ${go(args[1] ?? { t: 'num', v: 0, src: '0' })} & \\text{si } ${go(args[0])} \\\\ ${go(args[2] ?? { t: 'bool', v: false })} & \\text{si no} \\end{cases}`;
+          }
+          const label = (ENGLISH_TO_SPANISH[n.f] ?? n.f).replace(/\./g, '.');
+          return `\\operatorname{${label}}\\left(${args.map(go).join(';\\ ')}\\right)`;
+        }
+      }
+    }
+    return go(tree);
+  };
+  const formulas = formulaIds.map((cid) => {
+    const tree = trees.get(cid);
+    const at = cells.get(cid)!;
+    const body = tree ? toTex(tree, at) : `\\text{(no se pudo leer la fórmula)}`;
+    return { cid, name: fname.get(cid)!, symbol: names.get(cid)!.symbol, label: names.get(cid)!.label, body };
+  });
+
+  // 5. Which data each formula depends on, directly or through other formulas.
+  const directParams = new Map<string, Set<string>>();
+  for (const f of formulas) directParams.set(f.name, new Set([...f.body.matchAll(/\\tangle\{(\w+)\}/g)].map((m) => m[1])));
+  const inputsOf = (name: string, seen = new Set<string>()): Set<string> => {
+    if (seen.has(name)) return new Set();
+    seen.add(name);
+    const out = new Set(directParams.get(name));
+    for (const [src, dst] of edges) if (dst === name) inputsOf(src, seen).forEach((p) => out.add(p));
+    return out;
+  };
+
+  // 6. Layout and colors, as FormulaDAG lays them out.
+  const order = formulas.map((f) => f.name).reverse(); // data first, the root last
+  const rows = formulaRows(order, edges);
+  const { layers, routes } = orderAndRoute(order, rows, edges);
+  const producers = order.filter((n) => edges.some(([src]) => src === n));
+  const colorOf = (n: string) => (producers.includes(n) ? PRODUCER_COLORS[producers.indexOf(n) % PRODUCER_COLORS.length] : INK);
+
+  // 7. A small workbook with only the cells in the diagram, to recalculate quickly while dragging.
+  const formulaCell: Record<string, DagCell> = {};
+  const paramCell: Record<string, DagCell> = {};
+  for (const f of formulas) formulaCell[f.name] = cells.get(f.cid)!;
+  for (const [cid, p] of pname) paramCell[p] = cells.get(cid)!;
+  const fixedRaw = (v: Value) => (v === null ? '' : isError(v) ? v.error : typeof v === 'string' ? `'${v}` : typeof v === 'boolean' ? (v ? 'TRUE' : 'FALSE') : String(v));
+  const recompute = (params: Record<string, number>) => {
+    const mini: Workbook = { ...wb, sheets: wb.sheets.map((s) => ({ ...s, cells: {} })) };
+    const target = new Map(mini.sheets.map((s) => [s.id, s]));
+    // Big ranges and cells beyond the diagram keep the values they have in the sheet.
+    for (const cid of formulaIds) {
+      const tree = trees.get(cid);
+      const at = cells.get(cid)!;
+      if (!tree) continue;
+      for (const n of walk(tree)) {
+        if (n.t !== 'range') continue;
+        const s = resolve(sheetOf(at), n.sheet);
+        if (!s) continue;
+        const used = Object.keys(s.cells).filter((k) => {
+          const p = parseKey(k), a = parseKey(n.from), b = parseKey(n.to);
+          return p.r >= Math.min(a.r, b.r) && p.r <= Math.max(a.r, b.r) && p.c >= Math.min(a.c, b.c) && p.c <= Math.max(a.c, b.c);
+        });
+        for (const k of used) target.get(s.id)!.cells[k] = { raw: fixedRaw(computed[s.id]?.[k] ?? null) };
+      }
+    }
+    for (const [cid, c] of cells) {
+      const sheet = target.get(c.sheetId)!;
+      if (inDiagram.has(cid)) sheet.cells[c.key] = { raw: sheetOf(c).cells[c.key].raw };
+      else sheet.cells[c.key] = { raw: pname.has(cid) ? String(params[pname.get(cid)!] ?? valueOf(c)) : fixedRaw(valueOf(c)) };
+    }
+    const out = evaluateWorkbook(mini).values;
+    const outputs: Record<string, number | null> = {};
+    const errors: Record<string, string> = {};
+    for (const f of formulas) {
+      const c = cells.get(f.cid)!;
+      const v = out[c.sheetId]?.[c.key] ?? null;
+      outputs[f.name] = typeof v === 'number' ? v : null;
+      if (isError(v)) errors[f.name] = v.error;
+    }
+    return { outputs, errors };
+  };
+
+  const first = recompute(values);
+  const state = {
+    formulas: formulas.map((f) => ({
+      name: f.name,
+      lhs: f.symbol,
+      tex: f.body,
+      out_note: null,
+      inputs: [...inputsOf(f.name)].sort(),
+      label: f.label,
+      symbol: f.symbol,
+      digits: 3,
+      has_fn: true,
+      color: colorOf(f.name),
+    })),
+    layers,
+    routes,
+    parameters,
+    notes: {},
+    values,
+    committed_values: { ...values },
+    outputs: first.outputs,
+    committed_outputs: first.outputs,
+    output_errors: first.errors,
+    dragging: false,
+    legend: true,
+    theme: 'auto',
+    selected: '',
+    hovered: '',
+    error: '',
+    interactive: true,
+  };
+  return { state, formulaCell, paramCell, cut, recompute };
+}

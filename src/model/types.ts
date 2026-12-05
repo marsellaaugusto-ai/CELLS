@@ -114,6 +114,11 @@ export interface Workbook {
   names?: Record<string, string>;
   /** The file's base font (Excel's "Normal" style), used by cells that don't set their own. */
   defaultFont?: { name: string; size: number };
+  /**
+   * Variable dictionary for the Ecuación panel: what a cell ("sheetId!B4") or a whole column
+   * ("sheetId!col:B") is called in equations. Written by hand; headers fill in the rest.
+   */
+  vars?: Record<string, { symbol: string; label?: string }>;
 }
 
 export interface WorkbookSummary {

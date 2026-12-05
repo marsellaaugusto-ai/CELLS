@@ -51,6 +51,8 @@ export function workbookFromDoc(doc: Y.Doc): Workbook {
   if (names) wb.names = names;
   const defaultFont = meta.get('defaultFont') as Workbook['defaultFont'];
   if (defaultFont) wb.defaultFont = defaultFont;
+  const vars = meta.get('vars') as Workbook['vars'];
+  if (vars) wb.vars = vars;
   return wb;
 }
 
@@ -69,6 +71,7 @@ export function docStateFromWorkbook(wb: Workbook): Uint8Array {
     meta.set('updatedAt', wb.updatedAt);
     if (wb.names) meta.set('names', wb.names);
     if (wb.defaultFont) meta.set('defaultFont', wb.defaultFont);
+    if (wb.vars) meta.set('vars', wb.vars);
     doc.getArray<YSheet>('sheets').push(wb.sheets.map(sheetToY));
   });
   const state = Y.encodeStateAsUpdate(doc);
@@ -81,6 +84,7 @@ function writeDiff(doc: Y.Doc, before: Workbook, after: Workbook) {
   const meta = doc.getMap<unknown>('meta');
   if (before.name !== after.name) meta.set('name', after.name);
   if (before.names !== after.names) meta.set('names', after.names ?? null);
+  if (before.vars !== after.vars) meta.set('vars', after.vars ?? null);
 
   const ySheets = doc.getArray<YSheet>('sheets');
   const keep = new Set(after.sheets.map((s) => s.id));

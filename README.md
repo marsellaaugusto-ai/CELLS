@@ -18,6 +18,9 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
 - **Edición en vivo**: varias personas en el mismo libro a la vez, viendo el cursor de cada una.
   Los cambios simultáneos se combinan sin pisarse y cada uno deshace solo lo suyo.
 - En la nube: compartir por email y una API REST para que otras apps lean los libros.
+- **Ecuación**: la fórmula de la celda elegida y las que la alimentan, dibujadas como ecuaciones
+  enlazadas, con nombres tomados de los encabezados o de un diccionario de variables propio, y una
+  revisión que busca defectos en toda la planilla.
 
 ## Correrlo en tu computadora
 
@@ -59,6 +62,23 @@ Si ya habías ejecutado `supabase/schema.sql` antes, ejecutalo de nuevo: agrega 
 
 El detalle de qué se conserva está en [`docs/relevamiento-y-hoja-de-ruta.md`](docs/relevamiento-y-hoja-de-ruta.md).
 
+## Ecuación: el mapa de variables y fórmulas
+
+Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
+
+- **Automático, en cualquier archivo**: Cells lee las fórmulas, sigue de qué celdas depende cada una
+  y dibuja el árbol como ecuaciones. Cada celda toma su nombre del encabezado más cercano
+  (`b (m)` → *b*, `J=b*h3/12` → *J*); si no hay uno que sirva, usa la dirección (*E10*). Los datos se
+  pueden arrastrar para probar otro valor sin tocar la hoja, y un clic en una ecuación lleva a su celda.
+- **Manual**: en *Variable* escribís el símbolo (`J_alma`, `K_zt`, `alfa`…) y qué es, para esa
+  celda o para toda la columna. Queda en el **diccionario de variables** del libro y manda sobre los
+  encabezados.
+- **Revisar la planilla** busca: errores y la celda donde empiezan, fórmulas distintas a las de su
+  columna, números escritos a mano entre fórmulas, constantes metidas dentro de fórmulas,
+  referencias a celdas vacías, vínculos a otros archivos y fórmulas que Cells todavía no calcula.
+
+El dibujo usa FormulaDAG, de [wigglystuff](https://github.com/koaning/wigglystuff) (MIT), en `src/vendor/formula-dag`.
+
 ## Usarla con un link de claude.ai
 
 `npm run build:artifact` genera `dist-artifact/cells.html`: la app entera en un solo archivo.
@@ -97,6 +117,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 | `src/io` | Abrir y guardar archivos de Excel |
 | `src/collab` | Documento compartido, deshacer por persona, presencia y conexión en vivo |
 | `src/storage` | Guardado en el navegador o en Supabase |
+| `src/equations` | Lectura de fórmulas, nombres de variables, diagrama de ecuaciones y revisión de defectos |
 | `src/components` | Interfaz: menú lateral, paneles, cuadrícula y gráfico |
 | `supabase/schema.sql` | Tabla y permisos de la base de datos |
 

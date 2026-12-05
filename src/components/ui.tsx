@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import ICON from '../assets/icon.svg';
 import type { Peer } from '../collab/presence';
 
-export type ModeId = 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'conectar' | 'vista';
+export type ModeId = 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'ecuacion' | 'conectar' | 'vista';
 export type Theme = 'dark' | 'light';
 
 export interface Mode {
@@ -25,6 +25,7 @@ export const MODES: Mode[] = [
   { id: 'formato', label: 'Formato', color: '#2bb5c9', strong: '#1c7c8a', tint: '#163a40', inkLight: '#12707d', tintLight: '#d5f1f4' },
   { id: 'formulas', label: 'Fórmulas', color: '#e8743b', strong: '#b0501e', tint: '#40261a', inkLight: '#a84b1b', tintLight: '#fde4d6' },
   { id: 'graficos', label: 'Gráficos', color: '#e9b326', strong: '#8a640b', tint: '#3d3217', inkLight: '#7d5a07', tintLight: '#fbf1cf' },
+  { id: 'ecuacion', label: 'Ecuación', color: '#ef7fb0', strong: '#a33d6e', tint: '#3b1f2e', inkLight: '#9c2f62', tintLight: '#fbe1ec' },
   { id: 'conectar', label: 'Conectar', color: '#a77de0', strong: '#6b44a8', tint: '#2e2440', inkLight: '#6440a0', tintLight: '#ece2f8' },
   { id: 'vista', label: 'Vista', color: '#9aa5b1', strong: '#55606e', tint: '#26303c', inkLight: '#4b5563', tintLight: '#e3e8ee' },
 ];

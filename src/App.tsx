@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { rectOf, rectLabel, toKey } from './model/address';
+import { parseKey, rectOf, rectLabel, toKey } from './model/address';
 import { download, parseDelimited, toCsv } from './model/csv';
 import { sampleWorkbook } from './model/sample';
 import type { WorkbookSummary } from './model/types';
@@ -17,6 +17,8 @@ import { addMember, cloudStore, listMembers, removeMember, supabase } from './st
 import type { Store, StoredBook } from './storage/store';
 import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared';
 import { Chart } from './components/Chart';
+import { EquationView } from './components/EquationView';
+import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
 import { Grid, type GridActions, type Selection } from './components/Grid';
 import {
@@ -26,6 +28,7 @@ import {
   FormatoPanel,
   FormulasPanel,
   GraficosPanel,
+  EcuacionPanel,
   VistaPanel,
   type PanelProps,
   type ShowOptions,
@@ -41,6 +44,7 @@ const PANELS = {
   formato: FormatoPanel,
   formulas: FormulasPanel,
   graficos: GraficosPanel,
+  ecuacion: EcuacionPanel,
   conectar: ConectarPanel,
   vista: VistaPanel,
 };
@@ -153,6 +157,8 @@ export default function App() {
   const [recalcTick, setRecalcTick] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deletingSheet, setDeletingSheet] = useState<string | null>(null);
+  const [eqDepth, setEqDepth] = useState(3);
+  const [findings, setFindings] = useState<Finding[] | null>(null);
 
   const [ready, setReady] = useState(false);
   const [books, setBooks] = useState<WorkbookSummary[]>([]);
@@ -451,6 +457,12 @@ export default function App() {
     userEmail,
     signIn,
     signOut: () => void supabase?.auth.signOut(),
+    activeKey,
+    eqDepth,
+    setEqDepth,
+    findings,
+    runAudit: () => setFindings(auditWorkbook(wb, evaluation)),
+    goTo,
     me,
     peers,
     collab,
@@ -467,6 +479,12 @@ export default function App() {
       setMembers(await listMembers(supabase, wb.id));
     },
   };
+
+  function goTo(sheetId: string, key: string) {
+    const { r, c } = parseKey(key);
+    setSheetId(sheetId);
+    setSel({ anchor: { r, c }, focus: { r, c } });
+  }
 
   const peerMarks = peers.flatMap((p) =>
     p.at && p.at.sheetId === sheet.id ? [{ key: toKey(p.at.r, p.at.c), name: p.name, color: p.color }] : [],
@@ -562,6 +580,23 @@ export default function App() {
             onPaste={onPaste}
           />
         </section>
+
+        {mode === 'ecuacion' && panelOpen && (
+          <section className="display equation" aria-label="Ecuación">
+            <div className="display-strip">
+              <span>Ecuación · {sheet.name}!{activeKey}</span>
+              <span>Arrastrá un dato para probar otro valor; la hoja no cambia</span>
+            </div>
+            <EquationView
+              wb={wb}
+              evaluation={evaluation}
+              root={{ sheetId: sheet.id, key: activeKey }}
+              depth={eqDepth}
+              theme={theme}
+              onSelect={(cell) => goTo(cell.sheetId, cell.key)}
+            />
+          </section>
+        )}
 
         {chartOn && (
           <section className="display" aria-label="Gráfico">
