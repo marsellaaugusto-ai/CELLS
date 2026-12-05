@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/address';
 import type { Sheet, Value } from '../model/types';
 import { isError } from '../model/types';
@@ -7,6 +7,7 @@ import { openLink } from '../model/csv';
 import { ensureFont, fontStack } from '../model/fonts';
 import { cellLook, richRunLook, type ThemeName } from './cellStyle';
 import { mergedBorder } from '../model/merge';
+import { dataBars } from '../model/databars';
 
 export interface Selection {
   anchor: Pos;
@@ -61,6 +62,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   const rect = rectOf(sel.anchor, sel.focus);
   const { r: ar, c: ac } = sel.focus;
   const peerAt = new Map(peers.map((p) => [p.key, p]));
+  const bars = useMemo(() => dataBars(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
 
   // Load the web fonts this sheet uses (once each).
   useEffect(() => {
@@ -261,6 +263,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 if (active) cls.push('active');
                 if (approx.has(key)) cls.push('approx');
                 if (cell?.link) cls.push('link');
+                const dataBar = bars.get(key);
+                if (dataBar) cls.push('has-bar');
                 const peer = peerAt.get(key);
                 const sticky: CSSProperties = {};
                 if (r < frozen.rows) sticky.top = stickTop[r];
@@ -323,6 +327,16 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                       </span>
                     ) : (
                       text
+                    )}
+                    {dataBar && (
+                      <span
+                        className="databar"
+                        style={{
+                          left: `calc(${dataBar.left * 100}% + 2px)`,
+                          width: `calc(${dataBar.width * 100}% - 4px)`,
+                          background: `linear-gradient(${dataBar.negative ? 270 : 90}deg, ${dataBar.color}cc, ${dataBar.color}33)`,
+                        }}
+                      />
                     )}
                     {cell?.note && <span className="note-mark" aria-label="Tiene una nota" />}
                     {peer && (

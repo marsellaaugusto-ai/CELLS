@@ -13,6 +13,9 @@ import { supabaseUrl } from '../storage/cloud';
 import { Card, PlayIcon, Toggle } from './ui';
 import type { Spacing } from './Grid';
 import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
+import { LINE_STYLES, PRODUCER_COLORS, DEFAULT_LINES, type LineOptions } from '../equations/lines';
+import { CHART_TYPES, guessChartType, parseRange, currentRegion, type ChartSpec } from '../model/charts';
+import { DATA_BAR_COLORS, addDataBar, removeDataBars } from '../model/databars';
 
 export interface ShowOptions {
   colHeads: boolean;
@@ -35,6 +38,8 @@ export interface PanelProps {
   show: ShowOptions;
   setShow(s: ShowOptions): void;
   themePref: 'dark' | 'light' | 'system';
+  /** The theme shown now. */
+  theme: 'dark' | 'light';
   setThemePref(t: 'dark' | 'light' | 'system'): void;
   chartOn: boolean;
   setChartOn(v: boolean): void;
@@ -59,6 +64,12 @@ export interface PanelProps {
   activeKey: string;
   eqDepth: number;
   setEqDepth(n: number): void;
+  eqLines: LineOptions;
+  setEqLines(v: LineOptions): void;
+  eqPlot: boolean;
+  setEqPlot(v: boolean): void;
+  chartId: string | null;
+  setChartId(id: string | null): void;
   findings: Finding[] | null;
   runAudit(): void;
   goTo(sheetId: string, key: string): void;
@@ -270,6 +281,24 @@ export function FormatoPanel(p: PanelProps) {
   const apply = (patch: CellFormat) => p.edit({ type: 'format', sheetId: p.sheet.id, rect: p.rect, patch });
   return (
     <>
+      <Card title={`Barras de datos · ${rectLabel(p.rect)}`}>
+        <p>Una barra dentro de cada celda, del largo de su número, como el formato condicional de Excel y Sheets.</p>
+        <div className="row" role="group" aria-label="Color de las barras">
+          {DATA_BAR_COLORS.map((c) => (
+            <button
+              key={c.argb}
+              type="button"
+              className="pill"
+              onClick={() => p.edit({ type: 'layout', sheetId: p.sheet.id, patch: { conditional: addDataBar(p.sheet.layout?.conditional, p.rect, c.argb) } })}
+            >
+              <span className="dot" style={{ background: `#${c.argb.slice(2)}` }} /> {c.name}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="pill" onClick={() => p.edit({ type: 'layout', sheetId: p.sheet.id, patch: { conditional: removeDataBars(p.sheet.layout?.conditional, p.rect) } })}>
+          Quitar las barras de la selección
+        </button>
+      </Card>
       <Card title={`Texto · ${rectLabel(p.rect)}`}>
         <div className="row">
           <button type="button" className="pill" aria-pressed={!!first.bold} onClick={() => apply({ bold: !first.bold })} style={{ fontWeight: 700 }}>
@@ -400,15 +429,91 @@ export function FormulasPanel(p: PanelProps) {
 }
 
 export function GraficosPanel(p: PanelProps) {
+  const charts = p.sheet.layout?.charts ?? [];
+  const active = charts.find((c) => c.id === p.chartId) ?? charts[0];
+  const save = (next: ChartSpec[]) => p.edit({ type: 'layout', sheetId: p.sheet.id, patch: { charts: next } });
+  const change = (patch: Partial<ChartSpec>) => active && save(charts.map((c) => (c.id === active.id ? { ...c, ...patch } : c)));
+  const [rangeDraft, setRangeDraft] = useState<string | null>(null);
+  const single = p.rect.r0 === p.rect.r1 && p.rect.c0 === p.rect.c1;
+  const insert = () => {
+    // One cell selected: take the whole block of data around it, as Sheets and Excel do.
+    const rect = single ? currentRegion(p.sheet, p.values, p.rect) : p.rect;
+    const spec: ChartSpec = { id: Math.random().toString(36).slice(2, 10), type: guessChartType(p.values, rect), range: rectLabel(rect) };
+    save([...charts, spec]);
+    p.setChartId(spec.id);
+    p.setChartOn(true);
+  };
   return (
     <>
-      <Card title="Gráfico de barras">
-        <Toggle on={p.chartOn} onChange={p.setChartOn}>Mostrar gráfico</Toggle>
+      <Card title="Insertar gráfico">
+        <button type="button" className="btn-primary" onClick={insert}>
+          Insertar gráfico con {single ? 'los datos alrededor' : rectLabel(p.rect)}
+        </button>
         <p>
-          Grafica los números de la selección ({rectLabel(p.rect)}). Cada barra toma como nombre el primer texto a su izquierda
-          en la misma fila.
+          Seleccioná los datos con sus encabezados. La primera fila con texto da los nombres de las series y la primera
+          columna con texto, las categorías. Para X-Y, la primera columna de números es el eje X.
         </p>
+        {charts.length > 0 && <Toggle on={p.chartOn} onChange={p.setChartOn}>Mostrar los gráficos de la hoja</Toggle>}
       </Card>
+      {active && (
+        <Card title={`Editar · ${active.title || `Gráfico ${charts.indexOf(active) + 1}`}`}>
+          <div className="list">
+            <label htmlFor="chart-title" style={{ fontSize: 13 }}>Título</label>
+            <input id="chart-title" className="field" value={active.title ?? ''} placeholder="Sin título" onChange={(e) => change({ title: e.target.value })} />
+            <span style={{ fontSize: 13 }}>Tipo</span>
+            <div className="row" role="radiogroup" aria-label="Tipo de gráfico">
+              {CHART_TYPES.map((t) => (
+                <button key={t.id} type="button" className="pill" aria-pressed={active.type === t.id} onClick={() => change({ type: t.id })}>{t.label}</button>
+              ))}
+            </div>
+            <label htmlFor="chart-range" style={{ fontSize: 13 }}>Datos</label>
+            <div className="row">
+              <input
+                id="chart-range"
+                className="field mono"
+                style={{ flex: 1 }}
+                value={rangeDraft ?? active.range}
+                onChange={(e) => setRangeDraft(e.target.value)}
+                onBlur={() => {
+                  if (rangeDraft !== null && parseRange(rangeDraft)) change({ range: rangeDraft.toUpperCase().replace(/\$/g, '') });
+                  setRangeDraft(null);
+                }}
+              />
+              <button type="button" className="pill" onClick={() => change({ range: rectLabel(p.rect) })}>Usar la selección</button>
+            </div>
+            {active.type !== 'pie' && active.type !== 'scatter' && (
+              <Toggle on={!!active.byRow} onChange={(v) => change({ byRow: v })}>Series en filas</Toggle>
+            )}
+            {(active.type === 'column' || active.type === 'bar' || active.type === 'area') && (
+              <Toggle on={!!active.stacked} onChange={(v) => change({ stacked: v })}>Apiladas</Toggle>
+            )}
+            <div className="row">
+              <button
+                type="button"
+                className="pill"
+                onClick={() => {
+                  save(charts.filter((c) => c.id !== active.id));
+                  p.setChartId(null);
+                }}
+              >
+                Borrar gráfico
+              </button>
+            </div>
+          </div>
+          <p>Los gráficos se guardan en la hoja y se actualizan con los datos. Al descargar en .xlsx no viajan (todavía).</p>
+        </Card>
+      )}
+      {charts.length > 1 && (
+        <Card title={`Gráficos de ${p.sheet.name} (${charts.length})`}>
+          <div className="row">
+            {charts.map((c, i) => (
+              <button key={c.id} type="button" className="pill" aria-pressed={c.id === active?.id} onClick={() => { p.setChartId(c.id); p.setChartOn(true); }}>
+                {c.title || `Gráfico ${i + 1}`}
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
     </>
   );
 }
@@ -736,6 +841,41 @@ export function EcuacionPanel(p: PanelProps) {
           ))}
         </div>
         <p>Desde la celda elegida hacia las fórmulas que la alimentan. Clic en una ecuación lleva a su celda.</p>
+      </Card>
+      <Card title="Gráfico de la función">
+        <Toggle on={p.eqPlot} onChange={p.setEqPlot}>Mostrar debajo del diagrama</Toggle>
+        <p>
+          Elegís un resultado y uno de sus datos: Cells recalcula el resultado para muchos valores del dato y dibuja la curva,
+          con una lectura de cómo crece (lineal, cuadrática, cúbica, inversa…). La hoja no cambia.
+        </p>
+      </Card>
+      <Card title="Flechas">
+        <Toggle on={p.eqLines.on} onChange={(on) => p.setEqLines({ ...p.eqLines, on })}>Un tipo de línea por color</Toggle>
+        <p>Para imprimir en blanco y negro: cada color de flecha se dibuja con su propio trazo. «Imprimir», arriba del diagrama, lo imprime solo y en fondo blanco.</p>
+        {p.eqLines.on && (
+          <div className="list">
+            {PRODUCER_COLORS.map((c, i) => {
+              const id = p.eqLines.byColor[i] ?? LINE_STYLES[i].id;
+              const dash = LINE_STYLES.find((l) => l.id === id)?.dash ?? '';
+              return (
+                <div key={c.light} className="line-row">
+                  <span className="swatch" style={{ background: p.theme === 'light' ? c.light : c.dark }} title={c.name} />
+                  <select
+                    aria-label={`Línea para el color ${c.name}`}
+                    value={id}
+                    onChange={(e) => p.setEqLines({ ...p.eqLines, byColor: PRODUCER_COLORS.map((_, j) => (j === i ? e.target.value : p.eqLines.byColor[j] ?? LINE_STYLES[j].id)) })}
+                  >
+                    {LINE_STYLES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+                  </select>
+                  <svg width="60" height="10" aria-hidden="true">
+                    <line x1="2" y1="5" x2="58" y2="5" stroke={p.theme === 'light' ? c.light : c.dark} strokeWidth="1.8" strokeDasharray={dash} />
+                  </svg>
+                </div>
+              );
+            })}
+            <button type="button" className="pill" onClick={() => p.setEqLines({ ...DEFAULT_LINES, on: true })}>Volver a los trazos de fábrica</button>
+          </div>
+        )}
       </Card>
       <Card title="Revisar la planilla">
         <button type="button" className="btn-primary" onClick={p.runAudit}>{p.findings ? 'Volver a revisar' : 'Buscar defectos'}</button>

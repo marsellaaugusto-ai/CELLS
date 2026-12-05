@@ -35,6 +35,8 @@
   --cell-pad: 6px;
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
   color-scheme: dark;
 }
 
@@ -72,6 +74,8 @@
   --tint-purple: #ece2f8;
   --shadow: 0 1px 2px rgba(27, 35, 45, 0.08);
   color-scheme: light;
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
 }
 
 /* Spacing between cells, chosen in Vista. */
@@ -416,8 +420,10 @@ button { cursor: pointer; }
 }
 
 /* ---------- equation panel ---------- */
-.display.equation { flex: 1.2; min-height: 260px; }
-.equation-dag { flex: 1; overflow: auto; padding: 8px 12px; }
+.display.equation { flex: 1.2; min-height: 260px; overflow-y: auto; }
+.display.equation > * { flex-shrink: 0; }
+.display.equation > .display-strip { position: sticky; top: 0; z-index: 4; }
+.equation-dag { overflow-x: auto; padding: 8px 12px; }
 .findings { max-height: 420px; overflow-y: auto; }
 .finding {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
@@ -427,3 +433,48 @@ button { cursor: pointer; }
 .finding.error { border-left-color: var(--bad); }
 .finding.warn { border-left-color: #e9b326; }
 .finding small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+
+/* Charts (sheet charts and the Ecuación function plot) */
+.plot { position: relative; padding: 8px 12px 6px; min-width: 0; }
+.plot svg { display: block; overflow: visible; }
+.plot-grid { stroke: var(--gridline); stroke-width: 1; }
+.plot-zero { stroke: var(--line); stroke-width: 1; }
+.plot-tick { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+.plot-axis { fill: var(--muted); font-size: 12px; }
+.plot-cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.plot-marker { stroke: var(--text); stroke-width: 1; stroke-dasharray: 2 3; }
+.plot-marker-label { fill: var(--text); }
+.plot-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text); padding: 0 4px 6px; }
+.plot-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.plot-legend i, .plot-tip i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.plot-tip {
+  position: absolute; pointer-events: none; z-index: 3;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 9px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; min-width: 120px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.plot-tip span { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); }
+.growth { margin: 0 14px 10px; font-size: 13px; color: var(--text); }
+.plot-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px 0; font-size: 12px; color: var(--muted); }
+.plot-controls select, .plot-controls input { background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; }
+.plot-controls input { width: 84px; font-family: var(--mono); }
+.chart-tabs { display: flex; gap: 6px; align-items: center; }
+
+/* Data bars inside cells, as Excel's conditional formatting draws them */
+.cell.has-bar { isolation: isolate; }
+.databar { position: absolute; top: 3px; bottom: 3px; z-index: -1; border-radius: 2px; pointer-events: none; }
+
+/* Line type samples in the Ecuación panel */
+.line-row { display: grid; grid-template-columns: 14px 1fr 60px; gap: 8px; align-items: center; font-size: 13px; }
+.line-row select { background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font: inherit; }
+.line-row .swatch { width: 12px; height: 12px; border-radius: 3px; }
+
+/* Printing only the Ecuación diagram */
+@media print {
+  body.printing-eq { background: #fff !important; }
+  body.printing-eq * { visibility: hidden; }
+  body.printing-eq .display.equation, body.printing-eq .display.equation * { visibility: visible; }
+  body.printing-eq .display.equation { position: absolute; inset: 0 auto auto 0; width: 100%; background: #fff; box-shadow: none; overflow: visible; }
+  body.printing-eq .display.equation .display-strip button { display: none; }
+}
+.plot-title { margin: 10px 16px 0; font-size: 14px; font-weight: 600; color: var(--text); }

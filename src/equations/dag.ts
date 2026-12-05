@@ -4,6 +4,7 @@ import { isError } from '../model/types';
 import { evaluateWorkbook, type Computed } from '../engine/evaluate';
 import { SPANISH_FUNCTIONS } from '../engine/translate';
 import { formulaRows, orderAndRoute } from './layout';
+import { PRODUCER_COLORS } from './lines';
 import { nameOf } from './names';
 import { parseFormula, walk, type Node } from './parse';
 
@@ -23,20 +24,12 @@ export interface Dag {
   paramCell: Record<string, DagCell>;
   /** Formulas left out because the diagram reached its depth or size limit. */
   cut: number;
+  /** Arrow crossings left after ordering the rows (0 = none). */
+  crossings: number;
   /** Values of every formula with these data values (FormulaDAG names → value). */
   recompute(params: Record<string, number>): { outputs: Record<string, number | null>; errors: Record<string, string> };
 }
 
-const PRODUCER_COLORS = [
-  { light: '#246bce', dark: '#75a7ff' },
-  { light: '#b45b1b', dark: '#ffad66' },
-  { light: '#147a68', dark: '#5ed5bd' },
-  { light: '#a23b78', dark: '#f08bc2' },
-  { light: '#6f5cbd', dark: '#b9a8ff' },
-  { light: '#8a6d00', dark: '#e3c35a' },
-  { light: '#2f7d32', dark: '#86d38a' },
-  { light: '#b3262e', dark: '#ff8a8f' },
-];
 const INK = { light: '#25221d', dark: '#f2eee8' };
 
 const ENGLISH_TO_SPANISH = Object.fromEntries(Object.entries(SPANISH_FUNCTIONS).map(([es, en]) => [en, es]));
@@ -258,9 +251,15 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
   // 6. Layout and colors, as FormulaDAG lays them out.
   const order = formulas.map((f) => f.name).reverse(); // data first, the root last
   const rows = formulaRows(order, edges);
-  const { layers, routes } = orderAndRoute(order, rows, edges);
+  // Where each arrow lands in its target: uses written further left take arrows further left.
+  const ports: Record<string, number> = {};
+  for (const f of formulas) {
+    const used = [...new Set([...f.body.matchAll(/\\use\{([^}]*)\}/g)].map((m) => m[1]))];
+    used.forEach((src, i) => (ports[`${src}>${f.name}`] = (i + 1) / (used.length + 1) - 0.5));
+  }
+  const { layers, routes, crossings } = orderAndRoute(order, rows, edges, { ports });
   const producers = order.filter((n) => edges.some(([src]) => src === n));
-  const colorOf = (n: string) => (producers.includes(n) ? PRODUCER_COLORS[producers.indexOf(n) % PRODUCER_COLORS.length] : INK);
+  const colorOf = (n: string) => (producers.includes(n) ? { light: PRODUCER_COLORS[producers.indexOf(n) % PRODUCER_COLORS.length].light, dark: PRODUCER_COLORS[producers.indexOf(n) % PRODUCER_COLORS.length].dark } : INK);
 
   // 7. A small workbook with only the cells in the diagram, to recalculate quickly while dragging.
   const formulaCell: Record<string, DagCell> = {};
@@ -335,5 +334,5 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
     error: '',
     interactive: true,
   };
-  return { state, formulaCell, paramCell, cut, recompute };
+  return { state, formulaCell, paramCell, cut, crossings, recompute };
 }

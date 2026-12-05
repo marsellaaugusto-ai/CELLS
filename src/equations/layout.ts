@@ -1,5 +1,6 @@
-// Row layout and arrow routes for FormulaDAG, ported from wigglystuff's Python
-// (_formula_rows and _order_and_route in formula_dag.py / _dag_layout.py, MIT).
+// Row layout and arrow routes for FormulaDAG. The row assignment and the waypoints follow
+// wigglystuff's Python (_formula_rows and _order_and_route in formula_dag.py / _dag_layout.py, MIT);
+// the ordering within rows searches harder, to leave as few arrow crossings as possible.
 
 const WP = '!wdag_wp';
 
@@ -27,17 +28,49 @@ function* permutations<T>(items: T[]): Generator<T[]> {
   }
 }
 
-/**
- * Orders the formulas within each row to reduce arrow crossings, and splits arrows that skip
- * rows with waypoints, so they run through empty lanes instead of over a formula.
- */
-export function orderAndRoute(order: string[], rows: Record<string, number>, edges: [string, string][], sweeps = 8, bruteCap = 6) {
-  const maxRow = Math.max(0, ...Object.values(rows));
-  const layers: string[][] = Array.from({ length: maxRow + 1 }, () => []);
-  for (const n of order) layers[rows[n]].push(n);
+/** A small seeded random generator, so the same workbook always gets the same drawing. */
+function random(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-  const segChildren = new Map<string, string[]>();
-  const add = (a: string, b: string) => segChildren.set(a, [...(segChildren.get(a) ?? []), b]);
+export interface LayoutOptions {
+  /**
+   * Where each arrow lands inside its target formula, from -0.5 (left edge) to 0.5 (right edge),
+   * keyed "src>dst": a formula that uses a before b takes a's arrow further left.
+   */
+  ports?: Record<string, number>;
+  /** How many shuffled starting orders to try besides the given one. */
+  restarts?: number;
+}
+
+/**
+ * Orders the formulas within each row to leave as few arrow crossings as possible, and splits
+ * arrows that skip rows with waypoints, so they run through empty lanes instead of over a formula.
+ *
+ * The search: from several starting orders (the given one, mirrored, and shuffled ones), sweep the
+ * rows down and up placing each one against its neighbor (every order for short rows, the average
+ * position of the neighbors for long ones), then swap neighbors while that removes crossings with
+ * the rows above and below. The order with the fewest crossings in total wins.
+ */
+export function orderAndRoute(order: string[], rows: Record<string, number>, edges: [string, string][], opts: LayoutOptions = {}) {
+  const { ports = {}, restarts = 16 } = opts;
+  const sweeps = 6, bruteCap = 6;
+  const maxRow = Math.max(0, ...Object.values(rows));
+  const start: string[][] = Array.from({ length: maxRow + 1 }, () => []);
+  for (const n of order) start[rows[n]].push(n);
+
+  // Arrows that skip rows become chains of segments through waypoints, one row at a time.
+  const down = new Map<string, { to: string; port: number }[]>();
+  const up = new Map<string, string[]>();
+  const link = (a: string, b: string, port: number) => {
+    down.set(a, [...(down.get(a) ?? []), { to: b, port }]);
+    up.set(b, [...(up.get(b) ?? []), a]);
+  };
   const routes: string[][] = [];
   let dummies = 0;
   for (const [u, v] of edges) {
@@ -45,35 +78,88 @@ export function orderAndRoute(order: string[], rows: Record<string, number>, edg
     const chain = [u];
     for (let c = rows[u] + 1; c < rows[v]; c++) {
       const d = `${WP}${dummies++}`;
-      layers[c].push(d);
-      add(prev, d);
+      start[c].push(d);
+      link(prev, d, 0);
       prev = d;
       chain.push(d);
     }
-    add(prev, v);
+    link(prev, v, ports[`${u}>${v}`] ?? 0);
     chain.push(v);
     routes.push(chain);
   }
 
+  // Crossings between two neighboring rows: two segments cross when their ends swap sides.
   const crossings = (upper: string[], lower: string[]) => {
     const pos = new Map(lower.map((n, i) => [n, i]));
     const seg: [number, number][] = [];
-    upper.forEach((n, i) => (segChildren.get(n) ?? []).forEach((c) => pos.has(c) && seg.push([i, pos.get(c)!])));
+    upper.forEach((n, i) => (down.get(n) ?? []).forEach((s) => pos.has(s.to) && seg.push([i, pos.get(s.to)! + s.port])));
     let x = 0;
     for (let a = 0; a < seg.length; a++) for (let b = a + 1; b < seg.length; b++) if ((seg[a][0] - seg[b][0]) * (seg[a][1] - seg[b][1]) < 0) x++;
     return x;
   };
-  const best = (layer: string[], score: (p: string[]) => number) => {
-    let top = layer, topScore = score(layer);
-    for (const p of permutations(layer)) {
-      const s = score(p);
-      if (s < topScore) [top, topScore] = [p, s];
+  const total = (ls: string[][]) => ls.slice(1).reduce((sum, l, c) => sum + crossings(ls[c], l), 0);
+  const around = (ls: string[][], c: number, layer = ls[c]) => (c > 0 ? crossings(ls[c - 1], layer) : 0) + (c < maxRow ? crossings(layer, ls[c + 1]) : 0);
+
+  const place = (ls: string[][], c: number, against: string[], above: boolean) => {
+    const layer = ls[c];
+    if (layer.length < 2) return;
+    if (layer.length <= bruteCap) {
+      let top = layer, topScore = above ? crossings(against, layer) : crossings(layer, against);
+      for (const p of permutations(layer)) {
+        if (topScore === 0) break;
+        const s = above ? crossings(against, p) : crossings(p, against);
+        if (s < topScore) [top, topScore] = [p, s];
+      }
+      ls[c] = top;
+      return;
     }
-    return top;
+    // Long rows: each node goes to the average position of what it connects to in the other row.
+    const pos = new Map(against.map((n, i) => [n, i]));
+    const near = (n: string) => (above ? up.get(n) ?? [] : (down.get(n) ?? []).map((s) => s.to)).filter((m) => pos.has(m)).map((m) => pos.get(m)!);
+    const key = new Map(layer.map((n, i) => {
+      const ps = near(n);
+      return [n, ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : i];
+    }));
+    ls[c] = layer.slice().sort((a, b) => key.get(a)! - key.get(b)!);
   };
-  for (let i = 0; i < sweeps; i++) {
-    for (let c = 1; c <= maxRow; c++) if (layers[c].length <= bruteCap) layers[c] = best(layers[c], (p) => crossings(layers[c - 1], p));
-    for (let c = maxRow - 1; c >= 0; c--) if (layers[c].length <= bruteCap) layers[c] = best(layers[c], (p) => crossings(p, layers[c + 1]));
+  const transpose = (ls: string[][]) => {
+    for (let better = true, rounds = 0; better && rounds < 20; rounds++) {
+      better = false;
+      for (let c = 0; c <= maxRow; c++) {
+        for (let i = 0; i + 1 < ls[c].length; i++) {
+          const swapped = ls[c].slice();
+          [swapped[i], swapped[i + 1]] = [swapped[i + 1], swapped[i]];
+          if (around(ls, c, swapped) < around(ls, c)) {
+            ls[c] = swapped;
+            better = true;
+          }
+        }
+      }
+    }
+  };
+
+  const rnd = random(order.length * 7919 + edges.length);
+  const shuffled = (l: string[]) => {
+    const a = l.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const starts = [start, start.map((l) => l.slice().reverse()), ...Array.from({ length: restarts }, () => start.map(shuffled))];
+
+  let best = start, bestScore = total(start);
+  for (const s of starts) {
+    if (bestScore === 0) break;
+    const ls = s.map((l) => l.slice());
+    for (let i = 0; i < sweeps; i++) {
+      for (let c = 1; c <= maxRow; c++) place(ls, c, ls[c - 1], true);
+      for (let c = maxRow - 1; c >= 0; c--) place(ls, c, ls[c + 1], false);
+    }
+    transpose(ls);
+    const score = total(ls);
+    if (score < bestScore) [best, bestScore] = [ls, score];
   }
-  return { layers: layers.filter((l) => l.length), routes };
+  return { layers: best.filter((l) => l.length), routes, crossings: bestScore };
 }

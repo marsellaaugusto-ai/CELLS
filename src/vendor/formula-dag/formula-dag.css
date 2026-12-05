@@ -131,6 +131,12 @@
   transition: opacity 120ms ease;
 }
 
+.formula-dag__edge--dashed {
+  /* Cells: dashed arrows read better a little thicker, with square ends. */
+  stroke-width: 1.7;
+  stroke-linecap: butt;
+}
+
 .formula-dag__head {
   fill: var(--fd-c);
   stroke: var(--fd-c);

@@ -450,7 +450,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   if (counts.rich) kept.push(`${plural(counts.rich, 'texto', 'textos')} con formatos mezclados (superíndices como m², negritas parciales)`);
 
   const preserved: string[] = [];
-  if (counts.conditional) preserved.push(`${plural(counts.conditional, 'regla', 'reglas')} de formato condicional (se guardan; todavía no se ven)`);
+  if (counts.conditional) preserved.push(`${plural(counts.conditional, 'regla', 'reglas')} de formato condicional (se guardan; de ellas, las barras de datos ya se ven)`);
   if (otherValidations) preserved.push(`${plural(otherValidations, 'regla', 'reglas')} de validación que no son listas (se guardan; todavía no se aplican)`);
   if (unknownFns.size) {
     const list = [...unknownFns.entries()].map(([n, c]) => `${n} (${c})`).join(', ');

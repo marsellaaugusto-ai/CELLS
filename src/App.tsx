@@ -16,7 +16,8 @@ import { localStore } from './storage/local';
 import { addMember, cloudStore, listMembers, removeMember, supabase } from './storage/cloud';
 import type { Store, StoredBook } from './storage/store';
 import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared';
-import { Chart } from './components/Chart';
+import { SheetChart } from './components/SheetChart';
+import { DEFAULT_LINES, type LineOptions } from './equations/lines';
 import { EquationView } from './components/EquationView';
 import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
@@ -159,6 +160,20 @@ export default function App() {
   const [deletingSheet, setDeletingSheet] = useState<string | null>(null);
   const [eqDepth, setEqDepth] = useState(3);
   const [findings, setFindings] = useState<Finding[] | null>(null);
+  const [eqLines, setEqLinesState] = useState<LineOptions>(() => ({ ...DEFAULT_LINES, ...readPref<Partial<LineOptions>>('cells:eqLines', {}) }));
+  const setEqLines = (v: LineOptions) => {
+    setEqLinesState(v);
+    writePref('cells:eqLines', v);
+  };
+  const [eqPlot, setEqPlotState] = useState(() => readPref('cells:eqPlot', false));
+  const setEqPlot = (v: boolean) => {
+    setEqPlotState(v);
+    writePref('cells:eqPlot', v);
+  };
+  const [eqCrossings, setEqCrossings] = useState(0);
+  const onEqLayout = useCallback((info: { crossings: number }) => setEqCrossings(info.crossings), []);
+  // The sheet chart shown under the grid (charts are saved in the sheet, as in Excel and Sheets).
+  const [chartId, setChartId] = useState<string | null>(null);
 
   const [ready, setReady] = useState(false);
   const [books, setBooks] = useState<WorkbookSummary[]>([]);
@@ -423,6 +438,7 @@ export default function App() {
     setShow,
     themePref,
     setThemePref,
+    theme,
     chartOn,
     setChartOn,
     recalc: () => setRecalcTick((t) => t + 1),
@@ -460,6 +476,12 @@ export default function App() {
     activeKey,
     eqDepth,
     setEqDepth,
+    eqLines,
+    setEqLines,
+    eqPlot,
+    setEqPlot,
+    chartId,
+    setChartId,
     findings,
     runAudit: () => setFindings(auditWorkbook(wb, evaluation)),
     goTo,
@@ -584,8 +606,37 @@ export default function App() {
         {mode === 'ecuacion' && panelOpen && (
           <section className="display equation" aria-label="Ecuación">
             <div className="display-strip">
-              <span>Ecuación · {sheet.name}!{activeKey}</span>
-              <span>Arrastrá un dato para probar otro valor; la hoja no cambia</span>
+              <span>
+                Ecuación · {sheet.name}!{activeKey}
+                {eqCrossings > 0 && ` · ${eqCrossings} cruce${eqCrossings === 1 ? '' : 's'} de flechas`}
+              </span>
+              <span className="chart-tabs">
+                <button type="button" className="pill" aria-pressed={eqPlot} onClick={() => setEqPlot(!eqPlot)}>
+                  Gráfico
+                </button>
+                <button
+                  type="button"
+                  className="pill"
+                  title="Imprime solo el diagrama, en fondo blanco"
+                  onClick={() => {
+                    // On paper: only the diagram, in the light theme.
+                    const root = document.documentElement;
+                    const was = root.dataset.theme;
+                    root.dataset.theme = 'light';
+                    document.body.classList.add('printing-eq');
+                    const done = () => {
+                      document.body.classList.remove('printing-eq');
+                      if (was) root.dataset.theme = was;
+                      window.removeEventListener('afterprint', done);
+                    };
+                    window.addEventListener('afterprint', done);
+                    window.print();
+                    setTimeout(done, 60_000);
+                  }}
+                >
+                  Imprimir
+                </button>
+              </span>
             </div>
             <EquationView
               wb={wb}
@@ -593,21 +644,22 @@ export default function App() {
               root={{ sheetId: sheet.id, key: activeKey }}
               depth={eqDepth}
               theme={theme}
+              lines={eqLines}
+              plot={eqPlot}
+              onLayout={onEqLayout}
               onSelect={(cell) => goTo(cell.sheetId, cell.key)}
             />
           </section>
         )}
 
         {chartOn && (
-          <section className="display" aria-label="Gráfico">
-            <div className="display-strip">
-              <span>Gráfico · {rectLabel(rect)}</span>
-              <button type="button" className="icon-btn" style={{ minHeight: 20 }} aria-label="Cerrar gráfico" onClick={() => setChartOn(false)}>
-                ×
-              </button>
-            </div>
-            <Chart values={values} rect={rect} />
-          </section>
+          <SheetChart
+            sheet={sheet}
+            values={values}
+            chartId={chartId}
+            setChartId={setChartId}
+            onClose={() => setChartOn(false)}
+          />
         )}
 
         <div className="tabs">

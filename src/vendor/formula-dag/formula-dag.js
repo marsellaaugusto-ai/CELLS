@@ -1166,6 +1166,12 @@ async function render({ model, el }) {
       path.setAttribute("d", d);
       path.setAttribute("class", "formula-dag__edge");
       setColorVars(path, color);
+      // Cells: each color can have its own line type, so the diagram reads in black and white.
+      const dash = (model.get("edge_dash") || {})[color.light];
+      if (dash) {
+        path.setAttribute("stroke-dasharray", dash);
+        path.classList.add("formula-dag__edge--dashed");
+      }
       const head = document.createElementNS(SVGNS, "path");
       const bx = tip.x - dir.x * HEAD_LEN;
       const by = tip.y - dir.y * HEAD_LEN;

@@ -9,7 +9,9 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
 - Referencias a otras hojas (`'Hoja 2'!A1`), detección de referencias circulares y errores explicados al pasar el mouse.
 - Formato: negrita, cursiva, alineación, moneda, porcentaje, decimales y color de celda.
 - Varias hojas por libro (doble clic para renombrar, clic derecho para borrar).
-- Gráfico de barras de la selección.
+- **Gráficos** como en Excel y Google Sheets: columnas, barras, líneas, área, dispersión (X-Y) y torta, con varias
+  series, leyenda y valores al pasar el mouse. Se guardan en la hoja y se actualizan con los datos.
+- **Barras de datos** dentro de las celdas (formato condicional). Se leen de los archivos de Excel y vuelven a Excel.
 - **Abrir y guardar archivos de Excel (.xlsx)** con fórmulas, formatos, celdas combinadas, notas,
   listas desplegables, filas fijas y rangos con nombre. Al abrir, un informe dice qué se trajo y
   qué no. Es también el camino desde y hacia Google Sheets.
@@ -73,6 +75,11 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Manual**: en *Variable* escribís el símbolo (`J_alma`, `K_zt`, `alfa`…) y qué es, para esa
   celda o para toda la columna. Queda en el **diccionario de variables** del libro y manda sobre los
   encabezados.
+- **Gráfico de la función**: elegís un resultado y uno de sus datos, y Cells dibuja cómo cambia el resultado
+  cuando cambia el dato, con una lectura de su forma (lineal, cuadrática, cúbica, inversa…).
+- **Flechas**: el orden de las fórmulas se busca para dejar la menor cantidad posible de cruces (la franja de
+  arriba dice cuántos quedan). Para imprimir en blanco y negro, cada color de flecha puede tener su propio tipo
+  de línea (continua, guiones, puntos…), elegido en el panel. «Imprimir» imprime solo el diagrama, en fondo blanco.
 - **Revisar la planilla** busca: errores y la celda donde empiezan, fórmulas distintas a las de su
   columna, números escritos a mano entre fórmulas, constantes metidas dentro de fórmulas,
   referencias a celdas vacías, vínculos a otros archivos y fórmulas que Cells todavía no calcula.
@@ -87,15 +94,20 @@ página, compartidos entre quienes la abren, y los cambios de los demás llegan 
 segundos) y `downloads` (para bajar .xlsx y .csv). La primera vez, los libros que el navegador
 tenía guardados se pasan solos a la página. Ver `src/storage/shared.ts`.
 
-## Publicarlo en internet (gratis)
+## Usarla desde cualquier navegador (link propio, gratis)
 
-El repositorio es privado, así que GitHub Pages no sirve en el plan gratuito. Usá Vercel, Netlify o Cloudflare Pages:
+La app se publica sola en **GitHub Pages** con cada push a `main`
+(`.github/workflows/pages.yml`): **https://marsellaaugusto-ai.github.io/CELLS/**
 
-1. Entrá con tu cuenta de GitHub y elegí el repositorio `Cells`.
-2. Comando de build: `npm run build`. Carpeta de salida: `dist`.
-3. Si usás Supabase, cargá las dos variables `VITE_SUPABASE_…` en la configuración del proyecto.
+- La primera vez hay que activarlo una sola vez: en GitHub, *Settings → Pages → Build and deployment →
+  Source: GitHub Actions*. Después, *Actions → Publicar en GitHub Pages → Run workflow* (o cualquier push a `main`).
+- Se puede **instalar** como app (en Chrome o Edge: el ícono de instalar en la barra de direcciones; en el
+  celular: *Agregar a la pantalla de inicio*) y **abre sin conexión** después de la primera vez.
+- Los libros se guardan en ese navegador. Para compartirlos entre personas y dispositivos, configurá Supabase
+  (ver *Guardar en la nube*) y cargá `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` como *variables* del
+  repositorio (*Settings → Secrets and variables → Actions → Variables*).
 
-Cada push a `main` vuelve a publicar la app.
+También sirve Vercel, Netlify o Cloudflare Pages: comando de build `npm run build`, carpeta de salida `dist`.
 
 ## Conectar otras apps
 
@@ -118,6 +130,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 | `src/collab` | Documento compartido, deshacer por persona, presencia y conexión en vivo |
 | `src/storage` | Guardado en el navegador o en Supabase |
 | `src/equations` | Lectura de fórmulas, nombres de variables, diagrama de ecuaciones y revisión de defectos |
+| `public` | Ícono, manifiesto para instalar la app y el service worker que la deja abrir sin conexión |
 | `src/components` | Interfaz: menú lateral, paneles, cuadrícula y gráfico |
 | `supabase/schema.sql` | Tabla y permisos de la base de datos |
 

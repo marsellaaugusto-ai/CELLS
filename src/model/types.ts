@@ -91,6 +91,8 @@ export interface SheetLayout {
   frozen?: { rows: number; cols: number };
   /** Conditional formatting rules from Excel, kept so they survive a round trip. */
   conditional?: unknown[];
+  /** Charts placed on the sheet (Cells' own; Excel's charts aren't imported). */
+  charts?: import('./charts').ChartSpec[];
   /** Excel page setup (paper, orientation, margins, scale), kept for the round trip. */
   pageSetup?: Record<string, unknown>;
 }
