@@ -11,7 +11,11 @@ export interface StoredBook {
 }
 
 export interface Store {
-  kind: 'local' | 'cloud';
+  kind: 'local' | 'cloud' | 'shared';
+  /** Milliseconds to wait after the last edit before saving (default 600). */
+  saveDelay?: number;
+  /** Calls back with changes others saved to this book, as Yjs updates. */
+  watch?(id: string, onUpdate: (update: Uint8Array) => void): () => void;
   list(): Promise<WorkbookSummary[]>;
   load(id: string): Promise<StoredBook | null>;
   /** Saves the book; the cloud store first merges in whatever others saved meanwhile. */

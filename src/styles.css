@@ -385,3 +385,32 @@ button { cursor: pointer; }
 .mini span { background: var(--tile); }
 .app.panel-hidden .panel { display: none; }
 .pill.danger { border-color: var(--bad); color: var(--bad); }
+.sel-stats { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.sel-stats b { color: var(--text); font-weight: 600; font-family: var(--mono); }
+.sel-stats + .status { margin-left: 14px; }
+
+/* ---------- toolbar ---------- */
+.toolbar {
+  background: var(--well); box-shadow: var(--shadow); border-radius: 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px;
+}
+.tool-group { display: flex; align-items: center; gap: 2px; padding-right: 6px; margin-right: 2px; border-right: 1px solid var(--line); }
+.tool {
+  min-width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 14px;
+}
+.tool:hover { background: var(--hover); }
+.tool[aria-pressed='true'] { background: var(--mode-tint); box-shadow: inset 0 0 0 1px var(--mode); }
+.tool:disabled { opacity: 0.35; cursor: default; }
+.tool-font .field, .tool-size, .tool-num { min-height: 32px; width: auto; font-size: 13px; padding: 0 6px; }
+.tool-font .field { max-width: 170px; }
+.tool-hide { margin-left: auto; color: var(--muted); }
+.tool-colors { position: relative; }
+.tool-colors summary { list-style: none; cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.tool-colors summary::-webkit-details-marker { display: none; }
+.tool-colors summary:hover { background: var(--hover); }
+.swatch-dot { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--line); }
+.tool-pop {
+  position: absolute; top: 36px; left: 0; z-index: 20; background: var(--card); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  border-radius: 10px; padding: 8px; display: grid; grid-template-columns: repeat(4, 32px); gap: 6px;
+}

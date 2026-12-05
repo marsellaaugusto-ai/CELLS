@@ -62,9 +62,10 @@ El detalle de qué se conserva está en [`docs/relevamiento-y-hoja-de-ruta.md`](
 ## Usarla con un link de claude.ai
 
 `npm run build:artifact` genera `dist-artifact/cells.html`: la app entera en un solo archivo.
-Se publica como página de claude.ai (con el permiso de descargas, para bajar .xlsx y .csv), igual
-que las demás apps del proyecto. Los libros se guardan en el navegador de cada persona: para
-conservar un trabajo, descargalo como .xlsx.
+Se publica como página de claude.ai con dos permisos: `db` (los libros se guardan en la propia
+página, compartidos entre quienes la abren, y los cambios de los demás llegan en uno o dos
+segundos) y `downloads` (para bajar .xlsx y .csv). La primera vez, los libros que el navegador
+tenía guardados se pasan solos a la página. Ver `src/storage/shared.ts`.
 
 ## Publicarlo en internet (gratis)
 

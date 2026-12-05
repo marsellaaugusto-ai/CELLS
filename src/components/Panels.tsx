@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { rectLabel, rectKeys, type Rect } from '../model/address';
 import type { CellFormat, NumFmt, Sheet, Tint, Value, Workbook, WorkbookSummary } from '../model/types';
 import { isError } from '../model/types';
@@ -10,6 +10,7 @@ import type { ImportReport } from '../io/xlsx';
 import { supabaseUrl } from '../storage/cloud';
 import { Card, PlayIcon, Toggle } from './ui';
 import type { Spacing } from './Grid';
+import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
 
 export interface ShowOptions {
   colHeads: boolean;
@@ -17,6 +18,10 @@ export interface ShowOptions {
   formulas: boolean;
   compact: boolean;
   spacing: Spacing;
+  /** Font for cells that don't set one; '' keeps the file's own (or Cells' default). */
+  cellFont: string;
+  /** The formatting toolbar above the sheet. */
+  toolbar: boolean;
 }
 
 export interface PanelProps {
@@ -44,7 +49,7 @@ export interface PanelProps {
   report: ImportReport | null;
   clearReport(): void;
   busy: string | null;
-  storeKind: 'local' | 'cloud';
+  storeKind: 'local' | 'cloud' | 'shared';
   cloudConfigured: boolean;
   userEmail: string | null;
   signIn(email: string): Promise<string>;
@@ -84,7 +89,7 @@ export function ArchivoPanel(p: PanelProps) {
           + Libro nuevo
         </button>
       </Card>
-      <Card title={p.storeKind === 'cloud' ? 'Mis libros (en la nube)' : 'Mis libros (en este navegador)'}>
+      <Card title={p.storeKind === 'cloud' ? 'Mis libros (en la nube)' : p.storeKind === 'shared' ? 'Libros de esta página' : 'Mis libros (en este navegador)'}>
         <div className="list">
           {p.books.map((b) => (
             <div key={b.id} className="list-item" aria-current={b.id === p.wb.id}>
@@ -283,6 +288,22 @@ export function FormatoPanel(p: PanelProps) {
           ))}
         </div>
       </Card>
+      <Card title="Fuente">
+        <FontSelect id="cell-font" value={first.fontFamily ?? ''} emptyLabel="Predeterminada del libro" onChange={(v) => apply({ fontFamily: v || undefined })} />
+        <div className="row">
+          <label htmlFor="cell-size" style={{ fontSize: 13 }}>
+            Tamaño
+          </label>
+          <select id="cell-size" className="field" style={{ width: 'auto' }} value={first.fontSize ?? ''} onChange={(e) => apply({ fontSize: e.target.value ? Number(e.target.value) : undefined })}>
+            <option value="">Predeterminado</option>
+            {SIZES.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </div>
+      </Card>
       <Card title="Celdas">
         <div className="row">
           <button type="button" className="pill" disabled={p.rect.r0 === p.rect.r1 && p.rect.c0 === p.rect.c1} onClick={() => p.edit({ type: 'merge', sheetId: p.sheet.id, rect: p.rect })}>
@@ -394,6 +415,12 @@ export function ConectarPanel(p: PanelProps) {
     <>
       <Card title="Edición en vivo">
         {p.collab === 'cloud' && <p className="ok">Conectado. Todo lo que escriban las personas invitadas aparece al instante.</p>}
+        {p.collab === 'shared' && (
+          <p className="ok">
+            Guardado en esta página de claude.ai: quienes abran el link ven los mismos libros, y los cambios de los demás
+            llegan en uno o dos segundos.
+          </p>
+        )}
         {p.collab === 'tabs' && (
           <p>
             Activa entre pestañas de este navegador: abrí este libro en otra pestaña para probarlo. Para editar con otras
@@ -450,6 +477,8 @@ export function ConectarPanel(p: PanelProps) {
       <Card title="Dónde se guarda">
         {p.storeKind === 'cloud' ? (
           <p className="ok">En la nube, con tu cuenta {p.userEmail}. Se sincroniza entre dispositivos.</p>
+        ) : p.storeKind === 'shared' ? (
+          <p className="ok">En esta página de claude.ai: no depende de tu navegador y se ve desde cualquier dispositivo.</p>
         ) : (
           <p>En este navegador. Para guardar en la nube y compartir, {p.cloudConfigured ? 'entrá con tu email.' : 'configurá Supabase (ver README).'}</p>
         )}
@@ -580,7 +609,12 @@ export function VistaPanel(p: PanelProps) {
         </div>
         <p>{spacing.help}</p>
       </Card>
+      <Card title="Fuente de las celdas">
+        <FontSelect id="view-font" value={p.show.cellFont} emptyLabel="La del archivo" onChange={(v) => p.setShow({ ...p.show, cellFont: v })} />
+        <p>Solo cambia cómo ves las celdas sin fuente propia; el archivo no cambia. Para darle una fuente a celdas concretas, usá Formato.</p>
+      </Card>
       <Card title="Qué mostrar">
+        <Toggle on={p.show.toolbar} onChange={(v) => p.setShow({ ...p.show, toolbar: v })}>Barra de herramientas</Toggle>
         <Toggle on={p.show.colHeads} onChange={(v) => p.setShow({ ...p.show, colHeads: v })}>Letras de columna</Toggle>
         <Toggle on={p.show.rowHeads} onChange={(v) => p.setShow({ ...p.show, rowHeads: v })}>Números de fila</Toggle>
         <Toggle on={p.show.formulas} onChange={(v) => p.setShow({ ...p.show, formulas: v })}>Fórmulas en celdas</Toggle>
@@ -592,3 +626,25 @@ export function VistaPanel(p: PanelProps) {
     </>
   );
 }
+
+/** A font picker grouped like the library; each option is drawn in its own font. */
+export function FontSelect({ value, onChange, emptyLabel, id }: { value: string; onChange(v: string): void; emptyLabel: string; id: string }) {
+  useEffect(() => FONTS.forEach((f) => ensureFont(f.family)), []);
+  return (
+    <select id={id} className="field" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{emptyLabel}</option>
+      {FONT_GROUPS.map((g) => (
+        <optgroup key={g} label={g}>
+          {FONTS.filter((f) => f.group === g).map((f) => (
+            <option key={f.family} value={f.family} style={{ fontFamily: `'${f.family}', '${f.web ?? f.family}'` }}>
+              {f.family}
+              {f.web ? ` (se ve con ${f.web})` : ''}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36];

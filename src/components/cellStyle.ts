@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { BorderSide, CellFormat, RichRun, Value } from '../model/types';
 import { alignFor, codeColor } from '../engine/format';
+import { fontStack } from '../model/fonts';
 
 // How a cell's format is drawn on Cells' tiles (dark or light theme). The stored format is never changed:
 // colors from an Excel file (made for white paper) are only adjusted on screen when they
@@ -61,7 +62,7 @@ export function cellLook(v: Value, fmt: CellFormat | undefined, theme: ThemeName
   const deco = [fmt.underline && 'underline', fmt.strike && 'line-through'].filter(Boolean).join(' ');
   if (deco) s.textDecoration = deco;
   if (fmt.fontSize) s.fontSize = `${Math.round((fmt.fontSize * 13) / 11)}px`;
-  if (fmt.fontFamily) s.fontFamily = `'${fmt.fontFamily}', var(--sans)`;
+  if (fmt.fontFamily) s.fontFamily = fontStack(fmt.fontFamily);
   if (fmt.valign) s.alignItems = fmt.valign === 'bottom' ? 'flex-end' : fmt.valign === 'middle' ? 'center' : 'flex-start';
   if (fmt.wrap) {
     s.whiteSpace = 'normal';
@@ -87,6 +88,7 @@ export function richRunLook(run: RichRun, fmt: CellFormat | undefined, theme: Th
   if (run.italic) s.fontStyle = 'italic';
   const deco = [run.underline && 'underline', run.strike && 'line-through'].filter(Boolean).join(' ');
   if (deco) s.textDecoration = deco;
+  if (run.font) s.fontFamily = fontStack(run.font);
   if (run.size) s.fontSize = `${Math.round((run.size * 13) / 11)}px`;
   if (run.vertAlign) {
     s.verticalAlign = run.vertAlign === 'superscript' ? 'super' : 'sub';

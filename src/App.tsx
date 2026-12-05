@@ -15,7 +15,9 @@ import { cloudTransport, tabTransport } from './collab/transport';
 import { localStore } from './storage/local';
 import { addMember, cloudStore, listMembers, removeMember, supabase } from './storage/cloud';
 import type { Store, StoredBook } from './storage/store';
+import { sharedDb, sharedStore, type Db } from './storage/shared';
 import { Chart } from './components/Chart';
+import { Toolbar } from './components/Toolbar';
 import { Grid, type GridActions, type Selection } from './components/Grid';
 import {
   ArchivoPanel,
@@ -31,7 +33,7 @@ import {
 import { MODES, ModeHead, People, Rail, type ModeId, type Theme } from './components/ui';
 
 type SaveState = 'saved' | 'saving' | 'error';
-export type CollabState = 'tabs' | 'cloud' | 'offline';
+export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
 
 const PANELS = {
   archivo: ArchivoPanel,
@@ -45,7 +47,9 @@ const PANELS = {
 
 type ThemePref = 'dark' | 'light' | 'system';
 
-const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'lines' };
+const statFmt = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+
+const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'lines', cellFont: '', toolbar: true };
 
 // View preferences are per person and per browser: they live in localStorage.
 function readPref<T>(key: string, fallback: T): T {
@@ -88,7 +92,15 @@ export default function App() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(!supabase);
-  const store: Store = useMemo(() => (supabase && userEmail ? cloudStore(supabase) : localStore), [userEmail]);
+  // Published on claude.ai, books live in the page's shared database; elsewhere, in this browser.
+  const [pageDb, setPageDb] = useState<Db | null | undefined>(undefined);
+  useEffect(() => {
+    void sharedDb().then(setPageDb);
+  }, []);
+  const store: Store = useMemo(
+    () => (supabase && userEmail ? cloudStore(supabase) : pageDb ? sharedStore(pageDb) : localStore),
+    [userEmail, pageDb],
+  );
 
   useEffect(() => {
     if (!supabase) return;
@@ -153,10 +165,18 @@ export default function App() {
 
   // Boot (and re-boot when signing in/out): open the most recent workbook, or create the example.
   useEffect(() => {
-    if (!authChecked) return;
+    if (!authChecked || pageDb === undefined) return;
     let cancelled = false;
     (async () => {
-      const list = await store.list().catch(() => []);
+      let list = await store.list().catch(() => []);
+      // First time on the shared page: bring along the books this browser saved before.
+      if (store.kind === 'shared' && !list.length) {
+        for (const summary of await localStore.list().catch(() => [])) {
+          const stored = await localStore.load(summary.id).catch(() => null);
+          if (stored) await store.save(bookFrom(stored)).catch(() => {});
+        }
+        list = await store.list().catch(() => []);
+      }
       if (cancelled) return;
       const first = (list[0] && (await store.load(list[0].id).catch(() => null))) || { wb: sampleWorkbook() };
       if (cancelled) return;
@@ -167,7 +187,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [store, authChecked, open, refreshBooks]);
+  }, [store, authChecked, pageDb, open, refreshBooks]);
 
   // Autosave shortly after each change made here. Changes from others are saved by whoever made them.
   useEffect(() => {
@@ -187,7 +207,7 @@ export default function App() {
       if (!book.isLocal(origin)) return;
       setSaveState('saving');
       clearTimeout(timer);
-      timer = setTimeout(save, 600);
+      timer = setTimeout(save, store.saveDelay ?? 600);
     };
     book.doc.on('update', onUpdate);
     return () => {
@@ -199,6 +219,12 @@ export default function App() {
     };
   }, [book, ready, store, refreshBooks]);
 
+  // Changes other people saved to this book on the shared page.
+  useEffect(() => {
+    if (!ready || !store.watch) return;
+    return store.watch(book.snapshot.id, (update) => book.merge(update));
+  }, [book, ready, store]);
+
   // Live collaboration: other tabs of this browser, or (with the cloud) everyone invited.
   const me = useMemo(() => makeMe(userEmail), [userEmail]);
   const [peers, setPeers] = useState<Peer[]>([]);
@@ -209,7 +235,7 @@ export default function App() {
     if (!ready) return;
     const id = book.snapshot.id;
     const transport = store.kind === 'cloud' && supabase ? cloudTransport(supabase, id, me.id) : tabTransport(id);
-    setCollab(store.kind === 'cloud' ? 'cloud' : 'tabs');
+    setCollab(store.kind === 'cloud' ? 'cloud' : store.kind === 'shared' ? 'shared' : 'tabs');
     transport.ready.catch(() => setCollab('offline'));
     const provider = connect(book, transport, me, setPeers);
     providerRef.current = provider;
@@ -278,6 +304,25 @@ export default function App() {
   const rect = rectOf(sel.anchor, sel.focus);
   const activeKey = toKey(sel.focus.r, sel.focus.c);
   const activeRaw = sheet.cells[activeKey]?.raw ?? '';
+  // Like Excel's status bar: totals of the selected numbers, when more than one cell is selected.
+  const selStats = useMemo(() => {
+    if (rect.r0 === rect.r1 && rect.c0 === rect.c1) return null;
+    let sum = 0, nums = 0, count = 0, min = Infinity, max = -Infinity;
+    for (let r = rect.r0; r <= rect.r1; r++) {
+      for (let c = rect.c0; c <= rect.c1; c++) {
+        const v = values[toKey(r, c)];
+        if (v === null || v === undefined || v === '') continue;
+        count++;
+        if (typeof v === 'number') {
+          nums++;
+          sum += v;
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+      }
+    }
+    return nums ? { sum, avg: sum / nums, min, max, count } : null;
+  }, [rect.r0, rect.r1, rect.c0, rect.c1, values]);
 
   const [formulaDraft, setFormulaDraft] = useState<string | null>(null);
 
@@ -440,6 +485,16 @@ export default function App() {
       </aside>
 
       <main className="main">
+        {show.toolbar && (
+          <Toolbar
+            sheet={sheet}
+            rect={rect}
+            edit={edit}
+            undo={() => book.undo()}
+            redo={() => book.redo()}
+            onHide={() => setShow({ ...show, toolbar: false })}
+          />
+        )}
         <section className="display" aria-label="Barra de fórmula">
           <div className="formula">
             <span className="addr" title="Celda o rango seleccionado">{rectLabel(rect)}</span>
@@ -482,7 +537,7 @@ export default function App() {
             actions={actions}
             approx={approx}
             peers={peerMarks}
-            baseFont={wb.defaultFont}
+            baseFont={show.cellFont ? { name: show.cellFont, size: wb.defaultFont?.size ?? 11 } : wb.defaultFont}
             onCopy={onCopy}
             onPaste={onPaste}
           />
@@ -550,8 +605,17 @@ export default function App() {
               </button>
             </span>
           )}
+          {selStats && (
+            <span className="sel-stats" aria-label="Totales de la selección">
+              <span>Suma <b>{statFmt.format(selStats.sum)}</b></span>
+              <span>Promedio <b>{statFmt.format(selStats.avg)}</b></span>
+              <span>Mín <b>{statFmt.format(selStats.min)}</b></span>
+              <span>Máx <b>{statFmt.format(selStats.max)}</b></span>
+              <span>Recuento <b>{selStats.count}</b></span>
+            </span>
+          )}
           <span className="status" role="status">
-            {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : 'Guardado en este navegador'}
+            {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : store.kind === 'shared' ? 'Guardado en la página' : 'Guardado en este navegador'}
           </span>
         </div>
       </main>

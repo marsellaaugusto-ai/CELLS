@@ -4,6 +4,7 @@ import type { Sheet, Value } from '../model/types';
 import { isError } from '../model/types';
 import { formatValue } from '../engine/format';
 import { openLink } from '../model/csv';
+import { ensureFont, fontStack } from '../model/fonts';
 import { cellLook, richRunLook, type ThemeName } from './cellStyle';
 import { mergedBorder } from '../model/merge';
 
@@ -60,6 +61,15 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   const rect = rectOf(sel.anchor, sel.focus);
   const { r: ar, c: ac } = sel.focus;
   const peerAt = new Map(peers.map((p) => [p.key, p]));
+
+  // Load the web fonts this sheet uses (once each).
+  useEffect(() => {
+    if (baseFont) ensureFont(baseFont.name);
+    for (const cell of Object.values(sheet.cells)) {
+      if (cell.fmt?.fontFamily) ensureFont(cell.fmt.fontFamily);
+      for (const run of cell.rich ?? []) if (run.font) ensureFont(run.font);
+    }
+  }, [sheet.cells, baseFont]);
 
   const layout = sheet.layout ?? {};
   const gap = GAP[show.spacing];
@@ -196,7 +206,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
         style={{
           gap,
           ...(baseFont
-            ? ({ '--cell-font': `'${baseFont.name}', var(--sans)`, '--cell-size': `${Math.round((baseFont.size * 13) / 11)}px` } as CSSProperties)
+            ? ({ '--cell-font': fontStack(baseFont.name), '--cell-size': `${Math.round((baseFont.size * 13) / 11)}px` } as CSSProperties)
             : {}),
           gridTemplateColumns: `${show.rowHeads ? `${HEAD_W}px ` : ''}${cols.map((c) => `${colW(c)}px`).join(' ')}`,
           gridTemplateRows: `${show.colHeads ? `${HEAD_H}px ` : ''}${rows.map((r) => `${rowH(r)}px`).join(' ')}`,
