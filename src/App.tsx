@@ -95,6 +95,16 @@ const bookFrom = (stored: StoredBook) => (stored.state ? new Book(fromBase64(sto
 
 export default function App() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  // What came back from the email link when it didn't sign in (expired, already used…).
+  const [authNotice, setAuthNotice] = useState<string | null>(() => {
+    const params = new URLSearchParams(location.hash.slice(1) || location.search);
+    const code = params.get('error_code') ?? params.get('error');
+    if (!code) return null;
+    history.replaceState(null, '', location.pathname);
+    if (/otp_expired/.test(code))
+      return 'Ese enlace ya venció o ya se usó (cada enlace nuevo anula los anteriores). Pedí uno nuevo y abrí el último que llegue, en este mismo navegador.';
+    return `El enlace no pudo iniciar sesión: ${params.get('error_description')?.replace(/\+/g, ' ') ?? code}`;
+  });
   const [userId, setUserId] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(!supabase);
   // Published on claude.ai, books live in the page's shared database; elsewhere, in this browser.
@@ -127,6 +137,7 @@ export default function App() {
     });
     const { data } = supabase.auth.onAuthStateChange((_e, session) => {
       setUserEmail(session?.user.email ?? null);
+      if (session) setAuthNotice(null);
       setUserId(session?.user.id ?? null);
     });
     return () => data.subscription.unsubscribe();
@@ -141,7 +152,7 @@ export default function App() {
   const sheet = wb.sheets.find((s) => s.id === sheetId) ?? wb.sheets[0];
   const [sel, setSel] = useState<Selection>({ anchor: { r: 0, c: 0 }, focus: { r: 0, c: 0 } });
   const [editing, setEditing] = useState<{ initial: string } | null>(null);
-  const [mode, setMode] = useState<ModeId>('datos');
+  const [mode, setMode] = useState<ModeId>(() => (authNotice ? 'conectar' : 'datos'));
   const [show, setShowState] = useState<ShowOptions>(() => ({ ...DEFAULT_SHOW, ...readPref('cells:show', {}) }));
   const setShow = (next: ShowOptions) => {
     setShowState(next);
@@ -487,6 +498,7 @@ export default function App() {
     userEmail,
     signIn,
     signOut: () => void supabase?.auth.signOut(),
+    authNotice,
     activeKey,
     eqDepth,
     setEqDepth,

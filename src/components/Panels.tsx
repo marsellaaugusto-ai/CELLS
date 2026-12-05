@@ -61,6 +61,8 @@ export interface PanelProps {
   userEmail: string | null;
   signIn(email: string): Promise<string>;
   signOut(): void;
+  /** Why the last email link didn't sign in, if it didn't. */
+  authNotice?: string | null;
   activeKey: string;
   eqDepth: number;
   setEqDepth(n: number): void;
@@ -619,6 +621,7 @@ export function ConectarPanel(p: PanelProps) {
             </button>
           </form>
         )}
+        {p.authNotice && !p.userEmail && <p className="bad">{p.authNotice}</p>}
         {msg && <p>{msg}</p>}
         {p.userEmail && (
           <button type="button" className="pill" onClick={p.signOut}>
