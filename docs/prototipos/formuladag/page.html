@@ -1,0 +1,302 @@
+<title>Fórmulas como diagrama</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical report for an engineer deciding whether to build it
+   IDEA an engineering calculation sheet, where each equation is written out and checked
+   PICTURE the live FormulaDAG of a real formula chain, large, at the top
+   COLOUR white paper, ink #10131a, prussian #0b4f8a for links/active, carmine #c1121f for errors
+   TYPE Literata 600 display + Literata text, IBM Plex Mono for Excel formulas
+   LAYOUT laptop: title + finding, then DAG (wide) beside a narrow Excel column; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaee);--muted:light-dark(#555c68,#a3aab6);--rule:light-dark(#d9dde3,#2a2f38);--soft:light-dark(#f4f6f9,#161a21);--blue:light-dark(#0b4f8a,#7fb3e6);--red:light-dark(#c1121f,#ff7a82)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Literata,Georgia,serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;font-weight:600;margin:0 0 14px}
+h2{font-size:26px;line-height:1.15;letter-spacing:-.01em;font-weight:600;margin:0 0 10px}
+h3{font-size:18px;margin:0 0 6px;font-weight:600}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:19px;max-width:62ch}
+.mono,code{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:13.5px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:22px 0 10px}
+.tabs button,.seg button{font:inherit;font-size:15px;border:1px solid var(--rule);background:transparent;color:var(--ink);border-radius:999px;padding:7px 16px;min-height:40px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:inline-flex;gap:0}
+.seg button{border-radius:0;font-size:14px;padding:6px 14px;min-height:36px}
+.seg button:first-child{border-radius:999px 0 0 999px}.seg button:last-child{border-radius:0 999px 999px 0;border-left:0}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;border-top:2px solid var(--ink);padding-top:16px}
+.dag{min-height:380px;overflow-x:auto}
+.side{border-left:1px solid var(--rule);padding-left:18px;font-size:15px}
+.side h3{font-size:14px;color:var(--muted);font-weight:600;margin-top:14px}
+.side h3:first-child{margin-top:0}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{padding:6px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.rows b{font-family:'IBM Plex Mono',monospace;font-weight:500;color:var(--blue);margin-right:6px}
+.finding{font-size:17px;margin:6px 0 4px}
+.err{color:var(--red)}
+.errbox{margin-top:10px;padding:10px 12px;border:1px solid var(--red);border-radius:6px;font-size:14.5px}
+.errbox[hidden]{display:none}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.cols p{font-size:15.5px}
+.step{border-top:1px solid var(--rule);padding-top:12px}
+.step span{font-family:'IBM Plex Mono',monospace;color:var(--blue);font-size:13px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13.5px;color:var(--muted);font-weight:600}
+td:last-child,th:last-child{white-space:nowrap}
+.tag{font-family:'IBM Plex Mono',monospace;font-size:12.5px;padding:2px 7px;border-radius:999px;border:1px solid var(--rule)}
+.tag.ok{border-color:var(--blue);color:var(--blue)}
+.small{font-size:13.5px;color:var(--muted)}
+.grey{background:var(--soft)}
+@media(max-width:860px){.stage{grid-template-columns:minmax(0,1fr)}.side{border-left:0;padding-left:0;border-top:1px solid var(--rule);padding-top:12px}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}td:last-child{white-space:normal}}
+</style>
+
+<section class="band">
+  <div class="wrap">
+    <h1>Las fórmulas de tu planilla, dibujadas como ecuaciones</h1>
+    <p class="lede">Se puede. Cells ya sabe qué celda usa a cuál; falta traducir cada fórmula a una ecuación y dibujar las conexiones con FormulaDAG. Abajo, tres cálculos de tus planillas de torre convertidos automáticamente, funcionando: arrastrá un número y mirá cómo cambia todo lo que depende de él.</p>
+
+    <div class="tabs" role="group" aria-label="Ejemplo">
+      <button type="button" data-ex="viento" aria-pressed="true">Viento (CIRSOC 102)</button>
+      <button type="button" data-ex="inercia" aria-pressed="false">Inercia de un tabique</button>
+      <button type="button" data-ex="errores" aria-pressed="false">Un error, rastreado</button>
+    </div>
+
+    <div class="stage">
+      <div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:6px">
+          <p class="finding" id="finding"></p>
+          <div class="seg" role="group" aria-label="Mostrar">
+            <button type="button" data-mode="num" aria-pressed="true">Números</button>
+            <button type="button" data-mode="sym" aria-pressed="false">Símbolos</button>
+          </div>
+        </div>
+        <div class="dag" id="dag"></div>
+        <div class="errbox" id="errbox" hidden></div>
+      </div>
+      <aside class="side">
+        <h3>Así está en Excel</h3>
+        <ul class="rows" id="excel"></ul>
+        <h3>Datos de entrada</h3>
+        <ul class="rows" id="inputs"></ul>
+        <p class="small" style="margin-top:12px" id="source"></p>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section class="band grey">
+  <div class="wrap">
+    <h2>Cómo se usaría dentro de Cells</h2>
+    <p>Un panel nuevo, «Ecuación», al lado de la hoja. No cambia la planilla: es otra forma de leerla.</p>
+    <div class="cols" style="margin-top:16px">
+      <div class="step"><span>1 · Elegís una celda</span><p>El panel dibuja su fórmula y, hacia arriba, todas las que la alimentan, hasta los datos de entrada. Cada celda se nombra con el encabezado de su columna (b, h, V…) y podés corregir el nombre.</p></div>
+      <div class="step"><span>2 · Revisás la matemática</span><p>Pasá el mouse por una ecuación para ver de dónde viene y a dónde va. Clic en una ecuación lleva a su celda. Arrastrar un dato prueba otro valor sin tocar la hoja.</p></div>
+      <div class="step"><span>3 · Encontrás el error</span><p>Si una celda da #DIV/0! o #VALOR!, el diagrama marca en rojo la cadena y señala la primera fórmula que falla y por qué, como en el tercer ejemplo.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Qué hay que construir</h2>
+    <p>El trabajo más difícil, entender las fórmulas y sus dependencias, ya existe en Cells. Este reporte usa un prototipo del conversor.</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Pieza</th><th>Qué hace</th><th>Estado</th><th>Esfuerzo</th></tr></thead>
+        <tbody>
+          <tr><td>Dependencias</td><td>Saber qué celdas usa cada fórmula. El motor de Cells ya lo hace para calcular en orden.</td><td><span class="tag ok">existe</span></td><td>—</td></tr>
+          <tr><td>Conversor fórmula → ecuación</td><td>POWER → potencia, / → fracción, SI → llave por casos, SUMA → Σ, celdas → símbolos. El prototipo de este reporte cubre + − · / ^, POWER, SQRT, PI, ABS, SUMA, MAX, MIN y SI; faltan el resto de las funciones y textos.</td><td><span class="tag">prototipo</span></td><td>Medio</td></tr>
+          <tr><td>Nombres de variables</td><td>Tomarlos de los encabezados (con superíndices como m⁴), y guardarlos en el libro cuando los corregís.</td><td><span class="tag">a hacer</span></td><td>Medio</td></tr>
+          <tr><td>Diagramado</td><td>Ordenar las ecuaciones por filas y trazar las flechas. En FormulaDAG son unas 260 líneas en Python; hay que pasarlas a TypeScript para que corra en el navegador.</td><td><span class="tag">a hacer</span></td><td>Medio</td></tr>
+          <tr><td>Dibujo</td><td>FormulaDAG (licencia MIT) se incluye tal cual, con su atribución, como en esta página.</td><td><span class="tag ok">listo</span></td><td>Bajo</td></tr>
+          <tr><td>KaTeX</td><td>Dibuja las ecuaciones (MIT). Unos 700 KB con sus fuentes; se carga solo al abrir el panel.</td><td><span class="tag ok">listo</span></td><td>Bajo</td></tr>
+          <tr><td>Valores en vivo y errores</td><td>Usar el motor de Cells para los valores y explicar la causa de cada error.</td><td><span class="tag">a hacer</span></td><td>Bajo</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 style="margin-top:26px">Límites a tener en cuenta</h3>
+    <p>Una hoja entera, como «J Tabiques paralelos» con 634 fórmulas, no entra en un solo diagrama legible: el panel muestra el árbol de la celda elegida, con un límite de niveles. Los rangos largos se resumen (Σ de B5 a B24). Las fórmulas que leen otro archivo o usan funciones que Cells todavía no calcula se dibujan igual, marcadas como «valor de Excel».</p>
+    <p class="small">Ejemplos: fórmulas tomadas de tu planilla de edificios en torre (viento fila 5; momento de inercia de las columnas B a H de «J Tabiques paralelos»; el patrón C5 = B5/B25 de «Rototrasl. cara mayor»). Los valores de entrada y los nombres de las variables son de muestra. Diagramas hechos con <a href="https://github.com/koaning/wigglystuff" style="color:var(--blue)">FormulaDAG de wigglystuff</a> 0.6.3 (MIT, Vincent Warmerdam) y KaTeX 0.18.7 (MIT).</p>
+  </div>
+</section>
+
+<script type="module">/*KATEX_JS*/</script>
+<script type="module">/*DAG_JS*/</script>
+<script type="module">
+{
+const EX = /*EXAMPLES*/;
+window.__katexCss = /*KATEX_CSS*/;
+const DAG_CSS = /*DAG_CSS_JS*/;
+
+const TEXT = {
+  viento: { finding: 'La presión del viento q<sub>z</sub> sale de K<sub>z</sub>, que depende de la altura.', source: 'Hoja «viento», celdas H5 y M5. Qué celda es K<sub>d</sub>, I y K<sub>zt</sub> se dedujo de la fórmula del CIRSOC 102.' },
+  inercia: { finding: 'El momento de inercia J suma el alma y el ala superior, con Steiner para el ala.', source: 'Hoja «J Tabiques paralelos», columnas B a H según sus encabezados; J = D4 + H4 se agregó para cerrar el ejemplo.' },
+  errores: { finding: 'Si ninguna rigidez se cargó, Σk vale 0 y la fracción da #DIV/0!.', source: 'Mismo patrón que «Rototrasl. cara mayor» C5 = B5/B25. Arrastrá k₁ a un valor mayor que 0 y el error desaparece.' },
+};
+
+// ---- a small evaluator over the converter's syntax tree (the engine in Cells would do this) ----
+const isErr = (v) => v && typeof v === 'object' && 'error' in v;
+function evaluate(ex, values) {
+  const memo = {};
+  const get = (k) => (k in ex.ast ? formula(k) : (values[k] ?? ex.inputs[k]?.value ?? 0));
+  function cellsIn(a, b) {
+    const n = (c) => [...c].reduce((s, ch) => s * 26 + ch.charCodeAt(0) - 64, 0);
+    const [ca, ra] = [a.match(/[A-Z]+/)[0], +a.match(/\d+/)[0]];
+    const [cb, rb] = [b.match(/[A-Z]+/)[0], +b.match(/\d+/)[0]];
+    const out = [];
+    for (let r = ra; r <= rb; r++) for (let c = n(ca); c <= n(cb); c++) {
+      let s = '', i = c; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); }
+      out.push(s + r);
+    }
+    return out;
+  }
+  function go(t) {
+    switch (t.t) {
+      case 'num': return t.v;
+      case 'str': return t.v;
+      case 'ref': return get(t.k);
+      case 'range': return cellsIn(t.a, t.b).map(get);
+      case 'par': return go(t.a);
+      case 'neg': { const a = go(t.a); return isErr(a) ? a : -a; }
+      case 'op': {
+        const a = go(t.a), b = go(t.b);
+        if (isErr(a)) return a; if (isErr(b)) return b;
+        switch (t.o) {
+          case '+': return a + b; case '-': return a - b; case '*': return a * b;
+          case '/': return b === 0 ? { error: '#DIV/0!' } : a / b;
+          case '^': return a ** b; case '=': return a === b; case '<>': return a !== b;
+          case '<': return a < b; case '>': return a > b; case '<=': return a <= b; case '>=': return a >= b;
+          case '&': return String(a) + String(b);
+        }
+        return { error: '#VALUE!' };
+      }
+      case 'fn': {
+        const args = t.args.map(go);
+        const flat = args.flat();
+        const bad = flat.find(isErr); if (bad && t.f !== 'IF') return bad;
+        const nums = flat.filter((x) => typeof x === 'number');
+        switch (t.f) {
+          case 'POWER': return args[0] ** args[1];
+          case 'SQRT': return args[0] < 0 ? { error: '#NUM!' } : Math.sqrt(args[0]);
+          case 'PI': return Math.PI;
+          case 'ABS': return Math.abs(args[0]);
+          case 'SUM': return nums.reduce((s, x) => s + x, 0);
+          case 'MAX': return nums.length ? Math.max(...nums) : 0;
+          case 'MIN': return nums.length ? Math.min(...nums) : 0;
+          case 'IF': return isErr(args[0]) ? args[0] : args[0] ? args[1] : args[2];
+        }
+        return { error: '#NAME?' };
+      }
+    }
+  }
+  function formula(k) {
+    if (!(k in memo)) memo[k] = go(ex.ast[k]);
+    return memo[k];
+  }
+  const outputs = {}, errors = {};
+  for (const k of Object.keys(ex.ast)) {
+    const v = formula(k);
+    if (isErr(v)) { outputs[k] = null; errors[k] = v.error; } else outputs[k] = typeof v === 'number' ? v : null;
+  }
+  return { outputs, errors };
+}
+
+// Explains each error by its first cause: the error formula whose own inputs are fine.
+function explain(ex, errors) {
+  const uses = (k) => JSON.stringify(ex.ast[k]).match(/"k":"([A-Z]+\d+)"/g)?.map((m) => m.slice(5, -1)) ?? [];
+  const roots = Object.keys(errors).filter((k) => !uses(k).some((u) => errors[u]));
+  return roots.map((k) => {
+    const sym = ex.sym.state.formulas.find((f) => f.name === k)?.lhs ?? k;
+    const zero = uses(k).filter((u) => u in ex.ast).map((u) => ex.sym.state.formulas.find((f) => f.name === u)?.label?.split(' · ')[0]);
+    return { k, sym, code: errors[k], why: errors[k] === '#DIV/0!' ? `el divisor (${zero.join(', ') || 'un valor'}) vale 0` : 'revisá sus datos', downstream: Object.keys(errors).filter((x) => x !== k) };
+  });
+}
+
+const themeOf = () => document.documentElement.dataset.theme || 'auto';
+let current = { ex: 'viento', mode: 'num' };
+
+function mount() {
+  const pair = EX[current.ex], data = pair[current.mode];
+  const ex = { ast: pair.num.ast, inputs: pair.num.inputs, sym: pair.sym };
+  const state = structuredClone(data.state);
+  const start = evaluate(ex, state.values || {});
+  Object.assign(state, {
+    interactive: true, theme: themeOf(), legend: current.mode === 'num',
+    outputs: start.outputs, committed_outputs: start.outputs, output_errors: start.errors,
+    committed_values: { ...(state.values || {}) }, dragging: false,
+  });
+  const listeners = {};
+  const fire = (key) => (listeners[`change:${key}`] || []).slice().forEach((cb) => cb());
+  const model = {
+    get: (key) => state[key],
+    set: (key, value) => {
+      state[key] = value;
+      if (key === 'values') {
+        const r = evaluate(ex, value);
+        state.outputs = r.outputs; state.output_errors = r.errors;
+        fire('values'); fire('outputs'); fire('output_errors'); showErrors(ex, r.errors);
+        return;
+      }
+      if (key === 'dragging' && !value) { state.committed_outputs = state.outputs; fire('committed_outputs'); }
+      fire(key);
+    },
+    save_changes: () => {},
+    on: (event, cb) => { (listeners[event] ||= []).push(cb); },
+    off: (event, cb) => { listeners[event] = (listeners[event] || []).filter((f) => f !== cb); },
+  };
+  // Like in a notebook, the widget lives in its own shadow root: its styles stay inside, and
+  // its theme switches don't reach the page (outside one, its theme watcher would retrigger itself).
+  const slot = document.getElementById('dag');
+  const host = document.createElement('div');
+  slot.replaceChildren(host);
+  const shadow = host.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = DAG_CSS;
+  const el = document.createElement('div');
+  shadow.append(style, el);
+  window.__formulaDagRender({ model, el });
+  showErrors(ex, start.errors);
+
+  document.getElementById('finding').innerHTML = TEXT[current.ex].finding;
+  document.getElementById('source').innerHTML = TEXT[current.ex].source;
+  const list = (id, rows) => {
+    const ul = document.getElementById(id);
+    ul.replaceChildren(...rows.map(([a, b]) => { const li = document.createElement('li'); const s = document.createElement('b'); s.textContent = a; li.append(s, document.createTextNode(b)); return li; }));
+  };
+  list('excel', Object.entries(pair.num.excel).map(([k, f]) => [k, '=' + f]));
+  list('inputs', Object.entries(pair.num.inputs).map(([k, v]) => [k, v.label]));
+}
+
+function showErrors(ex, errors) {
+  const box = document.getElementById('errbox');
+  const list = explain(ex, errors);
+  box.hidden = !list.length;
+  box.replaceChildren(...list.map((e) => {
+    const p = document.createElement('p'); p.style.margin = '0';
+    const strong = document.createElement('strong'); strong.className = 'err'; strong.textContent = `${e.code} en ${e.k}`;
+    p.append(strong, document.createTextNode(`: ${e.why}. ` + (e.downstream.length ? `Por eso también fallan ${e.downstream.join(', ')}.` : '')));
+    return p;
+  }));
+}
+
+for (const b of document.querySelectorAll('[data-ex]')) b.addEventListener('click', () => {
+  current.ex = b.dataset.ex;
+  document.querySelectorAll('[data-ex]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  mount();
+});
+for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => {
+  current.mode = b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  mount();
+});
+new MutationObserver(mount).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+mount();
+}
+</script>

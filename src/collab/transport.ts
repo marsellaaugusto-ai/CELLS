@@ -121,3 +121,63 @@ export function cloudTransport(client: SupabaseClient, workbookId: string, meId:
     },
   };
 }
+
+/** The parts of the page's `room` and `user` capabilities used for cursors (see room.d.ts, user.d.ts). */
+interface RoomPeer {
+  peer: string;
+  by: string | null;
+  sameTab: boolean;
+  kind: 'viewer' | 'agent';
+  presence: Readonly<Record<string, unknown>>;
+}
+export interface Room {
+  presence(patch: Record<string, unknown>): Promise<void>;
+  onPeers(fn: (change: { peers: readonly RoomPeer[] }) => void, onError?: () => void): () => void;
+}
+export interface Users {
+  profiles(ids: string[]): Promise<Record<string, { name: string; color: string }>>;
+}
+
+/**
+ * Everyone with the published claude.ai page open: only presence (who is here and which cell
+ * they're on) travels this way. The book's changes go through the page's shared database.
+ * Names come from the platform for each person's id, never from what another page sent.
+ */
+export function roomTransport(room: Room, users: Users | null, bookId: string, who?: { c: string; t: number }): Transport {
+  let onPeers: (p: Peer[]) => void = () => {};
+  let latest: readonly RoomPeer[] = [];
+  const names = new Map<string, string>();
+
+  const publish = () => {
+    onPeers(
+      latest
+        // Only people on this same workbook: the page holds several.
+        .filter((p) => !p.sameTab && p.kind === 'viewer' && (p.presence.cells as { book?: string } | undefined)?.book === bookId)
+        .map((p) => {
+          const c = p.presence.cells as Peer;
+          return { ...c, id: p.peer, name: (p.by && names.get(p.by)) || c.name || 'Alguien' };
+        }),
+    );
+  };
+  const unsubscribe = room.onPeers(({ peers }) => {
+    latest = peers;
+    const unknown = [...new Set(peers.map((p) => p.by).filter((id): id is string => !!id && !names.has(id)))];
+    if (users && unknown.length) {
+      void users.profiles(unknown).then((ps) => {
+        for (const id of unknown) names.set(id, ps[id]?.name || '');
+        publish();
+      });
+    }
+    publish();
+  });
+
+  return {
+    ready: Promise.resolve(),
+    send: () => {},
+    onMessage: () => {},
+    // `who` lets claude.ai paint this person's face in the same colour as their cursor.
+    setPresence: (me) => void room.presence({ cells: { ...me, book: bookId }, ...(who ? { who } : {}) }).catch(() => {}),
+    onPeers: (fn) => (onPeers = fn),
+    close: () => unsubscribe(),
+  };
+}

@@ -138,3 +138,23 @@ describe('connect', () => {
     expect(cells(a).B2.raw).toBe('en vivo');
   });
 });
+
+describe('roomTransport', () => {
+  it('shows other people on the same workbook, named by the platform', async () => {
+    const { roomTransport } = await import('./transport');
+    let deliver: (c: { peers: never[] }) => void = () => {};
+    const sent: Record<string, unknown>[] = [];
+    const room = { presence: async (p: Record<string, unknown>) => void sent.push(p), onPeers: (fn: typeof deliver) => ((deliver = fn), () => {}) };
+    const users = { profiles: async (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { name: id === 'u2' ? 'Beto Real' : '', color: '#000' }])) };
+    const t = roomTransport(room, users, 'libro1');
+    let seen: Peer[] = [];
+    t.onPeers((p) => (seen = p));
+    t.setPresence({ id: 'a', name: 'Ana', color: '#f00', at: { sheetId: 's', r: 1, c: 2 } });
+    expect(sent[0]).toEqual({ cells: { id: 'a', name: 'Ana', color: '#f00', at: { sheetId: 's', r: 1, c: 2 }, book: 'libro1' } });
+    const peer = (id: string, by: string | null, book: string, sameTab = false) =>
+      ({ peer: id, by, sameTab, kind: 'viewer', presence: { cells: { id: 'x', name: 'Nombre falso', color: '#0f0', book } } }) as never;
+    deliver({ peers: [peer('p1', null, 'libro1', true), peer('p2', 'u2', 'libro1'), peer('p3', null, 'otro')] as never[] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen.map((p) => [p.id, p.name])).toEqual([['p2', 'Beto Real']]);
+  });
+});

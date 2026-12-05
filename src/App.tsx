@@ -11,11 +11,11 @@ import { parseCsv } from './model/csv';
 import { Book, fromBase64 } from './collab/book';
 import { makeMe, type Peer } from './collab/presence';
 import { connect } from './collab/provider';
-import { cloudTransport, tabTransport } from './collab/transport';
+import { cloudTransport, roomTransport, tabTransport, type Room, type Users } from './collab/transport';
 import { localStore } from './storage/local';
 import { addMember, cloudStore, listMembers, removeMember, supabase } from './storage/cloud';
 import type { Store, StoredBook } from './storage/store';
-import { sharedDb, sharedStore, type Db } from './storage/shared';
+import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared';
 import { Chart } from './components/Chart';
 import { Toolbar } from './components/Toolbar';
 import { Grid, type GridActions, type Selection } from './components/Grid';
@@ -97,6 +97,17 @@ export default function App() {
   useEffect(() => {
     void sharedDb().then(setPageDb);
   }, []);
+  // On the shared page, also who is here (room) and their names and colours (user).
+  const [pagePeople, setPagePeople] = useState<{ room: Room; users: Users | null; me: { name: string; color: string } | null } | null>(null);
+  useEffect(() => {
+    if (!pageDb) return;
+    void (async () => {
+      const [room, users] = await Promise.all([pageCapability<Room>('room'), pageCapability<Users & { me(): Promise<{ name: string; color: string }> }>('user')]);
+      if (!room) return;
+      const me = users ? await users.me().catch(() => null) : null;
+      setPagePeople({ room, users, me: me?.name ? me : me ? { ...me, name: '' } : null });
+    })();
+  }, [pageDb]);
   const store: Store = useMemo(
     () => (supabase && userEmail ? cloudStore(supabase) : pageDb ? sharedStore(pageDb) : localStore),
     [userEmail, pageDb],
@@ -226,7 +237,11 @@ export default function App() {
   }, [book, ready, store]);
 
   // Live collaboration: other tabs of this browser, or (with the cloud) everyone invited.
-  const me = useMemo(() => makeMe(userEmail), [userEmail]);
+  const me = useMemo(() => {
+    const base = makeMe(userEmail);
+    const fromPage = pagePeople?.me;
+    return fromPage ? { ...base, name: fromPage.name || base.name, color: fromPage.color || base.color } : base;
+  }, [userEmail, pagePeople]);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [collab, setCollab] = useState<CollabState>('tabs');
   const providerRef = useRef<ReturnType<typeof connect> | null>(null);
@@ -234,7 +249,12 @@ export default function App() {
   useEffect(() => {
     if (!ready) return;
     const id = book.snapshot.id;
-    const transport = store.kind === 'cloud' && supabase ? cloudTransport(supabase, id, me.id) : tabTransport(id);
+    const transport =
+      store.kind === 'cloud' && supabase
+        ? cloudTransport(supabase, id, me.id)
+        : store.kind === 'shared' && pagePeople
+          ? roomTransport(pagePeople.room, pagePeople.users, id, pagePeople.me ? { c: me.color, t: Date.now() } : undefined)
+          : tabTransport(id);
     setCollab(store.kind === 'cloud' ? 'cloud' : store.kind === 'shared' ? 'shared' : 'tabs');
     transport.ready.catch(() => setCollab('offline'));
     const provider = connect(book, transport, me, setPeers);
@@ -244,7 +264,7 @@ export default function App() {
       providerRef.current = null;
       setPeers([]);
     };
-  }, [book, ready, store, me]);
+  }, [book, ready, store, me, pagePeople]);
 
   useEffect(() => {
     providerRef.current?.moveCursor({ sheetId: sheet.id, r: sel.focus.r, c: sel.focus.c });

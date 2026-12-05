@@ -43,12 +43,15 @@ export interface Db {
 
 type Host = { use?(name: string): Promise<unknown> };
 
-/** The page's shared database when Cells runs as a published claude.ai page, else null. */
-export async function sharedDb(): Promise<Db | null> {
+/** A capability of the published claude.ai page (db, room, user…), or null anywhere else. */
+export async function pageCapability<T>(name: string): Promise<T | null> {
   const host = (window as unknown as { claude?: Host }).claude;
   if (!host?.use) return null;
-  return ((await host.use('db').catch(() => null)) as Db | null) ?? null;
+  return ((await host.use(name).catch(() => null)) as T | null) ?? null;
 }
+
+/** The page's shared database when Cells runs as a published claude.ai page, else null. */
+export const sharedDb = () => pageCapability<Db>('db');
 
 const PART = 180_000; // base64 characters per document: under 256 KiB with room for the other fields
 const COMPACT_AFTER = 120; // updates before one viewer folds them into one
