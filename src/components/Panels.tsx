@@ -589,7 +589,17 @@ export function ConectarPanel(p: PanelProps) {
       )}
       <Card title="Dónde se guarda">
         {p.storeKind === 'cloud' ? (
-          <p className="ok">En la nube, con tu cuenta {p.userEmail}. Se sincroniza entre dispositivos.</p>
+          <>
+            <div className="account-card" role="status">
+              <span className="account-check" aria-hidden="true">✓</span>
+              <div>
+                <b>Conectado</b>
+                <span className="account-email">{p.userEmail}</span>
+                <small>Email confirmado</small>
+              </div>
+            </div>
+            <p className="ok">Tus libros se guardan en la nube y se sincronizan entre dispositivos.</p>
+          </>
         ) : p.storeKind === 'shared' ? (
           <p className="ok">En esta página de claude.ai: no depende de tu navegador y se ve desde cualquier dispositivo.</p>
         ) : (

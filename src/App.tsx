@@ -745,6 +745,27 @@ export default function App() {
               <span>Recuento <b>{selStats.count}</b></span>
             </span>
           )}
+          {supabase && (
+            <button
+              type="button"
+              className={`account-badge${userEmail ? ' on' : ''}`}
+              title={userEmail ? `Conectado con ${userEmail} (email confirmado). Tocá para ver la cuenta.` : 'Sin conectar: tocá para entrar con tu email.'}
+              onClick={() => {
+                setMode('conectar');
+                setPanelOpen(true);
+              }}
+            >
+              <span className="dot" aria-hidden="true" />
+              {userEmail ? (
+                <>
+                  <span className="account-email">{userEmail}</span>
+                  <span className="account-check" aria-label="email confirmado">✓</span>
+                </>
+              ) : (
+                'Sin conectar'
+              )}
+            </button>
+          )}
           <span className="status" role="status">
             {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : store.kind === 'shared' ? 'Guardado en la página' : 'Guardado en este navegador'}
           </span>
