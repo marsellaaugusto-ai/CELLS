@@ -27,9 +27,11 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          # Optional: set these as repository variables to turn on the cloud (Supabase).
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          # The cloud (Supabase). The publishable key is public by design: it ships inside the app and
+          # every table is guarded by Row Level Security (supabase/schema.sql). Repository variables
+          # with the same names override these. Never put a secret or service_role key here.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://vxvslbblzrfrydspqaer.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_6_oURZMvtI_bBPVf6sqW3A_cjpnKx-k' }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
