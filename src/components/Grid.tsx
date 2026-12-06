@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { usePinchZoom } from './Zoom';
 import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/address';
 import type { Sheet, Value } from '../model/types';
 import { isError } from '../model/types';
@@ -43,9 +44,13 @@ interface Props {
   baseFont?: { name: string; size: number };
   onCopy(cut: boolean): string;
   onPaste(text: string): void;
+  /** Sheet zoom (1 = 100 %), and how to change it with Ctrl + wheel or a pinch. */
+  zoom?: number;
+  setZoom?(z: number): void;
 }
 
 export const DEFAULT_COL_W = 112;
+export const SHEET_ZOOM = { min: 0.25, max: 3 };
 const HEAD_W = 40;
 const HEAD_H = 26;
 export type Spacing = 'lines' | 'thin' | 'cards';
@@ -55,8 +60,9 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max);
   const dragging = useRef(false);
   const [resizing, setResizing] = useState<{ c: number; px: number } | null>(null);
   const rect = rectOf(sel.anchor, sel.focus);
@@ -158,7 +164,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
     const w0 = colW(c);
     let px = w0;
     const onMove = (ev: MouseEvent) => {
-      px = Math.max(24, Math.round(w0 + ev.clientX - x0));
+      // The pointer moves in screen pixels; widths are kept at 100 %.
+      px = Math.max(24, Math.round(w0 + (ev.clientX - x0) / zoom));
       setResizing({ c, px });
     };
     const onUp = () => {
@@ -206,6 +213,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       <div
         className="grid"
         style={{
+          ...(zoom !== 1 ? { zoom } : {}),
           gap,
           ...(baseFont
             ? ({ '--cell-font': fontStack(baseFont.name), '--cell-size': `${Math.round((baseFont.size * 13) / 11)}px` } as CSSProperties)

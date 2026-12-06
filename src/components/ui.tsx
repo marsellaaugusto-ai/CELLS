@@ -84,11 +84,16 @@ export function Rail({
   );
 }
 
-export function ModeHead({ index, label }: { index: number; label: string }) {
+export function ModeHead({ index, label, onCollapse }: { index: number; label: string; onCollapse?(): void }) {
   return (
     <div className="mode-head">
       <span className="num">{String(index).padStart(2, '0')}</span>
       <h1>{label}</h1>
+      {onCollapse && (
+        <button type="button" className="mode-collapse" aria-label="Ocultar el panel" title="Ocultar el panel (se vuelve a abrir desde la barra de la izquierda)" onClick={onCollapse}>
+          «
+        </button>
+      )}
     </div>
   );
 }

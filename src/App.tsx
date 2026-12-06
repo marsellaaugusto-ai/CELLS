@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { parseKey, rectOf, rectLabel, toKey } from './model/address';
 import { download, parseDelimited, toCsv } from './model/csv';
 import { sampleWorkbook } from './model/sample';
@@ -18,11 +18,12 @@ import type { Store, StoredBook } from './storage/store';
 import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared';
 import { SheetChart } from './components/SheetChart';
 import { DEFAULT_LINES, type LineOptions } from './equations/lines';
-import { exportPicture } from './equations/exportDiagrams';
-import { EquationView } from './components/EquationView';
+import { exportPicture, fitZoom } from './equations/exportDiagrams';
+import { ZoomControl, clampZoom } from './components/Zoom';
+import { EquationView, EQ_ZOOM } from './components/EquationView';
 import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
-import { Grid, type GridActions, type Selection } from './components/Grid';
+import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
 import {
   ArchivoPanel,
   ConectarPanel,
@@ -54,6 +55,30 @@ const PANELS = {
 type ThemePref = 'dark' | 'light' | 'system';
 
 const statFmt = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+
+const PANEL_W = { min: 220, normal: 300, max: 640 };
+
+/**
+ * Drags a separator: calls `onMove` with the pointer position while it moves and `onEnd` when
+ * it's let go. Works with a mouse, a pen or a finger.
+ */
+function dragSeparator(e: ReactPointerEvent, onMove: (x: number, y: number) => void, onEnd: () => void) {
+  e.preventDefault();
+  const el = e.currentTarget as HTMLElement;
+  el.setPointerCapture(e.pointerId);
+  document.body.classList.add('resizing');
+  const move = (ev: PointerEvent) => onMove(ev.clientX, ev.clientY);
+  const up = () => {
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', up);
+    el.removeEventListener('pointercancel', up);
+    document.body.classList.remove('resizing');
+    onEnd();
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
 
 const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'thin', cellFont: 'IBM Plex Sans', toolbar: true };
 
@@ -165,7 +190,24 @@ export default function App() {
     writePref('cells:theme', t);
   };
   const theme = useResolvedTheme(themePref);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpenState] = useState(() => readPref('cells:panelOpen', true));
+  const setPanelOpen = (v: boolean) => {
+    setPanelOpenState(v);
+    writePref('cells:panelOpen', v);
+  };
+  // Sizes chosen by dragging: the left panel's width and the equation area's height.
+  const [panelW, setPanelW] = useState(() => readPref('cells:panelW', PANEL_W.normal));
+  const [eqH, setEqH] = useState<number | null>(() => readPref<number | null>('cells:eqH', null));
+  const [sheetZoom, setSheetZoomState] = useState(() => readPref('cells:sheetZoom', 1));
+  const setSheetZoom = (z: number) => {
+    setSheetZoomState(z);
+    writePref('cells:sheetZoom', z);
+  };
+  const [eqZoom, setEqZoomState] = useState(() => readPref('cells:eqZoom', 1));
+  const setEqZoom = (z: number) => {
+    setEqZoomState(z);
+    writePref('cells:eqZoom', z);
+  };
   const [chartOn, setChartOn] = useState(false);
   const [recalcTick, setRecalcTick] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -547,6 +589,7 @@ export default function App() {
     '--mode': theme === 'light' ? m.inkLight : m.color,
     '--mode-strong': m.strong,
     '--mode-tint': theme === 'light' ? m.tintLight : m.tint,
+    '--panel-w': `${panelW}px`,
   } as CSSProperties;
 
   const formulaValue = formulaDraft ?? activeRaw;
@@ -568,9 +611,50 @@ export default function App() {
       />
 
       <aside className="panel" aria-label={`Panel ${m.label}`}>
-        <ModeHead index={modeIndex + 1} label={m.label} />
+        <ModeHead index={modeIndex + 1} label={m.label} onCollapse={() => setPanelOpen(false)} />
         <Panel {...panelProps} />
       </aside>
+      {panelOpen ? (
+        <div
+          className="panel-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Ancho del panel"
+          aria-valuemin={PANEL_W.min}
+          aria-valuemax={PANEL_W.max}
+          aria-valuenow={panelW}
+          tabIndex={0}
+          title="Arrastrá para cambiar el ancho del panel · doble clic: ancho normal"
+          onPointerDown={(e) => {
+            const panel = (e.currentTarget.previousElementSibling as HTMLElement).getBoundingClientRect();
+            let w = panelW;
+            dragSeparator(
+              e,
+              (x) => {
+                w = Math.round(Math.min(PANEL_W.max, Math.max(PANEL_W.min, x - panel.left)));
+                setPanelW(w);
+              },
+              () => writePref('cells:panelW', w),
+            );
+          }}
+          onDoubleClick={() => {
+            setPanelW(PANEL_W.normal);
+            writePref('cells:panelW', PANEL_W.normal);
+          }}
+          onKeyDown={(e) => {
+            const d = e.key === 'ArrowLeft' ? -20 : e.key === 'ArrowRight' ? 20 : 0;
+            if (!d) return;
+            e.preventDefault();
+            const w = Math.min(PANEL_W.max, Math.max(PANEL_W.min, panelW + d));
+            setPanelW(w);
+            writePref('cells:panelW', w);
+          }}
+        />
+      ) : (
+        <button type="button" className="panel-reopen" aria-label={`Mostrar el panel ${m.label}`} title={`Mostrar el panel ${m.label}`} onClick={() => setPanelOpen(true)}>
+          ›
+        </button>
+      )}
 
       <main className="main">
         {show.toolbar && (
@@ -613,9 +697,14 @@ export default function App() {
             <span>
               {wb.name} · {sheet.name}
             </span>
-            {ready ? <People me={me} peers={peers} /> : <span>Cargando…</span>}
+            <span className="strip-right">
+              {ready ? <People me={me} peers={peers} /> : <span>Cargando…</span>}
+              <ZoomControl label="de la hoja" value={sheetZoom} onChange={setSheetZoom} min={SHEET_ZOOM.min} max={SHEET_ZOOM.max} />
+            </span>
           </div>
           <Grid
+            zoom={sheetZoom}
+            setZoom={setSheetZoom}
             sheet={sheet}
             values={values}
             sel={sel}
@@ -631,14 +720,51 @@ export default function App() {
           />
         </section>
 
-        {mode === 'ecuacion' && panelOpen && (
-          <section className="display equation" aria-label="Ecuación">
+        {mode === 'ecuacion' && (
+          <div
+            className="split-resizer"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Alto del esquema"
+            tabIndex={0}
+            title="Arrastrá para repartir el alto entre la hoja y el esquema · doble clic: como estaba"
+            onPointerDown={(e) => {
+              const main = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+              let h = eqH ?? 0;
+              dragSeparator(
+                e,
+                (_x, y) => {
+                  h = Math.round(Math.min(main.height - 160, Math.max(140, main.bottom - y)));
+                  setEqH(h);
+                },
+                () => writePref('cells:eqH', h),
+              );
+            }}
+            onDoubleClick={() => {
+              setEqH(null);
+              writePref('cells:eqH', null);
+            }}
+          />
+        )}
+        {mode === 'ecuacion' && (
+          <section className="display equation" aria-label="Ecuación" style={eqH ? { flex: `0 0 ${eqH}px` } : undefined}>
             <div className="display-strip">
               <span>
                 Ecuación · {sheet.name}!{activeKey}
                 {eqCrossings > 0 && ` · ${eqCrossings} cruce${eqCrossings === 1 ? '' : 's'} de flechas`}
               </span>
               <span className="chart-tabs">
+                <ZoomControl
+                  label="del esquema"
+                  value={eqZoom}
+                  onChange={setEqZoom}
+                  min={EQ_ZOOM.min}
+                  max={EQ_ZOOM.max}
+                  onFit={() => {
+                    const z = fitZoom();
+                    if (z) setEqZoom(clampZoom(z, EQ_ZOOM.min, EQ_ZOOM.max));
+                  }}
+                />
                 <button
                   type="button"
                   className="pill"
@@ -655,9 +781,17 @@ export default function App() {
                   type="button"
                   className="pill"
                   title="Descarga el diagrama como imagen PNG, con la verificación de sus fórmulas arriba"
-                  onClick={() => void exportPicture(wb, evaluation, theme).catch((e) => alert((e as Error).message))}
+                  onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'png').catch((e) => alert((e as Error).message))}
                 >
                   PNG
+                </button>
+                <button
+                  type="button"
+                  className="pill"
+                  title="Descarga el diagrama como PDF (una página A4), con la verificación de sus fórmulas arriba"
+                  onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => alert((e as Error).message))}
+                >
+                  PDF
                 </button>
                 <button
                   type="button"
@@ -697,6 +831,8 @@ export default function App() {
               setCharts={setEqCharts}
               onLayout={onEqLayout}
               onSelect={(cell) => goTo(cell.sheetId, cell.key)}
+              zoom={eqZoom}
+              setZoom={setEqZoom}
             />
           </section>
         )}

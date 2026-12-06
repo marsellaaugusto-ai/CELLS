@@ -949,6 +949,7 @@ export function EcuacionPanel(p: PanelProps) {
 /** Pictures of the diagrams, to show that a model's cells calculate: one, or many in a ZIP. */
 function ExportCard(p: PanelProps) {
   const [which, setWhich] = useState<'final' | 'selection' | 'all'>('final');
+  const [format, setFormat] = useState<'png' | 'pdf'>('pdf');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [stop, setStop] = useState<{ now: boolean } | null>(null);
@@ -959,10 +960,10 @@ function ExportCard(p: PanelProps) {
   };
   const cells = lists[which]();
   const counts = { final: lists.final().length, selection: lists.selection().length, all: lists.all().length };
-  const one = async (formula?: string) => {
+  const one = async (fmt: 'png' | 'pdf') => {
     setMsg(null);
     try {
-      await exportPicture(p.wb, p.evaluation, p.theme, formula);
+      await exportPicture(p.wb, p.evaluation, p.theme, undefined, fmt);
     } catch (e) {
       setMsg((e as Error).message);
     }
@@ -976,13 +977,14 @@ function ExportCard(p: PanelProps) {
         depth: p.eqDepth,
         theme: p.theme,
         dashes: edgeDashes(p.eqLines),
+        format,
         width: document.querySelector('.equation-dag')?.clientWidth ?? 900,
         onProgress: (d, t) => setBusy(`Dibujando ${Math.min(d + 1, t)} de ${t}…`),
         cancelled: () => flag.now,
       });
-      await download(safeFileName(`Esquemas ${p.wb.name} ${p.sheet.name}.zip`), r.zip, 'application/zip');
+      await download(safeFileName(`Esquemas ${p.wb.name} ${p.sheet.name}.${format === 'pdf' ? 'pdf' : 'zip'}`), r.file, format === 'pdf' ? 'application/pdf' : 'application/zip');
       setMsg(
-        `${flag.now ? 'Cortado antes de terminar. ' : ''}${r.ok} sin errores${r.failed ? `, ${r.failed} con error` : ''}${r.skipped ? `, ${r.skipped} sin esquema` : ''}. En el ZIP, resumen.csv lista cada celda con su estado.`,
+        `${flag.now ? 'Cortado antes de terminar. ' : ''}${r.ok} sin errores${r.failed ? `, ${r.failed} con error` : ''}${r.skipped ? `, ${r.skipped} sin esquema` : ''}. ${format === 'pdf' ? 'La primera página del PDF resume el estado de cada celda.' : 'En el ZIP, resumen.csv lista cada celda con su estado.'}`,
       );
     } catch (e) {
       setMsg(`No se pudo exportar: ${(e as Error).message}`);
@@ -992,17 +994,32 @@ function ExportCard(p: PanelProps) {
     }
   };
   return (
-    <Card title="Exportar como imagen (PNG)">
+    <Card title="Exportar esquemas (PDF o PNG)">
       <p>
         Cada imagen lleva arriba la celda, su fórmula, el resultado y si todas las fórmulas del esquema calculan sin errores
         (✓ verde, ✗ rojo), con fecha y hora: sirve para mostrar que las celdas de un simulador funcionan.
       </p>
       <div className="row">
-        <button type="button" className="pill" onClick={() => void one()}>Este esquema</button>
+        <span>Este esquema:</span>
+        <button type="button" className="pill" onClick={() => void one('pdf')}>PDF</button>
+        <button type="button" className="pill" onClick={() => void one('png')}>PNG</button>
       </div>
-      <p className="hint">Una sola ecuación: clic derecho sobre ella → «Exportar esta ecuación como PNG».</p>
+      <p className="hint">Una sola ecuación: clic derecho sobre ella → «Exportar esta ecuación».</p>
       <p>
-        <b>Varios a la vez</b>, en un ZIP con un resumen (resumen.csv):
+        <b>Varios a la vez</b>:
+      </p>
+      <div className="seg" role="radiogroup" aria-label="Formato">
+        <button type="button" role="radio" aria-checked={format === 'pdf'} className={format === 'pdf' ? 'on' : ''} onClick={() => setFormat('pdf')}>
+          Un PDF
+        </button>
+        <button type="button" role="radio" aria-checked={format === 'png'} className={format === 'png' ? 'on' : ''} onClick={() => setFormat('png')}>
+          ZIP de PNG
+        </button>
+      </div>
+      <p className="hint">
+        {format === 'pdf'
+          ? 'Un solo archivo: primero un resumen con el estado de cada celda, después una página por esquema.'
+          : 'Una imagen por celda y un resumen.csv con el estado de cada una.'}
       </p>
       <div className="list">
         {(
@@ -1024,7 +1041,7 @@ function ExportCard(p: PanelProps) {
         </div>
       ) : (
         <button type="button" className="btn-primary" style={{ width: '100%' }} disabled={!cells.length} onClick={() => void many()}>
-          {cells.length ? `Exportar ${cells.length} ${cells.length === 1 ? 'imagen' : 'imágenes'} (ZIP)` : 'No hay fórmulas para exportar'}
+          {cells.length ? `Exportar ${cells.length} esquema${cells.length === 1 ? '' : 's'} (${format === 'pdf' ? 'PDF' : 'ZIP'})` : 'No hay fórmulas para exportar'}
         </button>
       )}
       {msg && <p>{msg}</p>}

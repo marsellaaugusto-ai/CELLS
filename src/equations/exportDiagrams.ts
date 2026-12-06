@@ -3,7 +3,8 @@ import type { Evaluation } from '../engine/evaluate';
 import { formatValue } from '../engine/format';
 import { buildDag, type Dag, type DagCell } from './dag';
 import { caption, checkDag, fileName, safeFileName, summaryCsv, type Caption, type Check } from './report';
-import { nextFrames, PALETTES, rasterize, toPng, withCaption } from './snapshot';
+import { nextFrames, PALETTES, rasterize, summaryPages, toPng, withCaption, type SummaryRow } from './snapshot';
+import { makePdf } from './pdf';
 // FormulaDAG (wigglystuff, MIT): see src/vendor/formula-dag/LICENSE.
 import { render as renderFormulaDag } from '../vendor/formula-dag/formula-dag.js';
 import dagCss from '../vendor/formula-dag/formula-dag.css?inline';
@@ -118,6 +119,14 @@ let live: { shadow: ShadowRoot; dag: Dag; root: DagCell } | null = null;
 export const setLive = (v: typeof live) => void (live = v);
 export const hasLive = () => !!live;
 
+/** The zoom at which the diagram on screen fills the width of its box (null if none is shown). */
+export function fitZoom(): number | null {
+  const board = live?.shadow.querySelector<HTMLElement>('.formula-dag__board');
+  const box = document.querySelector<HTMLElement>('.dag-zoom');
+  if (!board || !box || !board.offsetWidth) return null;
+  return (box.clientWidth - 24) / board.offsetWidth;
+}
+
 /** The box around the equations, the arrows and the data chips. */
 function drawnArea(root: HTMLElement): DOMRect | null {
   const parts = root.querySelectorAll('.formula-dag__card, .formula-dag__chip, svg path, svg polygon, svg line');
@@ -133,28 +142,32 @@ function drawnArea(root: HTMLElement): DOMRect | null {
   return Number.isFinite(l) ? new DOMRect(l, t, r - l, b - t) : null;
 }
 
-/** A PNG of a diagram on the page: all of it, or the card of one formula. */
-export async function pictureOf(shadow: ShadowRoot, info: Caption, theme: Theme, formula?: string): Promise<Blob> {
+/** A picture of a diagram on the page (all of it, or the card of one formula) with its caption. */
+export async function canvasOf(shadow: ShadowRoot, info: Caption, theme: Theme, formula?: string): Promise<HTMLCanvasElement> {
   const root = shadow.querySelector<HTMLElement>('.formula-dag');
   if (!root) throw new Error('No hay un esquema para exportar.');
   const card = formula ? shadow.querySelector<HTMLElement>(`.formula-dag__card[data-node="${CSS.escape(formula)}"]`) : null;
   // Just the drawing (or the card), not the empty width of the panel around it, nor the Reset button.
   const area = card ? card.getBoundingClientRect() : drawnArea(root);
   const picture = await rasterize(root, { crop: area ?? undefined, pad: card ? 10 : 16, scale: SCALE, hide: card ? '.formula-dag__edges' : undefined });
-  return toPng(withCaption(picture, info, PALETTES[theme], SCALE));
+  return withCaption(picture, info, PALETTES[theme], SCALE);
 }
 
-/** Downloads a PNG of the diagram on screen: all of it, or one formula's card. */
-export async function exportPicture(wb: Workbook, evaluation: Evaluation, theme: Theme, formula?: string): Promise<void> {
+export type Format = 'png' | 'pdf';
+
+/** Downloads the diagram on screen (all of it, or one formula's card) as a PNG or a one-page PDF. */
+export async function exportPicture(wb: Workbook, evaluation: Evaluation, theme: Theme, formula?: string, format: Format = 'png'): Promise<void> {
   if (!live) throw new Error('No hay un esquema en pantalla: elegí una celda con fórmula.');
   const { shadow, dag, root } = live;
   const cell = formula ? dag.formulaCell[formula] : root;
   if (!cell) throw new Error('No se encontró la celda de esa ecuación.');
   const d = describe(wb, evaluation, dag, cell, formula);
   const sheetName = wb.sheets.find((s) => s.id === cell.sheetId)?.name ?? '';
-  const blob = await pictureOf(shadow, d.c, theme, formula);
+  const canvas = await canvasOf(shadow, d.c, theme, formula);
+  const name = safeFileName(`${formula ? 'Ecuacion' : 'Esquema'} ${sheetName} ${cell.key}.${format}`);
+  const blob = format === 'pdf' ? await makePdf([canvas], `${wb.name} · ${d.place}`) : await toPng(canvas);
   const { download } = await import('../model/csv');
-  await download(safeFileName(`${formula ? 'Ecuacion' : 'Esquema'} ${sheetName} ${cell.key}.png`), blob, 'image/png');
+  await download(name, blob, format === 'pdf' ? 'application/pdf' : 'image/png');
 }
 
 /**
@@ -165,10 +178,12 @@ export async function exportMany(
   wb: Workbook,
   evaluation: Evaluation,
   cells: DagCell[],
-  opts: { depth: number; theme: Theme; dashes: Record<string, string>; width: number; onProgress?(done: number, total: number): void; cancelled?(): boolean },
-): Promise<{ zip: Blob; ok: number; failed: number; skipped: number }> {
+  opts: { depth: number; theme: Theme; dashes: Record<string, string>; width: number; format?: Format; onProgress?(done: number, total: number): void; cancelled?(): boolean },
+): Promise<{ file: Blob; ok: number; failed: number; skipped: number }> {
+  const format = opts.format ?? 'png';
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
+  const pages: HTMLCanvasElement[] = [];
   const rows: Parameters<typeof summaryCsv>[0] = [];
   const stage = document.createElement('div');
   // Off screen but laid out (a hidden element has no size to measure).
@@ -191,7 +206,9 @@ export async function exportMany(
         const d = describe(wb, evaluation, dag, cell);
         const sheetName = wb.sheets.find((s) => s.id === cell.sheetId)?.name ?? '';
         const file = fileName(i, cells.length, sheetName, cell.key);
-        zip.file(file, await pictureOf(m.shadow, d.c, opts.theme));
+        const canvas = await canvasOf(m.shadow, d.c, opts.theme);
+        if (format === 'pdf') pages.push(canvas);
+        else zip.file(file, await toPng(canvas));
         rows.push({ file, where: d.place, formula: d.raw, result: d.result, c: d.c, check: d.check });
       } finally {
         m.dispose();
@@ -202,7 +219,14 @@ export async function exportMany(
     stage.remove();
   }
   opts.onProgress?.(cells.length, cells.length);
-  zip.file('resumen.csv', summaryCsv(rows));
   const failed = rows.filter((r) => r.c.status === 'error').length;
-  return { zip: await zip.generateAsync({ type: 'blob' }), ok: rows.length - failed, failed, skipped };
+  if (format === 'pdf') {
+    const summary: SummaryRow[] = rows.map((r) => ({ where: r.where, formula: r.formula, result: r.result, status: r.c.status, detail: r.c.detail }));
+    const d = new Date();
+    const stamp = `Exportado el ${d.toLocaleDateString('es-AR')} a las ${d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} con Cells`;
+    const front = summaryPages(`${wb.name}: verificación de fórmulas`, summary, stamp, PALETTES[opts.theme]);
+    return { file: await makePdf([...front, ...pages], `${wb.name}: verificación de fórmulas`), ok: rows.length - failed, failed, skipped };
+  }
+  zip.file('resumen.csv', summaryCsv(rows));
+  return { file: await zip.generateAsync({ type: 'blob' }), ok: rows.length - failed, failed, skipped };
 }

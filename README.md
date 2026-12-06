@@ -83,11 +83,16 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Flechas**: el orden de las fórmulas se busca para dejar la menor cantidad posible de cruces (la franja de
   arriba dice cuántos quedan). Para imprimir en blanco y negro, cada color de flecha puede tener su propio tipo
   de línea (continua, guiones, puntos…), elegido en el panel. «Imprimir» imprime solo el diagrama, en fondo blanco.
-- **Exportar como PNG**, para mostrar que las celdas de un modelo funcionan: cada imagen lleva arriba la celda,
+- **Exportar como PDF o PNG**, para mostrar que las celdas de un modelo funcionan: cada imagen lleva arriba la celda,
   su fórmula, el resultado y si todas las fórmulas del esquema calculan sin errores (✓ verde, ✗ rojo, con cuáles
   fallan), con fecha y hora. «PNG», arriba del diagrama, exporta el esquema en pantalla; clic derecho en una
-  ecuación exporta solo esa. En el panel, «Varios a la vez» arma un ZIP con un esquema por celda (los resultados
-  de la hoja, las fórmulas de la selección o todas) y un `resumen.csv` con el estado de cada una.
+  ecuación exporta solo esa. En el panel, «Varios a la vez» arma un PDF (resumen primero, después una página por
+  esquema) o un ZIP de PNG con un `resumen.csv`, para los resultados de la hoja, las fórmulas de la selección o todas.
+- **Zoom** en la hoja y en el esquema: − / + con el porcentaje (clic en él vuelve al 100 %), Ctrl + rueda o
+  pellizcar con dos dedos; el esquema tiene además «Ajustar» al ancho.
+- **Paneles**: « en el título del panel lo oculta (› o la barra de la izquierda lo vuelven a abrir); la línea entre
+  el panel y la hoja se arrastra para cambiar su ancho, y la de entre la hoja y el esquema, su alto. Doble clic las
+  devuelve a su tamaño.
 - **Revisar la planilla** busca: errores y la celda donde empiezan, fórmulas distintas a las de su
   columna, números escritos a mano entre fórmulas, constantes metidas dentro de fórmulas,
   referencias a celdas vacías, vínculos a otros archivos y fórmulas que Cells todavía no calcula.

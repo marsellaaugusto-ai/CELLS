@@ -9,6 +9,7 @@ import { readGrowth, type Sample } from '../equations/growth';
 import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
 import { mountDag, setLive, exportPicture } from '../equations/exportDiagrams';
+import { usePinchZoom } from './Zoom';
 
 interface Props {
   wb: Workbook;
@@ -29,7 +30,12 @@ interface Props {
   onSelect(cell: DagCell): void;
   /** How many arrow crossings were left, for the strip above. */
   onLayout?(info: { crossings: number }): void;
+  /** Diagram zoom (1 = 100 %), changed with the strip's buttons, Ctrl + wheel or a pinch. */
+  zoom?: number;
+  setZoom?(z: number): void;
 }
+
+export const EQ_ZOOM = { min: 0.25, max: 3 };
 
 type Param = { value: number; symbol: string; label: string };
 type Formula = { name: string; symbol: string; label: string; color: { light: string; dark: string } };
@@ -57,8 +63,19 @@ const autoRange = (v: number): [number, number] => (v > 0 ? [0, 2 * v] : v < 0 ?
 export const chartKey = (cell: DagCell, what: string) => `${cell.sheetId}!${cell.key}|${what}`;
 
 /** The selected cell and the formulas that feed it, drawn as linked equations with FormulaDAG. */
-export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, setPlot, sparksAll, charts, setCharts, onSelect, onLayout }: Props) {
+export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, setPlot, sparksAll, charts, setCharts, onSelect, onLayout, zoom = 1, setZoom }: Props) {
   const slot = useRef<HTMLDivElement>(null);
+  const zoomBox = useRef<HTMLDivElement>(null);
+  usePinchZoom(zoomBox, zoom, (z) => setZoom?.(z), EQ_ZOOM.min, EQ_ZOOM.max);
+  // The diagram is drawn at 100 % and scaled; its box takes the scaled height.
+  const [innerH, setInnerH] = useState(0);
+  useEffect(() => {
+    const el = slot.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setInnerH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const dag = useMemo(() => buildDag(wb, evaluation.values, root, { depth, maxFormulas: 30 }), [wb, evaluation, root.sheetId, root.key, depth]);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -211,7 +228,13 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
 
   return (
     <>
-      <div ref={slot} className="equation-dag" />
+      <div ref={zoomBox} className="dag-zoom" style={zoom === 1 ? undefined : { height: innerH * zoom }}>
+        <div
+          ref={slot}
+          className="equation-dag"
+          style={zoom === 1 ? undefined : { transform: `scale(${zoom})`, transformOrigin: '0 0', width: `${100 / zoom}%` }}
+        />
+      </div>
       {formulas.map((f) => {
         const el = slots.cards[f.name];
         if (!el) return null;
@@ -285,8 +308,9 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
                   <button type="button" onClick={() => open({ param, out: f.name, from: '', to: '' })}>Ampliar en el gráfico grande</button>
                 )}
                 <button type="button" onClick={() => dag.formulaCell[f.name] && onSelect(dag.formulaCell[f.name])}>Ir a la celda {cellText(dag.formulaCell[f.name])}</button>
-                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name).catch((e) => alert(e.message))}>Exportar esta ecuación como PNG</button>
-                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme).catch((e) => alert(e.message))}>Exportar el esquema completo como PNG</button>
+                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'pdf').catch((e) => alert(e.message))}>Exportar esta ecuación como PDF</button>
+                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'png').catch((e) => alert(e.message))}>Exportar esta ecuación como PNG</button>
+                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => alert(e.message))}>Exportar el esquema completo como PDF</button>
               </>
             );
           })() : (() => {

@@ -69,15 +69,18 @@ const MAX_PIXELS = 36_000_000;
  */
 export async function rasterize(node: HTMLElement, opts: { crop?: DOMRect; scale?: number; pad?: number; hide?: string } = {}): Promise<HTMLCanvasElement> {
   const box = node.getBoundingClientRect();
-  const fullW = Math.max(node.scrollWidth, box.width), fullH = Math.max(node.scrollHeight, box.height);
+  // A zoomed diagram sits in a scaled box: measure in its own (unscaled) pixels.
+  const k = node.offsetWidth ? box.width / node.offsetWidth : 1;
+  const ownW = node.offsetWidth || box.width;
+  const fullW = Math.max(node.scrollWidth, ownW), fullH = Math.max(node.scrollHeight, node.offsetHeight || box.height);
   const pad = opts.pad ?? 0;
   // The area to draw, in the node's own coordinates (with its scrolling undone).
   let x = 0, y = 0, w = fullW, h = fullH;
   if (opts.crop) {
-    x = Math.max(0, opts.crop.left - box.left + node.scrollLeft - pad);
-    y = Math.max(0, opts.crop.top - box.top + node.scrollTop - pad);
-    w = Math.min(fullW - x, opts.crop.width + 2 * pad);
-    h = Math.min(fullH - y, opts.crop.height + 2 * pad);
+    x = Math.max(0, (opts.crop.left - box.left) / k + node.scrollLeft - pad);
+    y = Math.max(0, (opts.crop.top - box.top) / k + node.scrollTop - pad);
+    w = Math.min(fullW - x, opts.crop.width / k + 2 * pad);
+    h = Math.min(fullH - y, opts.crop.height / k + 2 * pad);
   }
   w = Math.ceil(w);
   h = Math.ceil(h);
@@ -89,11 +92,11 @@ export async function rasterize(node: HTMLElement, opts: { crop?: DOMRect; scale
   const fonts = await embeddedFonts(getComputedStyle(node).fontFamily + ',' + getComputedStyle(document.body).fontFamily);
 
   const clone = node.cloneNode(true) as HTMLElement;
-  clone.style.width = `${box.width}px`;
+  clone.style.width = `${ownW}px`;
   clone.style.overflow = 'visible';
   clone.style.maxWidth = 'none';
   if (opts.hide) clone.querySelectorAll(opts.hide).forEach((n) => n.remove());
-  clone.style.minWidth = `${box.width}px`;
+  clone.style.minWidth = `${ownW}px`;
   clone.style.position = 'absolute';
   clone.style.margin = '0';
   clone.style.left = `${-x}px`;
@@ -220,3 +223,92 @@ export const nextFrames = (n = 2) => new Promise<void>((done) => {
   const step = () => (n-- <= 0 ? done() : requestAnimationFrame(step));
   step();
 });
+
+export interface SummaryRow {
+  where: string;
+  formula: string;
+  result: string;
+  status: 'ok' | 'error' | 'warn';
+  detail?: string;
+}
+
+/**
+ * The first pages of a PDF report: how many diagrams calculate without errors and a table of
+ * every cell with its state. As many pages as the table needs, A4 proportions.
+ */
+export function summaryPages(title: string, rows: SummaryRow[], stamp: string, palette: Palette, scale = 2): HTMLCanvasElement[] {
+  const W = 760, H = Math.round(760 * 1.414), m = 40, rowH = 24, headH = 150;
+  const font = (weight: number, size: number) => `${weight} ${size * scale}px "IBM Plex Sans", Inter, system-ui, sans-serif`;
+  const mono = (size: number) => `${size * scale}px "IBM Plex Mono", ui-monospace, monospace`;
+  const perFirst = Math.floor((H - m - headH - 40) / rowH), perNext = Math.floor((H - 2 * m - 40) / rowH);
+  const pages: SummaryRow[][] = [];
+  for (let i = 0; i < rows.length || !pages.length; ) {
+    const n = pages.length ? perNext : perFirst;
+    pages.push(rows.slice(i, i + n));
+    i += n;
+  }
+  const ok = rows.filter((r) => r.status === 'ok').length, bad = rows.filter((r) => r.status === 'error').length, warn = rows.length - ok - bad;
+  const fit = (ctx: CanvasRenderingContext2D, text: string, width: number) => {
+    if (ctx.measureText(text).width <= width) return text;
+    let t = text;
+    while (t.length > 1 && ctx.measureText(t + '…').width > width) t = t.slice(0, -1);
+    return t + '…';
+  };
+  const cols = [
+    { name: 'Celda', x: 0, w: 120 },
+    { name: 'Fórmula', x: 124, w: 290 },
+    { name: 'Resultado', x: 418, w: 130 },
+    { name: 'Estado', x: 552, w: 128 },
+  ];
+  return pages.map((list, p) => {
+    const c = document.createElement('canvas');
+    c.width = W * scale;
+    c.height = H * scale;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = palette.background;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.scale(scale, scale);
+    ctx.textBaseline = 'middle';
+    const text = (s: string, x: number, y: number, f: string, color: string) => {
+      ctx.save();
+      ctx.scale(1 / scale, 1 / scale);
+      ctx.font = f;
+      ctx.fillStyle = color;
+      ctx.fillText(s, x * scale, y * scale);
+      ctx.restore();
+    };
+    let y = m;
+    if (p === 0) {
+      text(title, m, y + 10, font(700, 20), palette.ink);
+      text(stamp, m, y + 38, font(400, 12), palette.muted);
+      const line = `${rows.length} esquema${rows.length === 1 ? '' : 's'}: ${ok} sin errores${bad ? ` · ${bad} con error` : ''}${warn ? ` · ${warn} para revisar` : ''}`;
+      text(line, m, y + 72, font(700, 15), bad ? palette.error : warn ? palette.warn : palette.ok);
+      text('Cada página siguiente muestra el esquema de una celda con su verificación.', m, y + 98, font(400, 12), palette.muted);
+      y += headH - 20;
+    }
+    ctx.fillStyle = palette.line;
+    ctx.fillRect(m, y + rowH - 2, W - 2 * m, 1);
+    for (const col of cols) text(col.name, m + col.x, y + rowH / 2, font(700, 11), palette.muted);
+    y += rowH;
+    for (const r of list) {
+      const color = palette[r.status];
+      const label = r.status === 'ok' ? '✓ OK' : r.status === 'error' ? `✗ ${r.detail ?? 'Error'}` : '⚠ Revisar';
+      ctx.font = mono(11);
+      const cells = [
+        [r.where, mono(11), palette.ink],
+        [r.formula, mono(11), palette.muted],
+        [r.result, font(600, 12), palette.ink],
+        [label, font(700, 12), color],
+      ] as const;
+      cells.forEach(([s, f, col], i) => {
+        ctx.font = f.replace(/(\d+(\.\d+)?)px/, (_, n) => `${Number(n) / scale}px`);
+        text(fit(ctx, s, cols[i].w), m + cols[i].x, y + rowH / 2, f, col);
+      });
+      ctx.fillStyle = palette.line;
+      ctx.fillRect(m, y + rowH - 1, W - 2 * m, 0.5);
+      y += rowH;
+    }
+    text(`Página ${p + 1} de ${pages.length} del resumen`, m, H - m / 2, font(400, 11), palette.muted);
+    return c;
+  });
+}
