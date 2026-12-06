@@ -518,3 +518,8 @@ button { cursor: pointer; }
 }
 .account-card > div { display: flex; flex-direction: column; min-width: 0; }
 .account-card small { color: var(--muted); }
+
+/* Ecuación → Exportar como imagen */
+.panel .hint { font-size: 12px; color: var(--muted); }
+.radio-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.radio-row input { accent-color: var(--accent, #6b44a8); }

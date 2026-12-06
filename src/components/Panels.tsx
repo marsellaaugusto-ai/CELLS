@@ -16,6 +16,11 @@ import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
 import { LINE_STYLES, PRODUCER_COLORS, DEFAULT_LINES, type LineOptions } from '../equations/lines';
 import { CHART_TYPES, guessChartType, parseRange, currentRegion, type ChartSpec } from '../model/charts';
 import { DATA_BAR_COLORS, addDataBar, removeDataBars } from '../model/databars';
+import type { Evaluation } from '../engine/evaluate';
+import { edgeDashes } from '../equations/lines';
+import { allFormulas, finalFormulas, formulasIn, safeFileName } from '../equations/report';
+import { exportMany, exportPicture } from '../equations/exportDiagrams';
+import { download } from '../model/csv';
 
 export interface ShowOptions {
   colHeads: boolean;
@@ -33,6 +38,7 @@ export interface PanelProps {
   wb: Workbook;
   sheet: Sheet;
   values: Record<string, Value>;
+  evaluation: Evaluation;
   rect: Rect;
   edit(e: Edit): void;
   show: ShowOptions;
@@ -855,6 +861,7 @@ export function EcuacionPanel(p: PanelProps) {
         </div>
         <p>Desde la celda elegida hacia las fórmulas que la alimentan. Clic en una ecuación lleva a su celda.</p>
       </Card>
+      <ExportCard {...p} />
       <Card title="Gráficos de la función">
         <Toggle on={p.eqPlot} onChange={p.setEqPlot}>Gráfico grande debajo del diagrama</Toggle>
         <p>
@@ -936,5 +943,92 @@ export function EcuacionPanel(p: PanelProps) {
         </Card>
       )}
     </>
+  );
+}
+
+/** Pictures of the diagrams, to show that a model's cells calculate: one, or many in a ZIP. */
+function ExportCard(p: PanelProps) {
+  const [which, setWhich] = useState<'final' | 'selection' | 'all'>('final');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [stop, setStop] = useState<{ now: boolean } | null>(null);
+  const lists = {
+    final: () => finalFormulas(p.wb, p.sheet.id),
+    selection: () => formulasIn(p.wb, p.sheet.id, p.rect),
+    all: () => allFormulas(p.wb, p.sheet.id),
+  };
+  const cells = lists[which]();
+  const counts = { final: lists.final().length, selection: lists.selection().length, all: lists.all().length };
+  const one = async (formula?: string) => {
+    setMsg(null);
+    try {
+      await exportPicture(p.wb, p.evaluation, p.theme, formula);
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  const many = async () => {
+    const flag = { now: false };
+    setStop(flag);
+    setMsg(null);
+    try {
+      const r = await exportMany(p.wb, p.evaluation, cells, {
+        depth: p.eqDepth,
+        theme: p.theme,
+        dashes: edgeDashes(p.eqLines),
+        width: document.querySelector('.equation-dag')?.clientWidth ?? 900,
+        onProgress: (d, t) => setBusy(`Dibujando ${Math.min(d + 1, t)} de ${t}…`),
+        cancelled: () => flag.now,
+      });
+      await download(safeFileName(`Esquemas ${p.wb.name} ${p.sheet.name}.zip`), r.zip, 'application/zip');
+      setMsg(
+        `${flag.now ? 'Cortado antes de terminar. ' : ''}${r.ok} sin errores${r.failed ? `, ${r.failed} con error` : ''}${r.skipped ? `, ${r.skipped} sin esquema` : ''}. En el ZIP, resumen.csv lista cada celda con su estado.`,
+      );
+    } catch (e) {
+      setMsg(`No se pudo exportar: ${(e as Error).message}`);
+    } finally {
+      setBusy(null);
+      setStop(null);
+    }
+  };
+  return (
+    <Card title="Exportar como imagen (PNG)">
+      <p>
+        Cada imagen lleva arriba la celda, su fórmula, el resultado y si todas las fórmulas del esquema calculan sin errores
+        (✓ verde, ✗ rojo), con fecha y hora: sirve para mostrar que las celdas de un simulador funcionan.
+      </p>
+      <div className="row">
+        <button type="button" className="pill" onClick={() => void one()}>Este esquema</button>
+      </div>
+      <p className="hint">Una sola ecuación: clic derecho sobre ella → «Exportar esta ecuación como PNG».</p>
+      <p>
+        <b>Varios a la vez</b>, en un ZIP con un resumen (resumen.csv):
+      </p>
+      <div className="list">
+        {(
+          [
+            ['final', `Resultados de la hoja (${counts.final})`, 'Las fórmulas que ninguna otra usa: las salidas del simulador, cada una con todo su cálculo.'],
+            ['selection', `Fórmulas de la selección (${counts.selection})`, 'Las celdas con fórmula dentro de lo que tenés seleccionado.'],
+            ['all', `Todas las fórmulas de la hoja (${counts.all})`, 'Una imagen por cada celda con fórmula.'],
+          ] as const
+        ).map(([id, label, hint]) => (
+          <label key={id} className="radio-row" title={hint}>
+            <input type="radio" name="export-which" checked={which === id} onChange={() => setWhich(id)} /> {label}
+          </label>
+        ))}
+      </div>
+      {busy ? (
+        <div className="row">
+          <span>{busy}</span>
+          <button type="button" className="pill" onClick={() => stop && (stop.now = true)}>Cortar</button>
+        </div>
+      ) : (
+        <button type="button" className="btn-primary" style={{ width: '100%' }} disabled={!cells.length} onClick={() => void many()}>
+          {cells.length ? `Exportar ${cells.length} ${cells.length === 1 ? 'imagen' : 'imágenes'} (ZIP)` : 'No hay fórmulas para exportar'}
+        </button>
+      )}
+      {msg && <p>{msg}</p>}
+      <p className="hint">Salen con los colores que ves: pasá a tema claro (☀ abajo a la izquierda) para fondo blanco.</p>
+    </Card>
   );
 }

@@ -18,6 +18,7 @@ import type { Store, StoredBook } from './storage/store';
 import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared';
 import { SheetChart } from './components/SheetChart';
 import { DEFAULT_LINES, type LineOptions } from './equations/lines';
+import { exportPicture } from './equations/exportDiagrams';
 import { EquationView } from './components/EquationView';
 import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
@@ -457,6 +458,7 @@ export default function App() {
     wb,
     sheet,
     values,
+    evaluation,
     rect,
     edit,
     show,
@@ -648,6 +650,14 @@ export default function App() {
                 </button>
                 <button type="button" className="pill" aria-pressed={eqPlot} onClick={() => setEqPlot(!eqPlot)}>
                   Gráfico grande
+                </button>
+                <button
+                  type="button"
+                  className="pill"
+                  title="Descarga el diagrama como imagen PNG, con la verificación de sus fórmulas arriba"
+                  onClick={() => void exportPicture(wb, evaluation, theme).catch((e) => alert((e as Error).message))}
+                >
+                  PNG
                 </button>
                 <button
                   type="button"

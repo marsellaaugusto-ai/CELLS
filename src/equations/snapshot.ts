@@ -1,0 +1,222 @@
+import type { Caption } from './report';
+
+// Pictures of the equation diagram. The diagram is HTML (KaTeX) with SVG arrows inside a shadow
+// root, so it is copied into an SVG <foreignObject> with its styles and fonts (as data URLs: an
+// image can't load anything) and drawn on a canvas. A caption above says what was checked.
+
+const fontData = new Map<string, Promise<string | null>>();
+
+function toDataUrl(url: string): Promise<string | null> {
+  if (!fontData.has(url)) {
+    fontData.set(
+      url,
+      fetch(url)
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((b) => (b ? new Promise<string>((done) => { const fr = new FileReader(); fr.onload = () => done(fr.result as string); fr.readAsDataURL(b); }) : null))
+        .catch(() => null),
+    );
+  }
+  return fontData.get(url)!;
+}
+
+/** The @font-face rules of the page that the diagram may use, with their files inlined. */
+async function embeddedFonts(families: string): Promise<string> {
+  const rules: CSSFontFaceRule[] = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    let list: CSSRuleList;
+    try {
+      list = sheet.cssRules;
+    } catch {
+      continue; // a stylesheet from another site that can't be read
+    }
+    for (const r of Array.from(list)) if (r instanceof CSSFontFaceRule) rules.push(r);
+  }
+  const wanted = families.toLowerCase();
+  const out = await Promise.all(
+    rules.map(async (r) => {
+      const family = r.style.getPropertyValue('font-family').replace(/["']/g, '').trim();
+      if (!family.startsWith('KaTeX') && !wanted.includes(family.toLowerCase())) return '';
+      // One file is enough: the first woff2 (or whatever comes first).
+      const src = r.style.getPropertyValue('src');
+      const urls = [...src.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1]);
+      const url = urls.find((u) => /woff2/i.test(u)) ?? urls[0];
+      if (!url) return '';
+      const data = url.startsWith('data:') ? url : await toDataUrl(new URL(url, r.parentStyleSheet?.href ?? document.baseURI).href);
+      if (!data) return '';
+      const keep = ['font-weight', 'font-style', 'unicode-range'].map((p) => (r.style.getPropertyValue(p) ? `${p}:${r.style.getPropertyValue(p)};` : '')).join('');
+      return `@font-face{font-family:"${family}";src:url(${data});${keep}}`;
+    }),
+  );
+  return out.join('\n');
+}
+
+/** The page's CSS variables (--series-1…), which the copied diagram no longer inherits. */
+function pageVariables(): string {
+  const cs = getComputedStyle(document.documentElement);
+  const out: string[] = [];
+  for (let i = 0; i < cs.length; i++) {
+    const name = cs[i];
+    if (name.startsWith('--')) out.push(`${name}:${cs.getPropertyValue(name)}`);
+  }
+  return out.join(';');
+}
+
+const MAX_PIXELS = 36_000_000;
+
+/**
+ * Draws part of an element (by default all of it, including what is scrolled out of view)
+ * on a canvas, at `scale` pixels per CSS pixel.
+ */
+export async function rasterize(node: HTMLElement, opts: { crop?: DOMRect; scale?: number; pad?: number; hide?: string } = {}): Promise<HTMLCanvasElement> {
+  const box = node.getBoundingClientRect();
+  const fullW = Math.max(node.scrollWidth, box.width), fullH = Math.max(node.scrollHeight, box.height);
+  const pad = opts.pad ?? 0;
+  // The area to draw, in the node's own coordinates (with its scrolling undone).
+  let x = 0, y = 0, w = fullW, h = fullH;
+  if (opts.crop) {
+    x = Math.max(0, opts.crop.left - box.left + node.scrollLeft - pad);
+    y = Math.max(0, opts.crop.top - box.top + node.scrollTop - pad);
+    w = Math.min(fullW - x, opts.crop.width + 2 * pad);
+    h = Math.min(fullH - y, opts.crop.height + 2 * pad);
+  }
+  w = Math.ceil(w);
+  h = Math.ceil(h);
+  let scale = opts.scale ?? 2;
+  if (w * h * scale * scale > MAX_PIXELS) scale = Math.max(1, Math.sqrt(MAX_PIXELS / (w * h)));
+
+  const root = node.getRootNode() as Document | ShadowRoot;
+  const styles = Array.from(root.querySelectorAll('style')).map((s) => s.textContent ?? '').join('\n');
+  const fonts = await embeddedFonts(getComputedStyle(node).fontFamily + ',' + getComputedStyle(document.body).fontFamily);
+
+  const clone = node.cloneNode(true) as HTMLElement;
+  clone.style.width = `${box.width}px`;
+  clone.style.overflow = 'visible';
+  clone.style.maxWidth = 'none';
+  if (opts.hide) clone.querySelectorAll(opts.hide).forEach((n) => n.remove());
+  clone.style.minWidth = `${box.width}px`;
+  clone.style.position = 'absolute';
+  clone.style.margin = '0';
+  clone.style.left = `${-x}px`;
+  clone.style.top = `${-y}px`;
+
+  const wrap = document.createElement('div');
+  wrap.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  wrap.setAttribute('style', `${pageVariables()};position:relative;overflow:hidden;width:${w}px;height:${h}px;font-family:${getComputedStyle(document.body).fontFamily.replace(/"/g, "'")}`);
+  const style = document.createElement('style');
+  style.textContent = fonts + '\n' + styles;
+  wrap.append(style, clone);
+  const xhtml = new XMLSerializer().serializeToString(wrap);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+
+  // Fonts inside an SVG image load on their own, after the image is decoded, and text waits for
+  // them invisibly: draw once to start them, give them a moment, and use a second copy.
+  const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  const warm = new Image();
+  warm.src = src;
+  await warm.decode();
+  document.createElement('canvas').getContext('2d')!.drawImage(warm, 0, 0);
+  await new Promise((done) => setTimeout(done, 250));
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  await new Promise((done) => setTimeout(done, 50));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
+  ctx.drawImage(img, 0, 0, w, h);
+  return canvas;
+}
+
+export interface Palette {
+  background: string;
+  ink: string;
+  muted: string;
+  line: string;
+  ok: string;
+  error: string;
+  warn: string;
+}
+
+export const PALETTES: Record<'light' | 'dark', Palette> = {
+  light: { background: '#ffffff', ink: '#1b232d', muted: '#586373', line: '#d5dbe3', ok: '#1e7d45', error: '#c62828', warn: '#a15c00' },
+  dark: { background: '#1b1f26', ink: '#e8edf3', muted: '#9aa6b4', line: '#3a4552', ok: '#4cc27d', error: '#ff6b6b', warn: '#f0b04a' },
+};
+
+function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
+  const out: string[] = [];
+  let line = '';
+  for (const word of text.split(/(?<=[\s,;+\-*/(])/)) {
+    if (line && ctx.measureText(line + word).width > width) {
+      out.push(line.trimEnd());
+      line = word.trimStart();
+    } else line += word;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+/** The diagram with a caption above it: what cell it is, its formula and result, and the check. */
+export function withCaption(picture: HTMLCanvasElement, c: Caption, palette: Palette, scale: number): HTMLCanvasElement {
+  const font = (weight: number, size: number) => `${weight} ${size * scale}px "IBM Plex Sans", Inter, system-ui, sans-serif`;
+  const mono = (size: number) => `${size * scale}px "IBM Plex Mono", ui-monospace, monospace`;
+  const m = 24 * scale;
+  const width = Math.max(picture.width, 560 * scale) + 2 * m;
+  const textW = width - 2 * m;
+  const measure = document.createElement('canvas').getContext('2d')!;
+
+  type Line = { text: string; font: string; color: string; gap: number; size: number };
+  const lines: Line[] = [];
+  const add = (text: string, f: string, color: string, size: number, gap: number) => {
+    measure.font = f;
+    wrapText(measure, text, textW).forEach((t, i) => lines.push({ text: t, font: f, color, gap: i ? 4 * scale : gap, size: size * scale }));
+  };
+  const statusColor = palette[c.status];
+  add(c.title, font(700, 18), palette.ink, 18, 0);
+  add(c.formula, mono(13), palette.muted, 13, 8 * scale);
+  add(`Resultado: ${c.result}`, font(600, 15), palette.ink, 15, 8 * scale);
+  add(c.statusText, font(700, 15), statusColor, 15, 10 * scale);
+  if (c.detail) add(c.detail, font(400, 13), statusColor, 13, 4 * scale);
+  const headH = lines.reduce((a, l) => a + l.gap + l.size * 1.3, 0);
+  const stampH = 13 * scale * 1.3;
+  const gap = 16 * scale;
+
+  const out = document.createElement('canvas');
+  out.width = Math.round(width);
+  out.height = Math.round(m + headH + gap + 1 + gap + picture.height + gap + stampH + m);
+  const ctx = out.getContext('2d')!;
+  ctx.fillStyle = palette.background;
+  ctx.fillRect(0, 0, out.width, out.height);
+  // The status as a bar down the left side, so it reads at a glance in a pile of images.
+  ctx.fillStyle = statusColor;
+  ctx.fillRect(0, 0, 6 * scale, out.height);
+  ctx.textBaseline = 'top';
+  let y = m;
+  for (const l of lines) {
+    y += l.gap;
+    ctx.font = l.font;
+    ctx.fillStyle = l.color;
+    ctx.fillText(l.text, m, y);
+    y += l.size * 1.3;
+  }
+  y += gap;
+  ctx.fillStyle = palette.line;
+  ctx.fillRect(m, y, textW, Math.max(1, scale));
+  y += gap;
+  ctx.drawImage(picture, m + (textW - picture.width) / 2, y);
+  y += picture.height + gap;
+  ctx.font = font(400, 13);
+  ctx.fillStyle = palette.muted;
+  ctx.fillText(c.stamp, m, y);
+  return out;
+}
+
+export const toPng = (canvas: HTMLCanvasElement) =>
+  new Promise<Blob>((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('No se pudo crear la imagen.'))), 'image/png'));
+
+/** Waits until the browser has drawn what was just put on the page. */
+export const nextFrames = (n = 2) => new Promise<void>((done) => {
+  const step = () => (n-- <= 0 ? done() : requestAnimationFrame(step));
+  step();
+});

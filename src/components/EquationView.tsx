@@ -8,9 +8,7 @@ import { edgeDashes, type LineOptions } from '../equations/lines';
 import { readGrowth, type Sample } from '../equations/growth';
 import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
-// FormulaDAG (wigglystuff, MIT): see src/vendor/formula-dag/LICENSE.
-import { render as renderFormulaDag } from '../vendor/formula-dag/formula-dag.js';
-import dagCss from '../vendor/formula-dag/formula-dag.css?inline';
+import { mountDag, setLive, exportPicture } from '../equations/exportDiagrams';
 
 interface Props {
   wb: Workbook;
@@ -155,24 +153,17 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
 
   useEffect(() => {
     if (!dag || !slot.current) return;
-    // Like in a notebook, the widget lives in its own shadow root: its styles stay inside and
-    // its theme watcher doesn't see (and retrigger on) the app's own changes.
-    const host = document.createElement('div');
-    slot.current.replaceChildren(host);
-    const shadow = host.attachShadow({ mode: 'open' });
-    const style = document.createElement('style');
-    style.textContent = dagCss;
-    const el = document.createElement('div');
-    shadow.append(style, el);
-
     // After each build, find the slots FormulaDAG left for the small charts.
     const onBuild = (relayoutSoon: () => void) => {
       relayout.current = relayoutSoon;
       const cards: Record<string, HTMLElement> = {}, chips: Record<string, HTMLElement> = {};
-      shadow.querySelectorAll<HTMLElement>('[data-spark]').forEach((n) => (cards[n.dataset.spark!] = n));
-      shadow.querySelectorAll<HTMLElement>('[data-spark-param]').forEach((n) => (chips[n.dataset.sparkParam!] = n));
+      m.shadow.querySelectorAll<HTMLElement>('[data-spark]').forEach((n) => (cards[n.dataset.spark!] = n));
+      m.shadow.querySelectorAll<HTMLElement>('[data-spark-param]').forEach((n) => (chips[n.dataset.sparkParam!] = n));
       setSlots({ cards, chips });
     };
+    const m = mountDag(slot.current, dag, { theme, dashes, onBuild, onSelect: (c) => onSelectRef.current(c) });
+    const shadow = m.shadow;
+    setLive({ shadow, dag, root });
     // Right click on a formula or a number: the menu to add a chart beside it.
     const onContext = (e: Event) => {
       const me = e as MouseEvent;
@@ -186,49 +177,18 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
       setMenu({ x: me.clientX, y: me.clientY, ...pick });
     };
     shadow.addEventListener('contextmenu', onContext);
-    const state: Record<string, unknown> = { ...dag.state, theme, edge_dash: dashes, on_build: onBuild };
-    const listeners: Record<string, (() => void)[]> = {};
-    const fire = (key: string) => (listeners[`change:${key}`] ?? []).slice().forEach((cb) => cb());
-    const model = {
-      get: (key: string) => state[key],
-      set: (key: string, value: unknown) => {
-        state[key] = value;
-        if (key === 'values') {
-          // A dragged number: recalculate with Cells' engine on the cells in the diagram.
-          const r = dag.recompute(value as Record<string, number>);
-          state.outputs = r.outputs;
-          state.output_errors = r.errors;
-          fire('values');
-          fire('outputs');
-          fire('output_errors');
-          return;
-        }
-        if (key === 'dragging' && !value) state.committed_outputs = state.outputs;
-        if (key === 'selected' && value && dag.formulaCell[value as string]) onSelectRef.current(dag.formulaCell[value as string]);
-        fire(key);
-      },
-      save_changes: () => {},
-      on: (event: string, cb: () => void) => void (listeners[event] ||= []).push(cb),
-      off: (event: string, cb: () => void) => void (listeners[event] = (listeners[event] ?? []).filter((f) => f !== cb)),
-    };
     // Printed on white paper: draw in the light theme while printing.
-    const beforePrint = () => model.set('theme', 'light');
-    const afterPrint = () => model.set('theme', theme);
+    const beforePrint = () => m.model.set('theme', 'light');
+    const afterPrint = () => m.model.set('theme', theme);
     window.addEventListener('beforeprint', beforePrint);
     window.addEventListener('afterprint', afterPrint);
-    let cleanup: (() => void) | undefined;
-    let gone = false;
-    void Promise.resolve(renderFormulaDag({ model, el })).then((fn: unknown) => {
-      if (gone && typeof fn === 'function') fn();
-      else cleanup = fn as () => void;
-    });
     return () => {
-      gone = true;
+      setLive(null);
       setSlots({ cards: {}, chips: {} });
       shadow.removeEventListener('contextmenu', onContext);
       window.removeEventListener('beforeprint', beforePrint);
       window.removeEventListener('afterprint', afterPrint);
-      cleanup?.();
+      m.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dag, theme, dashKey]);
@@ -325,6 +285,8 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
                   <button type="button" onClick={() => open({ param, out: f.name, from: '', to: '' })}>Ampliar en el gráfico grande</button>
                 )}
                 <button type="button" onClick={() => dag.formulaCell[f.name] && onSelect(dag.formulaCell[f.name])}>Ir a la celda {cellText(dag.formulaCell[f.name])}</button>
+                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name).catch((e) => alert(e.message))}>Exportar esta ecuación como PNG</button>
+                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme).catch((e) => alert(e.message))}>Exportar el esquema completo como PNG</button>
               </>
             );
           })() : (() => {
