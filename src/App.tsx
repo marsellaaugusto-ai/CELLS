@@ -5,6 +5,7 @@ import { sampleWorkbook } from './model/sample';
 import type { WorkbookSummary } from './model/types';
 import { isError, newWorkbook } from './model/types';
 import { evaluateWorkbook, type Computed } from './engine/evaluate';
+import { spillRect, spillTargets } from './engine/spill';
 import { IterationStatus } from './components/IterationStatus';
 import { GuidePanel } from './components/GuidePanel';
 import { rectToTsv, usedRect, type Edit } from './state/workbook';
@@ -402,6 +403,8 @@ export default function App() {
     return ev;
   }, [wb, recalcTick]);
   const values = evaluation.values[sheet.id] ?? {};
+  // A matrix that spilled from a formula: the cell that holds it and the area it covers.
+  const spilled = useMemo(() => spillTargets(evaluation.spills[sheet.id]), [evaluation, sheet.id]);
   const approx = useMemo(() => {
     const prefix = `${sheet.id}!`;
     return new Set([...evaluation.approx].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)));
@@ -640,6 +643,10 @@ export default function App() {
   } as CSSProperties;
 
   const formulaValue = formulaDraft ?? activeRaw;
+  // On a cell of a spilled matrix the formula bar shows, in grey, the formula that wrote it.
+  const spillAnchor = activeRaw === '' ? spilled.get(activeKey) : evaluation.spills[sheet.id]?.[activeKey] ? activeKey : undefined;
+  const spillArea = spillAnchor ? spillRect(spillAnchor, evaluation.spills[sheet.id][spillAnchor]) : null;
+  const ghostFormula = spillAnchor && spillAnchor !== activeKey && formulaDraft === null ? sheet.cells[spillAnchor]?.raw : undefined;
 
   return (
     <div className={`app${panelOpen ? '' : ' panel-hidden'}`} data-spacing={show.spacing} style={appStyle}>
@@ -720,8 +727,11 @@ export default function App() {
             <span className="fx" aria-hidden="true">fx</span>
             <input
               aria-label={`Contenido de ${activeKey}`}
-              value={formulaValue}
+              value={ghostFormula ?? formulaValue}
+              className={ghostFormula ? 'spilled' : undefined}
+              title={ghostFormula ? `Parte de la matriz que escribe ${spillAnchor}. Para cambiarla, editá ${spillAnchor}.` : undefined}
               placeholder="Escribí un valor o una fórmula que empiece con ="
+              onFocus={() => ghostFormula && setFormulaDraft('')}
               onChange={(e) => setFormulaDraft(e.target.value)}
               onBlur={() => {
                 if (formulaDraft !== null && formulaDraft !== activeRaw)
@@ -795,6 +805,7 @@ export default function App() {
             marks={ntMark && ntMark.sheetId === sheet.id ? new Set(ntMark.keys) : undefined}
             breaks={notationOn && ntBreaks.length ? new Set(ntBreaks) : undefined}
             onHoverCell={notationOn ? onHoverCell : undefined}
+            spill={spillArea}
           />
           {notationOn && <CellMathTip wb={wb} computed={evaluation.values} sheet={sheet} hover={hoverCell} level={ntLevel} vars={ntVars} />}
         </section>

@@ -641,3 +641,12 @@ button.iter-status.bad { color: var(--bad, #d9534f); cursor: pointer; text-decor
 .guide-tag { display: inline-block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mode); margin-bottom: 2px; }
 .guide-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; }
 .guide-steps ul { padding-left: 16px; margin: 4px 0 0; }
+
+/* A matrix that spilled from one formula (Excel 365's dynamic arrays): outlined while selected. */
+.spill-outline {
+  pointer-events: none;
+  z-index: 2;
+  border: 1.5px solid #4a90e2;
+  border-radius: 2px;
+}
+.formula input.spilled { color: var(--muted, #8a8f98); font-style: italic; }

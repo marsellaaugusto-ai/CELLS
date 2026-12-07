@@ -54,6 +54,8 @@ interface Props {
   breaks?: ReadonlySet<string>;
   /** The cell under the pointer (null when it leaves the sheet), for the equation tip. */
   onHoverCell?(key: string | null, rect: DOMRect | null): void;
+  /** The spilled matrix the active cell belongs to, outlined as Excel does. */
+  spill?: { r0: number; c0: number; r1: number; c1: number } | null;
 }
 
 export const DEFAULT_COL_W = 112;
@@ -67,7 +69,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, marks, breaks, onHoverCell }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, marks, breaks, onHoverCell, spill }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max);
   const dragging = useRef(false);
@@ -373,6 +375,13 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
             </div>
           ),
         )}
+        {spill && (
+          <div
+            className="spill-outline"
+            aria-hidden="true"
+            style={{ gridRow: `${spill.r0 + rowOffset} / ${spill.r1 + rowOffset + 1}`, gridColumn: `${spill.c0 + colOffset} / ${spill.c1 + colOffset + 1}` }}
+          />
+        )}
       </div>
       <div className="grid-more">
         <button type="button" className="pill" onClick={actions.addRows}>
@@ -426,6 +435,8 @@ function errorHelp(code: string): string {
     case '#NAME?': return 'Nombre de función desconocido';
     case '#VALUE!': return 'Tipo de valor incorrecto';
     case '#ERROR!': return 'No se pudo leer la fórmula';
+    case '#SPILL!': return 'Desborde bloqueado: la fórmula devuelve una matriz y alguna celda donde tiene que escribirse no está vacía. Vaciala para ver la matriz.';
+    case '#N/A': return 'No disponible (por ejemplo, matrices de tamaños distintos)';
     default: return code;
   }
 }

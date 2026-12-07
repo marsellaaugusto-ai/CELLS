@@ -5,6 +5,8 @@ import { isError } from '../model/types';
 import { translateFormula } from './translate';
 import { EXTRA_FUNCTIONS } from './functions';
 import { compileCell, DEFAULT_ITERATION, iterate, type IterationReport, type LoopCell } from './iterate';
+import { enableArrayOperators, keepReferencedErrors } from './arrayOps';
+import { asMatrix, MAX_SPILL_CELLS, sameSpills, spillKeys, spillTargets, spillTouches, type SpillArea, type Spills } from './spill';
 
 const { FormulaError, DepParser, FormulaHelpers } = FormulaParser;
 
@@ -20,6 +22,8 @@ if (!FormulaHelpers.__cellsBlankIsZero) {
   };
   FormulaHelpers.__cellsBlankIsZero = true;
 }
+enableArrayOperators(FormulaError);
+keepReferencedErrors(FormulaParser, FormulaError);
 
 /** Computed values for every non-empty cell, by sheet id then A1 key. */
 export type Computed = Record<string, Record<string, Value>>;
@@ -33,6 +37,8 @@ export interface Evaluation {
   approx: Set<string>;
   /** When some formulas depend on themselves and were iterated: how that went. */
   iteration?: IterationReport;
+  /** Matrices that spilled into the cells beside their formula (see spill.ts). */
+  spills: Spills;
 }
 
 export function parseLiteral(raw: string): Value {
@@ -56,7 +62,8 @@ export function parseLiteral(raw: string): Value {
 
 const isFormula = (raw: string) => raw.length > 1 && raw.startsWith('=');
 
-function usedBounds(sheet: Sheet) {
+/** The last row and column with data, spilled matrices included. */
+function usedBounds(sheet: Sheet, spilled: Record<string, SpillArea> = {}) {
   let maxR = -1;
   let maxC = -1;
   for (const key of Object.keys(sheet.cells)) {
@@ -64,13 +71,21 @@ function usedBounds(sheet: Sheet) {
     if (r > maxR) maxR = r;
     if (c > maxC) maxC = c;
   }
+  for (const [anchor, area] of Object.entries(spilled)) {
+    const { r, c } = parseKey(anchor);
+    maxR = Math.max(maxR, r + area.rows - 1);
+    maxC = Math.max(maxC, c + area.cols - 1);
+  }
   return { maxR, maxC };
 }
 
 function fromEngine(v: unknown): Value {
   if (v instanceof FormulaError) return { error: (v as { error: string }).error };
+  // Where a matrix can't spill, its top-left value stands for it.
   if (Array.isArray(v)) return fromEngine(Array.isArray(v[0]) ? v[0][0] : v[0]);
   if (v === undefined || v === null) return 0;
+  // A formula that is just a reference (=M17) comes back as the reference with its value.
+  if (typeof v === 'object' && 'value' in v) return fromEngine((v as { value: unknown }).value);
   if (typeof v === 'number') return Number.isFinite(v) ? v : { error: '#NUM!' };
   if (typeof v === 'string' || typeof v === 'boolean') return v;
   return { error: '#VALUE!' };
@@ -96,12 +111,29 @@ export function parseRef(text: string): Ref | null {
 /**
  * Calculates every cell of a workbook. `previous` (the last result) is where iterative
  * calculation starts from, so each recalculation goes on converging, as in Excel.
+ *
+ * Where a matrix spills is only known once its formula runs, and a formula that reads a spilled
+ * cell must run after it. So when a pass finds spills it didn't expect, it runs again knowing
+ * them (in practice: never, or once more).
  */
 export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation {
+  let known: Spills = {};
+  for (let pass = 0; ; pass++) {
+    const ev = evaluateOnce(wb, previous, known);
+    if (pass === 2 || sameSpills(ev.spills, known)) return ev;
+    known = ev.spills;
+  }
+}
+
+function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spills): Evaluation {
   const names = new Map(Object.entries(wb.names ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   const approx = new Set<string>();
   const byName = new Map(wb.sheets.map((s) => [s.name.toLowerCase(), s]));
-  const bounds = new Map(wb.sheets.map((s) => [s.id, usedBounds(s)]));
+  const bounds = new Map(wb.sheets.map((s) => [s.id, usedBounds(s, known[s.id])]));
+  // Cells a matrix spilled into last pass → its anchor, so readers wait for the anchor.
+  const targets = new Map(wb.sheets.map((s) => [s.id, spillTargets(known[s.id])]));
+  const spills: Spills = {};
+  const claimed = new Set<string>(); // cells already holding part of a spilled matrix
   const cache = new Map<string, Value>();
   const onStack = new Set<string>();
   const circular = new Set<string>();
@@ -137,12 +169,16 @@ export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation 
       const s = sheetNamed(ref.sheet);
       if (!s) continue;
       if ('from' in ref) {
+        const [r0, c0, r1, c1] = [ref.from.row - 1, ref.from.col - 1, ref.to.row - 1, ref.to.col - 1];
         for (const f of formulaCells.get(s.id)!) {
-          if (f.r >= ref.from.row - 1 && f.r <= ref.to.row - 1 && f.c >= ref.from.col - 1 && f.c <= ref.to.col - 1) out.push([s, f.key]);
+          if (f.r >= r0 && f.r <= r1 && f.c >= c0 && f.c <= c1) out.push([s, f.key]);
         }
+        for (const [anchor, area] of Object.entries(known[s.id] ?? {})) if (spillTouches(anchor, area, r0, c0, r1, c1)) out.push([s, anchor]);
       } else {
         const k = toKey(ref.row - 1, ref.col - 1);
+        const anchor = targets.get(s.id)!.get(k);
         if (isFormula(s.cells[k]?.raw ?? '')) out.push([s, k]);
+        else if (anchor) out.push([s, anchor]);
       }
     }
     return out;
@@ -185,7 +221,11 @@ export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation 
     let unsupported = false;
     try {
       const { r, c } = parseKey(key);
-      v = fromEngine(parser.parse(translateFormula(cell.raw.slice(1)), { sheet: sheet.name, row: r + 1, col: c + 1 }));
+      const out = parser.parse(translateFormula(cell.raw.slice(1)), { sheet: sheet.name, row: r + 1, col: c + 1 }, true);
+      // Formulas that came from a file keep the value Excel shows (no spill: older files read
+      // a matrix by its first value); formulas written here spill.
+      const matrix = cell.cached === undefined ? asMatrix(out, fromEngine) : null;
+      v = matrix ? spill(sheet, key, matrix) : fromEngine(out);
     } catch (e) {
       const message = String((e as { details?: { message?: string } })?.details?.message ?? '');
       // An unknown function is #NAME?, as in Excel; anything else the engine can't read is #ERROR!.
@@ -199,6 +239,24 @@ export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation 
       return cell.cached;
     }
     return v;
+  }
+
+  /**
+   * Writes a matrix into the cells from `key` on and returns its top-left value, or #SPILL!
+   * when a cell it needs is not empty (or holds another matrix).
+   */
+  function spill(sheet: Sheet, key: string, matrix: Value[][]): Value {
+    const area = { rows: matrix.length, cols: matrix[0].length };
+    const keys = spillKeys(key, area);
+    const free = (k: string) => (sheet.cells[k]?.raw ?? '') === '' && !claimed.has(nodeId(sheet, k));
+    if (keys.length > MAX_SPILL_CELLS || !keys.slice(1).every(free)) return { error: '#SPILL!' };
+    (spills[sheet.id] ??= {})[key] = area;
+    keys.forEach((k, n) => {
+      const id = nodeId(sheet, k);
+      claimed.add(id);
+      if (n > 0) cache.set(id, matrix[Math.floor(n / area.cols)][n % area.cols]);
+    });
+    return matrix[0][0];
   }
 
   /** Calculates a formula after everything it depends on, without recursion. */
@@ -237,6 +295,13 @@ export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation 
     if (hit !== undefined) return hit;
     const raw = sheet.cells[key]?.raw ?? '';
     if (!isFormula(raw)) {
+      // An empty cell a matrix spilled into last pass: its value comes with the anchor's.
+      const anchor = raw === '' ? targets.get(sheet.id)?.get(key) : undefined;
+      if (anchor && !onStack.has(nodeId(sheet, anchor))) {
+        valueOf(sheet, anchor);
+        const spilled = cache.get(id);
+        if (spilled !== undefined) return spilled;
+      }
       const v = parseLiteral(raw);
       cache.set(id, v);
       return v;
@@ -254,9 +319,11 @@ export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation 
   for (const sheet of wb.sheets) {
     const values: Record<string, Value> = {};
     for (const key of Object.keys(sheet.cells)) values[key] = valueOf(sheet, key);
+    for (const [anchor, area] of Object.entries(spills[sheet.id] ?? {}))
+      for (const key of spillKeys(anchor, area).slice(1)) values[key] = cache.get(nodeId(sheet, key)) ?? null;
     result[sheet.id] = values;
   }
-  return { values: result, approx, iteration };
+  return { values: result, approx, iteration, spills };
 
   /**
    * Formulas caught in a loop (and those fed by one) came out as #CIRC!. With iterative

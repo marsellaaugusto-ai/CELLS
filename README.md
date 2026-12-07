@@ -12,6 +12,10 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
   *Datos*; abajo a la derecha se ve si convergió.
 - **Aritmética y teoría de números**: `ES.PAR`, `ES.IMPAR`, `ES.PRIMO`, `ES.DIVISIBLE`, `FACTORIZAR`,
   `DIVISORES`, `M.C.D`, `M.C.M`, `PHI.EULER`, `POTENCIA.MOD` y más; matrices con `MMULT`, `MINVERSA` y `MDETERM`.
+- **Matrices que se desbordan**, como en Excel 365: una fórmula que devuelve una matriz (`=MINVERSA(A1:C3)`,
+  `=TRANSPONER(A1:C3)`, `=A1:C3*10`, `=A1:B2+D1:E2`) la escribe en las celdas de al lado. Si alguna está
+  ocupada, la fórmula muestra `#SPILL!`. Al elegir una celda de la matriz se marca su contorno y la barra de
+  fórmula muestra, en gris, la fórmula que la escribió.
 - **Guía** (primer botón de la izquierda): instrucciones para estudiantes y ejemplos para abrir: placa con
   calor, conducto con un caño caliente, flujo de aire sobre un auto, cavidad con Navier–Stokes, puente
   reticulado por el método de rigidez, el método de Euler y una tabla de teoría de números.
@@ -180,7 +184,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 
 | Carpeta | Contenido |
 |---|---|
-| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`) y teoría de números (`numberTheory.ts`) |
+| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
 | `src/examples` | Los ejemplos de la Guía, uno por archivo (ver su README) |
 | `src/state` | Cambios al libro (insertar, formatear, ordenar, pegar…) |
 | `src/io` | Abrir y guardar archivos de Excel |
