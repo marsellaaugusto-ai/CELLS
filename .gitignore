@@ -7,3 +7,4 @@ dist
 # Pruebas con archivos privados del usuario (no se suben)
 *.local.test.ts
 dist-artifact
+out/
