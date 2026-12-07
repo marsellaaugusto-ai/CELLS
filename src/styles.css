@@ -203,7 +203,8 @@ button { cursor: pointer; }
   min-height: 40px; border: 0; border-radius: 999px; background: var(--primary); color: #fff;
   font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 18px;
 }
-.btn-primary:hover { filter: brightness(1.1); }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
+.btn-primary:disabled { opacity: 0.45; cursor: default; }
 .pill {
   min-height: 32px; border: 1px solid var(--line); border-radius: 999px; background: transparent;
   font-size: 12px; padding: 0 14px;
@@ -799,7 +800,14 @@ body.filling, body.filling * { cursor: crosshair !important; user-select: none; 
 body.moving { user-select: none; cursor: move; }
 @media (max-width: 900px) {
   .sheet-body { flex-direction: column; }
-  .cv-cards { flex: none !important; padding: 0; }
+  /* On a phone the cards go under the grid and the grid keeps room of its own. */
+  .sheet-body > .panel-resizer { display: none; }
+  .cv-cards { flex: none !important; padding: 0; overflow: visible; }
+  .cv-cards .cv-frame { height: 340px; }
+  /* With cards the page grows: the grid keeps its height and the cards follow it. */
+  .main:has(.cv-cards) { height: auto; }
+  .sheet-body:has(.cv-cards) { flex: none; }
+  .sheet-body:has(.cv-cards) .sheet-grid { flex: none; height: 60vh; }
   .right-panel { flex-basis: 100% !important; }
 }
 .cv-tgrid { fill: none; stroke-width: 1; opacity: 0.35; }

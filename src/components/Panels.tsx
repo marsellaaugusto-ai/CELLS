@@ -421,7 +421,13 @@ export function FormatoPanel(p: PanelProps) {
       </Card>
       <Card title="Celdas">
         <div className="row">
-          <button type="button" className="pill" disabled={p.rect.r0 === p.rect.r1 && p.rect.c0 === p.rect.c1} onClick={() => p.edit({ type: 'merge', sheetId: p.sheet.id, rect: p.rect })}>
+          <button
+            type="button"
+            className="pill"
+            disabled={p.rect.r0 === p.rect.r1 && p.rect.c0 === p.rect.c1}
+            title={p.rect.r0 === p.rect.r1 && p.rect.c0 === p.rect.c1 ? 'Seleccioná dos o más celdas para combinarlas' : `Combinar ${rectLabel(p.rect)}`}
+            onClick={() => p.edit({ type: 'merge', sheetId: p.sheet.id, rect: p.rect })}
+          >
             Combinar
           </button>
           <button type="button" className="pill" onClick={() => p.edit({ type: 'unmerge', sheetId: p.sheet.id, rect: p.rect })}>
