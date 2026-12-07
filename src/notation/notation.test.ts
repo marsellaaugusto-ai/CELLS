@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { evaluateWorkbook } from '../engine/evaluate';
 import { newWorkbook, type Workbook } from '../model/types';
 import { copiedBlock } from './blocks';
-import { notationOf } from './notation';
+import { notationOf, type Level, type VarStyle } from './notation';
+import { stepVariable } from './patterns';
 import { proposeFromHeader } from './naming';
 
 function book(raw: Record<string, string>, vars?: Workbook['vars']): Workbook {
@@ -38,7 +39,7 @@ function plain(tex: string): string {
   return out.join('');
 }
 
-const notation = (wb: Workbook, key: string, level: 'cells' | 'names') => notationOf(wb, evaluateWorkbook(wb).values, wb.sheets[0], key, level)!;
+const notation = (wb: Workbook, key: string, level: Level, vars?: VarStyle) => notationOf(wb, evaluateWorkbook(wb).values, wb.sheets[0], key, level, { vars })!;
 
 /** A price list: quantity × price copied down E2:E4, and a total. */
 const prices = () =>
@@ -65,13 +66,13 @@ function wall(): Workbook {
 describe('copiedBlock', () => {
   it('finds a formula copied down a column', () => {
     const wb = prices();
-    expect(copiedBlock(wb.sheets[0], 'E3')).toEqual({ rect: { r0: 1, r1: 3, c0: 4, c1: 4 }, alongRows: true, alongCols: false });
+    expect(copiedBlock(wb.sheets[0], 'E3')).toEqual({ rect: { r0: 1, r1: 3, c0: 4, c1: 4 }, alongRows: true, alongCols: false, breaks: [] });
     expect(copiedBlock(wb.sheets[0], 'E5')).toBeNull();
   });
 
   it('finds a 2D field', () => {
     const b = copiedBlock(wall().sheets[0], 'C3')!;
-    expect(b).toEqual({ rect: { r0: 1, r1: 3, c0: 1, c1: 3 }, alongRows: true, alongCols: true });
+    expect(b).toEqual({ rect: { r0: 1, r1: 3, c0: 1, c1: 3 }, alongRows: true, alongCols: true, breaks: [] });
   });
 });
 
@@ -122,5 +123,100 @@ describe('proposeFromHeader', () => {
     expect(proposeFromHeader('b (m)')).toBe('b');
     expect(proposeFromHeader('Precio unitario ($)')).toBe('Precio');
     expect(proposeFromHeader('de la')).toBeNull();
+  });
+});
+
+describe('copiedBlock breaks', () => {
+  it('reports a cell that breaks the pattern of its column', () => {
+    const wb = prices();
+    wb.sheets[0].cells.E3 = { raw: '=C3*D3*1.21' }; // someone added VAT to just one row
+    expect(copiedBlock(wb.sheets[0], 'E2')!.breaks).toEqual(['E3']);
+    wb.sheets[0].cells.E3 = { raw: '360' }; // or typed the number by hand
+    expect(copiedBlock(wb.sheets[0], 'E4')!.breaks).toEqual(['E3']);
+  });
+});
+
+describe('variables by name or by cell', () => {
+  it('keeps the indices and shows the cells instead of the names', () => {
+    expect(plain(notation(prices(), 'E3', 'names', 'cells').tex)).toBe('{\\mathrm{E}}_{i} = {\\mathrm{C}}_{i} \\cdot {\\mathrm{D}}_{i}');
+    expect(notation(prices(), 'E3', 'names', 'cells').proposed).toEqual([]);
+  });
+});
+
+/** A column of formulas from row 2 to 6, the same formula copied down. */
+function column(cells: Record<string, string>, copy: Record<string, (r: number) => string>): Workbook {
+  const raw: Record<string, string> = { ...cells };
+  for (let r = 2; r <= 6; r++) for (const [col, f] of Object.entries(copy)) raw[`${col}${r}`] = f(r);
+  return book(raw);
+}
+
+describe('recognized patterns (level math)', () => {
+  const math = (wb: Workbook, key: string) => notation(wb, key, 'math');
+
+  it('reads the wall as Laplace', () => {
+    const n = math(wall(), 'C3');
+    expect(n.interpretation!.title).toContain('Laplace');
+    expect(plain(n.tex)).toBe('\\nabla^2 \\mathrm{[B2{:}D4]} = \\frac{\\partial^2 \\mathrm{[B2{:}D4]}}{\\partial x^2} + \\frac{\\partial^2 \\mathrm{[B2{:}D4]}}{\\partial y^2} \\approx 0');
+    expect(plain(n.discrete!)).toMatch(/_\{i,j\} = \\frac/);
+    // Hovering T lights up the whole field.
+    expect(n.symbols.find((s) => s.keys.length === 9)).toBeTruthy();
+  });
+
+  it('reads a forward difference as a derivative, named after the step', () => {
+    const wb = column({ A1: 'Altura h (m)', B1: 'Pendiente', H1: 'Δx', H2: '0.5' }, { A: (r) => String(r * r), B: (r) => `=(A${r + 1}-A${r})/$H$2` });
+    wb.vars = { [`${wb.sheets[0].id}!H2`]: { symbol: 'Δx' } };
+    const n = math(wb, 'B3');
+    expect(n.interpretation!.title).toBe('Derivada · diferencia adelante');
+    expect(plain(n.tex)).toBe('{\\mathrm{Pendiente}}_{i} \\approx \\frac{d h}{d x}');
+  });
+
+  it('reads a central difference over 2h', () => {
+    const wb = column({ H2: '0.1' }, { A: (r) => String(r), B: (r) => `=(A${r + 1}-A${r - 1})/(2*$H$2)` });
+    expect(math(wb, 'B3').interpretation!.title).toBe('Derivada · diferencia centrada');
+  });
+
+  it('reads a second difference over h²', () => {
+    const wb = column({ H2: '0.1' }, { A: (r) => String(r), B: (r) => `=(A${r + 1}-2*A${r}+A${r - 1})/$H$2^2` });
+    expect(math(wb, 'B3').interpretation!.kind).toBe('second-derivative');
+  });
+
+  it('reads one column over another as dY/dX', () => {
+    const wb = column({ A1: 'x', B1: 'y' }, { A: (r) => String(r), B: (r) => String(r * r), C: (r) => `=(B${r + 1}-B${r})/(A${r + 1}-A${r})` });
+    const n = math(wb, 'C3');
+    expect(n.interpretation!.kind).toBe('derivative-of');
+    expect(plain(n.tex)).toContain('\\frac{d y}{d x}');
+  });
+
+  it('reads an explicit Euler step', () => {
+    const wb = column({ E1: 'dt', E2: '0.1', B1: '20' }, { B: (r) => `=B${r - 1}+$E$2*(-0.5*B${r - 1})` });
+    wb.vars = { [`${wb.sheets[0].id}!E2`]: { symbol: 'dt' } };
+    const n = math(wb, 'B4');
+    expect(n.interpretation!.kind).toBe('euler');
+    expect(plain(n.tex)).toBe('\\frac{d \\mathrm{B}}{d t} \\approx -0{,}5 \\cdot {\\mathrm{B}}_{i-1}');
+  });
+
+  it('reads trapezoids as an integral', () => {
+    const wb = column({ C1: '0' }, { A: (r) => String(r), B: (r) => String(r * 2), C: (r) => `=C${r - 1}+(B${r}+B${r - 1})/2*(A${r}-A${r - 1})` });
+    expect(math(wb, 'C4').interpretation!.title).toBe('Integral · regla de los trapecios');
+  });
+
+  it('reads a running sum', () => {
+    const wb = column({ C1: '0' }, { A: (r) => String(r), C: (r) => `=C${r - 1}+A${r}` });
+    expect(math(wb, 'C4').interpretation!.kind).toBe('running-sum');
+  });
+
+  it('leaves anything else at the level of names', () => {
+    const n = math(prices(), 'E3');
+    expect(n.interpretation).toBeNull();
+    expect(plain(n.tex)).toBe(plain(notation(prices(), 'E3', 'names').tex));
+  });
+});
+
+describe('stepVariable', () => {
+  it('reads the variable of a step', () => {
+    expect(stepVariable('Δx', 'x')).toBe('x');
+    expect(stepVariable('dt', 'x')).toBe('t');
+    expect(stepVariable('delta_t', 'x')).toBe('t');
+    expect(stepVariable('h', 'x')).toBe('x');
   });
 });

@@ -26,7 +26,7 @@ import { Toolbar } from './components/Toolbar';
 import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
 import { NotationBar, type Highlight } from './components/NotationBar';
 import { CellMathTip } from './components/CellMathTip';
-import type { Level } from './notation/notation';
+import type { Level, VarStyle } from './notation/notation';
 import {
   ArchivoPanel,
   ConectarPanel,
@@ -223,7 +223,13 @@ export default function App() {
     setNtLevelState(l);
     writePref('cells:notationLevel', l);
   };
+  const [ntVars, setNtVarsState] = useState<VarStyle>(() => readPref<VarStyle>('cells:notationVars', 'names'));
+  const setNtVars = (v: VarStyle) => {
+    setNtVarsState(v);
+    writePref('cells:notationVars', v);
+  };
   const [ntMark, setNtMark] = useState<Highlight | null>(null);
+  const [ntBreaks, setNtBreaks] = useState<string[]>([]);
   const [hoverCell, setHoverCell] = useState<{ key: string; rect: DOMRect } | null>(null);
   const onHoverCell = useCallback((key: string | null, rect: DOMRect | null) => setHoverCell(key && rect ? { key, rect } : null), []);
   const [chartOn, setChartOn] = useState(false);
@@ -728,8 +734,12 @@ export default function App() {
               cellKey={activeKey}
               level={ntLevel}
               setLevel={setNtLevel}
+              vars={ntVars}
+              setVars={setNtVars}
               edit={edit}
               onHighlight={setNtMark}
+              onBreaks={setNtBreaks}
+              goTo={(key) => goTo(sheet.id, key)}
             />
           )}
         </section>
@@ -760,9 +770,10 @@ export default function App() {
             onCopy={onCopy}
             onPaste={onPaste}
             marks={ntMark && ntMark.sheetId === sheet.id ? new Set(ntMark.keys) : undefined}
+            breaks={notationOn && ntBreaks.length ? new Set(ntBreaks) : undefined}
             onHoverCell={notationOn ? onHoverCell : undefined}
           />
-          {notationOn && <CellMathTip wb={wb} computed={evaluation.values} sheet={sheet} hover={hoverCell} level={ntLevel} />}
+          {notationOn && <CellMathTip wb={wb} computed={evaluation.values} sheet={sheet} hover={hoverCell} level={ntLevel} vars={ntVars} />}
         </section>
 
         {mode === 'ecuacion' && (

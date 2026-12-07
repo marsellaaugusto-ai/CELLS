@@ -49,6 +49,8 @@ interface Props {
   setZoom?(z: number): void;
   /** Cells to light up: the ones a symbol of the notation bar stands for. */
   marks?: ReadonlySet<string>;
+  /** Cells that break the pattern of a copied formula, marked while the notation is on. */
+  breaks?: ReadonlySet<string>;
   /** The cell under the pointer (null when it leaves the sheet), for the equation tip. */
   onHoverCell?(key: string | null, rect: DOMRect | null): void;
 }
@@ -64,7 +66,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, marks, onHoverCell }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, marks, breaks, onHoverCell }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max);
   const dragging = useRef(false);
@@ -277,6 +279,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 if (active) cls.push('active');
                 if (approx.has(key)) cls.push('approx');
                 if (marks?.has(key)) cls.push('nt-mark');
+                if (breaks?.has(key)) cls.push('nt-break');
                 if (cell?.link) cls.push('link');
                 const dataBar = bars.get(key);
                 if (dataBar) cls.push('has-bar');

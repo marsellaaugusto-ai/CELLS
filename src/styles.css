@@ -580,7 +580,9 @@ body.resizing iframe { pointer-events: none; }
 .formula .nt-toggle[aria-pressed='true'] { background: var(--tile-sel); color: var(--text); border-color: var(--accent); }
 .notation { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 6px; }
 .nt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.nt-head .seg { width: 180px; }
+.nt-head .seg { width: auto; grid-auto-columns: auto; }
+.nt-head .seg button { padding: 6px 12px; }
+.nt-seg-wrap { display: inline-flex; align-items: center; gap: 6px; }
 .nt-note { font-size: 12px; color: var(--muted); }
 .nt-math { overflow-x: auto; overflow-y: hidden; padding: 2px 4px; font-size: 1.1em; }
 .nt-math .katex-display { margin: 4px 0; text-align: left; }
@@ -607,3 +609,19 @@ body.resizing iframe { pointer-events: none; }
 @media (max-width: 900px) {
   .formula .nt-toggle { padding: 0 8px; }
 }
+/* Level Matemática: what was recognized, and the formula in the cells under it. */
+.nt-interpretation { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.nt-interpretation b { color: var(--text); font-weight: 600; }
+.nt-badge {
+  display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px;
+  border: 1px solid var(--accent); color: var(--accent);
+}
+.nt-discrete { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.nt-discrete .katex { font-size: 0.95em; color: var(--text); }
+.nt-discrete .katex-display { margin: 0; }
+.link-btn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline dotted; cursor: pointer; }
+.nt-discrete [data-sym]:hover { background: var(--tile-sel); border-radius: 3px; }
+/* Cells that break the pattern of a copied formula. */
+.nt-breaks { margin: 0; font-size: 12px; color: var(--bad); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nt-breaks .pill { min-height: 26px; color: var(--text); border-color: var(--bad); font-family: var(--mono); }
+.cell.nt-break { outline: 2px dashed var(--red); outline-offset: -3px; }

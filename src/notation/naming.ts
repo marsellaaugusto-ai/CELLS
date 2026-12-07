@@ -13,6 +13,8 @@ import { blockVarId, cellVarId, colVarId, headerFor, rowVarId, symbolFromHeader,
 export interface LineName {
   /** LaTeX of the name, without indices. */
   tex: string;
+  /** LaTeX of its address (C, fila 5, [B2:F10], B4), to show variables as cells instead. */
+  addressTex: string;
   /** The dictionary entry that holds (or would hold) this name. */
   varId: string;
   /** Where it applies, in words: "columna C", "fila 5", "bloque B2:F10". */
@@ -42,10 +44,10 @@ const isText = (v: Value | undefined): v is string => typeof v === 'string' && v
 
 function named(wb: Workbook, varId: string, scope: string, header: string | null, fallbackTex: string): LineName {
   const own = wb.vars?.[varId];
-  if (own?.symbol) return { tex: symbolToTex(own.symbol), varId, scope, status: 'confirmed', symbol: own.symbol, label: own.label };
+  if (own?.symbol) return { tex: symbolToTex(own.symbol), addressTex: fallbackTex, varId, scope, status: 'confirmed', symbol: own.symbol, label: own.label };
   const proposal = header ? proposeFromHeader(header) : null;
-  if (proposal) return { tex: symbolToTex(proposal), varId, scope, status: 'proposed', symbol: proposal, label: header! };
-  return { tex: fallbackTex, varId, scope, status: 'address' };
+  if (proposal) return { tex: symbolToTex(proposal), addressTex: fallbackTex, varId, scope, status: 'proposed', symbol: proposal, label: header! };
+  return { tex: fallbackTex, addressTex: fallbackTex, varId, scope, status: 'address' };
 }
 
 /** The name of column `c`, read from the header above row `fromRow` (the top of the block). */
@@ -61,7 +63,7 @@ export function rowName(wb: Workbook, sheet: Sheet, values: Record<string, Value
     const v = values[toKey(r, c)];
     if (isText(v)) header = v;
   }
-  return named(wb, rowVarId(sheet.id, r), `fila ${r + 1}`, header, `\\mathrm{F{\\scriptstyle ${r + 1}}}`);
+  return named(wb, rowVarId(sheet.id, r), `fila ${r + 1}`, header, `\\mathrm{fila\\,${r + 1}}`);
 }
 
 /** The name of a block of cells (a 2D field). No header proposes it: only the dictionary. */
@@ -83,8 +85,9 @@ export const offsetIndex = (name: string, d: number) => (d === 0 ? name : `${nam
 /** The name of one fixed cell: its own entry, its column's, a header near it, or its address. */
 export function cellName(wb: Workbook, sheet: Sheet, values: Record<string, Value>, key: string): LineName {
   const own = wb.vars?.[cellVarId(sheet.id, key)];
-  if (own?.symbol) return { tex: symbolToTex(own.symbol), varId: cellVarId(sheet.id, key), scope: `celda ${key}`, status: 'confirmed', symbol: own.symbol, label: own.label };
+  const addressTex = `\\mathrm{${key}}`;
+  if (own?.symbol) return { tex: symbolToTex(own.symbol), addressTex, varId: cellVarId(sheet.id, key), scope: `celda ${key}`, status: 'confirmed', symbol: own.symbol, label: own.label };
   const col = wb.vars?.[colVarId(sheet.id, key)];
-  if (col?.symbol) return { tex: symbolToTex(col.symbol), varId: colVarId(sheet.id, key), scope: `columna ${key.replace(/\d+$/, '')}`, status: 'confirmed', symbol: col.symbol, label: col.label };
+  if (col?.symbol) return { tex: symbolToTex(col.symbol), addressTex, varId: colVarId(sheet.id, key), scope: `columna ${key.replace(/\d+$/, '')}`, status: 'confirmed', symbol: col.symbol, label: col.label };
   return named(wb, cellVarId(sheet.id, key), `celda ${key}`, headerFor(sheet, values, key), `\\mathrm{${key}}`);
 }

@@ -67,10 +67,20 @@ El detalle de qué se conserva está en [`docs/relevamiento-y-hoja-de-ruta.md`](
 ## Notación: la fórmula escrita como matemática
 
 El botón **∑ Notación**, a la derecha de la barra de fórmulas, muestra la fórmula de la celda
-elegida como una ecuación. Tiene dos niveles:
+elegida como una ecuación. Tiene tres niveles:
 
 - **Celdas**: la fórmula tal cual, con direcciones (`E3 = C3 · D3`).
-- **Nombres**: con nombres de variables (`Total_i = Cantidad_i · Precio_i`).
+- **Nombres**: con nombres de variables (`Total_i = Cantidad_i · Precio_i`). Con **Variables:
+  Por celda** se ven las columnas de Excel con los mismos índices (`E_i = C_i · D_i`).
+- **Matemática**: lo que aproxima una fórmula copiada, marcado «≈ interpretado» y con la
+  fórmula de las celdas debajo. Reconoce:
+  - la ecuación de Laplace (∇²T ≈ 0);
+  - derivadas primeras y segundas por diferencias finitas, y dY/dX entre dos columnas;
+  - el paso de Euler (dS/dt ≈ F);
+  - integrales por trapecios o rectángulos;
+  - sumas acumuladas.
+
+  Si no reconoce nada, lo dice y muestra la fórmula con nombres.
 
 Si la fórmula está copiada en una columna, en una fila o en un bloque, se escribe una sola vez
 con índices. `i` recorre las filas y `j` las columnas, como en álgebra de matrices.
@@ -84,6 +94,8 @@ Una suma de una columna se escribe con Σ.
 - **Cambiar un nombre.** Con **clic derecho** en un símbolo podés cambiarle el nombre a la
   columna, la fila, el bloque o la celda.
 - **Ver de dónde sale.** Al pasar el mouse por un símbolo se marcan sus celdas en la hoja.
+- **Celdas que rompen el patrón.** Una celda en medio de una fórmula copiada que tiene otra
+  fórmula, o un número escrito a mano, se avisa y se marca en la hoja con un borde rojo.
 - **Globo en la hoja.** Con la notación prendida, si dejás el mouse quieto sobre una celda
   aparece su ecuación.
 

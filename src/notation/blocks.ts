@@ -16,10 +16,17 @@ export interface Block {
   alongRows: boolean;
   /** The formula changes column by column: it has an index j. */
   alongCols: boolean;
+  /**
+   * Cells inside the block that break its pattern: a different formula, or a number typed by
+   * hand, with the copied formula going on after them. Usually a mistake worth a look.
+   */
+  breaks: string[];
 }
 
 /** How far a run is followed from the cell, each way. Enough for real sheets, cheap to check. */
 const MAX_RUN = 2000;
+/** At most this share of a block may break its pattern; more, and it isn't one block. */
+const MAX_BREAK_SHARE = 0.15;
 
 /** Reads (and remembers) the relative form of each formula of a sheet. */
 export function relativeForms(sheet: Sheet) {
@@ -40,42 +47,83 @@ export function relativeForms(sheet: Sheet) {
   };
 }
 
-/** How far the same form runs from (r, c), stepping by (dr, dc). */
-function run(formAt: (key: string) => string | null, form: string, r: number, c: number, dr: number, dc: number): number {
+type FormAt = (key: string) => string | null;
+
+/** A cell that could stand where the copied formula should be: another formula or a number. */
+const fillsIn = (sheet: Sheet, key: string) => {
+  const raw = sheet.cells[key]?.raw?.trim();
+  return !!raw && (raw.startsWith('=') || /^-?[\d.,]+(e-?\d+)?%?$/i.test(raw));
+};
+
+/**
+ * How far the same form runs from (r, c), stepping by (dr, dc). A single odd cell with the form
+ * going on right after it is stepped over and reported as a break.
+ */
+function run(sheet: Sheet, formAt: FormAt, form: string, r: number, c: number, dr: number, dc: number, tolerant: boolean): { n: number; breaks: string[] } {
   let n = 0;
+  const breaks: string[] = [];
+  const at = (k: number) => {
+    const rr = r + dr * k, cc = c + dc * k;
+    return rr < 0 || cc < 0 ? null : toKey(rr, cc);
+  };
   while (n < MAX_RUN) {
-    const rr = r + dr * (n + 1), cc = c + dc * (n + 1);
-    if (rr < 0 || cc < 0 || formAt(toKey(rr, cc)) !== form) break;
-    n++;
+    const next = at(n + 1);
+    if (!next) break;
+    if (formAt(next) === form) {
+      n++;
+      continue;
+    }
+    const after = at(n + 2);
+    if (tolerant && after && formAt(after) === form && fillsIn(sheet, next)) {
+      breaks.push(next);
+      n += 2;
+      continue;
+    }
+    break;
   }
-  return n;
+  return { n, breaks };
 }
 
-/** The copied block a formula cell belongs to, or null if its formula is written only once. */
-export function copiedBlock(sheet: Sheet, key: string, formAt = relativeForms(sheet)): Block | null {
+function find(sheet: Sheet, key: string, formAt: FormAt, tolerant: boolean): Block | null {
   const form = formAt(key);
   if (!form) return null;
   const { r, c } = parseKey(key);
-  const rows = { r0: r - run(formAt, form, r, c, -1, 0), r1: r + run(formAt, form, r, c, 1, 0) };
-  const cols = { c0: c - run(formAt, form, r, c, 0, -1), c1: c + run(formAt, form, r, c, 0, 1) };
+  const up = run(sheet, formAt, form, r, c, -1, 0, tolerant), down = run(sheet, formAt, form, r, c, 1, 0, tolerant);
+  const back = run(sheet, formAt, form, r, c, 0, -1, tolerant), ahead = run(sheet, formAt, form, r, c, 0, 1, tolerant);
+  const rows = { r0: r - up.n, r1: r + down.n };
+  const cols = { c0: c - back.n, c1: c + ahead.n };
   const tall = rows.r1 > rows.r0, wide = cols.c1 > cols.c0;
   if (!tall && !wide) return null;
+  const column: Block = { rect: { ...rows, c0: c, c1: c }, alongRows: true, alongCols: false, breaks: [...up.breaks, ...down.breaks] };
+  const row: Block = { rect: { r0: r, r1: r, ...cols }, alongRows: false, alongCols: true, breaks: [...back.breaks, ...ahead.breaks] };
 
-  // Both ways: a 2D block (a field, like the temperatures of a wall) only if the whole
-  // rectangle shares the form. Otherwise keep the longer direction.
+  // Both ways: a 2D block (a field, like the temperatures of a wall) if the whole rectangle
+  // shares the form, but for a few breaks. Otherwise keep the longer direction.
   if (tall && wide) {
     const rect = { ...rows, ...cols };
-    let full = true;
-    for (let rr = rect.r0; rr <= rect.r1 && full; rr++)
-      for (let cc = rect.c0; cc <= rect.c1 && full; cc++) full = formAt(toKey(rr, cc)) === form;
-    if (full) return { rect, alongRows: true, alongCols: true };
-    return rows.r1 - rows.r0 >= cols.c1 - cols.c0
-      ? { rect: { ...rows, c0: c, c1: c }, alongRows: true, alongCols: false }
-      : { rect: { r0: r, r1: r, ...cols }, alongRows: false, alongCols: true };
+    const breaks: string[] = [];
+    let ok = true;
+    for (let rr = rect.r0; rr <= rect.r1 && ok; rr++)
+      for (let cc = rect.c0; cc <= rect.c1 && ok; cc++) {
+        const k = toKey(rr, cc);
+        if (formAt(k) === form) continue;
+        if (tolerant && fillsIn(sheet, k)) breaks.push(k);
+        else ok = false;
+      }
+    const field: Block = { rect, alongRows: true, alongCols: true, breaks };
+    if (ok && withinShare(field)) return field;
+    return rows.r1 - rows.r0 >= cols.c1 - cols.c0 ? column : row;
   }
-  return tall
-    ? { rect: { ...rows, c0: c, c1: c }, alongRows: true, alongCols: false }
-    : { rect: { r0: r, r1: r, ...cols }, alongRows: false, alongCols: true };
+  return tall ? column : row;
+}
+
+const withinShare = (b: Block) => b.breaks.length <= Math.max(1, Math.floor(blockSize(b) * MAX_BREAK_SHARE));
+
+/** The copied block a formula cell belongs to, or null if its formula is written only once. */
+export function copiedBlock(sheet: Sheet, key: string, formAt: FormAt = relativeForms(sheet)): Block | null {
+  const loose = find(sheet, key, formAt, true);
+  if (loose && withinShare(loose)) return loose;
+  return find(sheet, key, formAt, false);
 }
 
 /** How many cells a block holds. */

@@ -1,19 +1,26 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Sheet, Workbook } from '../model/types';
 import type { Computed } from '../engine/evaluate';
 import type { Edit } from '../state/workbook';
-import { notationOf, type Level } from '../notation/notation';
+import { notationOf, type Level, type VarStyle } from '../notation/notation';
 import type { LineName } from '../notation/naming';
 import { MathTex } from './MathTex';
 import { ContextMenu } from './ContextMenu';
 
-// The strip under the formula bar that shows the active cell's formula as math.
-// Two levels: Celdas (E10 = C10 · D10) and Nombres (Total_i = Cantidad_i · Precio_i).
+// The strip under the formula bar that shows the active cell's formula as math, at three
+// levels: Celdas (E10 = C10 · D10), Nombres (Total_i = Cantidad_i · Precio_i) and Matemática
+// (what a copied formula approximates: ∇²T ≈ 0, dy/dx…, marked as an interpretation).
 // Hovering a symbol lights up its cells; right click renames it or confirms a proposed name.
 
 export const LEVELS: { id: Level; label: string; hint: string }[] = [
   { id: 'cells', label: 'Celdas', hint: 'La fórmula tal cual, con las direcciones de las celdas' },
   { id: 'names', label: 'Nombres', hint: 'Con nombres de variables y los índices i (filas) y j (columnas) de las fórmulas copiadas' },
+  { id: 'math', label: 'Matemática', hint: 'Lo que aproxima la fórmula copiada (derivadas, Laplace, integrales…), marcado como interpretación' },
+];
+
+const VAR_STYLES: { id: VarStyle; label: string; hint: string }[] = [
+  { id: 'names', label: 'Por nombre', hint: 'Cada variable con su nombre: Cantidad_i' },
+  { id: 'cells', label: 'Por celda', hint: 'Cada variable con su columna, fila o bloque de Excel: C_i' },
 ];
 
 export interface Highlight {
@@ -21,51 +28,83 @@ export interface Highlight {
   keys: string[];
 }
 
-export function NotationBar({ wb, computed, sheet, cellKey, level, setLevel, edit, onHighlight }: {
+export function NotationBar({ wb, computed, sheet, cellKey, level, setLevel, vars, setVars, edit, onHighlight, onBreaks, goTo }: {
   wb: Workbook;
   computed: Computed;
   sheet: Sheet;
   cellKey: string;
   level: Level;
   setLevel(level: Level): void;
+  vars: VarStyle;
+  setVars(v: VarStyle): void;
   edit(e: Edit): void;
   onHighlight(h: Highlight | null): void;
+  /** The cells that break the pattern of the active cell's block, to mark them in the sheet. */
+  onBreaks(keys: string[]): void;
+  goTo(key: string): void;
 }) {
-  const n = useMemo(() => notationOf(wb, computed, sheet, cellKey, level), [wb, computed, sheet, cellKey, level]);
+  const n = useMemo(() => notationOf(wb, computed, sheet, cellKey, level, { vars }), [wb, computed, sheet, cellKey, level, vars]);
   const [menu, setMenu] = useState<{ x: number; y: number; name: LineName | undefined } | null>(null);
   const [renaming, setRenaming] = useState<LineName | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
+  const breaks = n?.block?.breaks ?? [];
+  const breaksKey = breaks.join(',');
+  useEffect(() => onBreaks(breaksKey ? breaksKey.split(',') : []), [breaksKey, onBreaks]);
 
   const confirm = (names: LineName[]) => {
     for (const name of names) edit({ type: 'setVar', id: name.varId, def: { symbol: name.symbol!, label: name.label } });
   };
+  const hover = (i: number | null) => {
+    const s = i === null || !n ? null : n.symbols[i];
+    onHighlight(s ? { sheetId: s.sheetId, keys: s.keys } : null);
+  };
+  const openMenu = (i: number, x: number, y: number) => setMenu({ x, y, name: n?.symbols[i]?.name });
 
   return (
     <div className="notation" aria-label="Notación matemática">
       <div className="nt-head">
-        <span className="seg" role="radiogroup" aria-label="Nivel de notación">
-          {LEVELS.map((l) => (
-            <button key={l.id} type="button" role="radio" className={level === l.id ? 'on' : undefined} aria-checked={level === l.id} title={l.hint} onClick={() => setLevel(l.id)}>
-              {l.label}
-            </button>
-          ))}
-        </span>
+        <Seg label="Nivel de notación" options={LEVELS} value={level} onChange={setLevel} />
+        {level !== 'cells' && <Seg label="Variables" prefix="Variables:" options={VAR_STYLES} value={vars} onChange={setVars} />}
         {n?.indexNote && <span className="nt-note">{n.indexNote}</span>}
       </div>
 
+      {n?.interpretation && (
+        <p className="nt-interpretation">
+          <span className="nt-badge" title="Cells reconoció este patrón en las fórmulas copiadas. La fórmula real está debajo.">≈ interpretado</span>
+          <b>{n.interpretation.title}.</b> {n.interpretation.detail}
+        </p>
+      )}
+
       {n ? (
-        <MathTex
-          className="nt-math"
-          tex={n.tex}
-          onSymbol={(i) => {
-            const s = i === null ? null : n.symbols[i];
-            onHighlight(s ? { sheetId: s.sheetId, keys: s.keys } : null);
-          }}
-          onSymbolMenu={(i, x, y) => setMenu({ x, y, name: n.symbols[i]?.name })}
-        />
+        <MathTex className="nt-math" tex={n.tex} onSymbol={hover} onSymbolMenu={openMenu} />
       ) : (
         <p className="nt-empty">
           {sheet.cells[cellKey]?.raw?.startsWith('=') ? 'Cells no pudo leer esta fórmula.' : 'Elegí una celda con fórmula para verla escrita como matemática.'}
+        </p>
+      )}
+
+      {n?.discrete && (
+        <div className="nt-discrete">
+          <span>En las celdas:</span>
+          <MathTex tex={n.discrete} onSymbol={hover} onSymbolMenu={openMenu} />
+        </div>
+      )}
+      {n && level === 'math' && !n.interpretation && (
+        <p className="nt-empty">
+          {n.block
+            ? 'No reconozco un patrón conocido en esta fórmula copiada: se muestra con nombres.'
+            : 'Esta fórmula no está copiada en otras celdas: sin un bloque no hay derivadas ni sumas que reconocer. Se muestra con nombres.'}
+        </p>
+      )}
+
+      {breaks.length > 0 && (
+        <p className="nt-breaks">
+          <span>⚠ Rompe{breaks.length === 1 ? '' : 'n'} el patrón de la fórmula copiada:</span>
+          {breaks.map((k) => (
+            <button key={k} type="button" className="pill" title="Ir a la celda" onClick={() => goTo(k)}>
+              {k} · {sheet.cells[k]?.raw?.startsWith('=') ? 'fórmula distinta' : 'número escrito a mano'}
+            </button>
+          ))}
         </p>
       )}
 
@@ -82,6 +121,19 @@ export function NotationBar({ wb, computed, sheet, cellKey, level, setLevel, edi
             Confirmar {n.proposed.length === 1 ? 'el nombre' : 'todos'}
           </button>
           <small> o clic derecho en un símbolo para cambiarlo.</small>
+        </p>
+      )}
+
+      {n && n.unnamed.length > 0 && (
+        <p className="nt-proposals">
+          <span>Sin nombre todavía: </span>
+          {n.unnamed.map((u, i) => (
+            <span key={u.varId}>
+              {i > 0 && ' · '}
+              <button type="button" className="link-btn" onClick={() => setRenaming(u)}>{u.scope}</button>
+            </span>
+          ))}
+          <small> — tocá uno (o clic derecho en su símbolo) para ponerle nombre.</small>
         </p>
       )}
 
@@ -131,5 +183,27 @@ function RenameForm({ name, onSave, onCancel }: { name: LineName; onSave(def: { 
       <button type="submit" className="btn-primary" disabled={!symbol.trim()}>Guardar</button>
       <button type="button" className="pill" onClick={onCancel}>Cancelar</button>
     </form>
+  );
+}
+
+/** A row of exclusive choices (the app's segmented control). */
+function Seg<T extends string>({ label, prefix, options, value, onChange }: {
+  label: string;
+  prefix?: string;
+  options: { id: T; label: string; hint: string }[];
+  value: T;
+  onChange(v: T): void;
+}) {
+  return (
+    <span className="nt-seg-wrap">
+      {prefix && <span className="nt-note">{prefix}</span>}
+      <span className="seg" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button key={o.id} type="button" role="radio" className={value === o.id ? 'on' : undefined} aria-checked={value === o.id} title={o.hint} onClick={() => onChange(o.id)}>
+            {o.label}
+          </button>
+        ))}
+      </span>
+    </span>
   );
 }
