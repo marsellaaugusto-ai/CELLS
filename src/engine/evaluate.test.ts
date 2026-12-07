@@ -152,6 +152,18 @@ describe('iterative calculation', () => {
 });
 
 describe('Excel compatibility', () => {
+  it('knows the Spanish names of the functions the engine has (PAGO, BUSCARX, SUMAR.SI.CONJUNTO, DÍAS.LAB…)', () => {
+    const v = evaluateWorkbook(
+      book(['Hoja 1', {
+        A1: '1', A2: '2', A3: '3',
+        B1: '=PAGO(0,01;12;-1000)', B2: '=BUSCARX(2;A1:A3;A1:A3)', B3: '=SUMAR.SI.CONJUNTO(A1:A3;A1:A3;">1")',
+        B4: '=DÍAS.LAB(FECHA(2026;1;1);FECHA(2026;1;31))', B5: '=PENDIENTE(A1:A3;A1:A3)', B6: '=DISTR.NORM.N(0;0;1;VERDADERO)',
+      }]),
+    ).values.s0;
+    expect(v.B1 as number).toBeCloseTo(88.8488, 3);
+    expect([v.B2, v.B3, v.B4, v.B5, v.B6]).toEqual([2, 5, 22, 1, 0.5]);
+  });
+
   it('keeps apostrophe text and reads scientific notation', () => {
     expect(parseLiteral("'00123")).toBe('00123');
     expect(parseLiteral("'=no es fórmula")).toBe('=no es fórmula');
