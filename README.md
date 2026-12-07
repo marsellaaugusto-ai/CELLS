@@ -15,6 +15,7 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
 - Más de 250 funciones. Acepta nombres en español (`SUMA`, `SI`, `BUSCARV`…) o en inglés, y `;` o `,` como separador.
   En las fórmulas en español la coma decimal vale como en Excel: `=REDONDEAR(2,345;2)`, `=A1*1,5`.
 - **Autocompletar**: al escribir `=SU` aparecen las funciones que empiezan así, con sus argumentos en español
+- **Buscar con Ctrl+K** (o el botón ⌕ Buscar): cualquier acción, panel, hoja, lienzo, ejemplo o función, escribiendo una parte del nombre; escribir una celda (`B12`, `Hoja2!C3`) va directo a ella
   (`SUMA(número1; [número2]; …)`); ↑ ↓ eligen, Tab o Enter la escriben. Dentro de una función se ve cuál argumento
   se está escribiendo. Funciona en la celda y en la barra de fórmula.
 - Referencias a otras hojas (`'Hoja 2'!A1`) y errores explicados al pasar el mouse.

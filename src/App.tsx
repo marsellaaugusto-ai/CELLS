@@ -27,6 +27,9 @@ import { SheetChart } from './components/SheetChart';
 import { afterRelease } from './components/afterRelease';
 import { CanvasTab, RightPanel, SheetCanvases, saveCanvas, tabCanvases, type CanvasEnv } from './components/canvas/CanvasArea';
 import { canvasTitle, type CanvasSpec } from './canvas/types';
+import { starterCanvas } from './canvas/starter';
+import { CommandPalette } from './components/CommandPalette';
+import { buildCommands } from './components/appCommands';
 import { DEFAULT_LINES, type LineOptions } from './equations/lines';
 import { exportPicture, fitZoom } from './equations/exportDiagrams';
 import { ZoomControl, clampZoom } from './components/Zoom';
@@ -257,6 +260,17 @@ export default function App() {
   const [hoverCell, setHoverCell] = useState<{ key: string; rect: DOMRect } | null>(null);
   const onHoverCell = useCallback((key: string | null, rect: DOMRect | null) => setHoverCell(key && rect ? { key, rect } : null), []);
   const [chartOn, setChartOn] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [recalcTick, setRecalcTick] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deletingSheet, setDeletingSheet] = useState<string | null>(null);
@@ -688,6 +702,44 @@ export default function App() {
     },
   };
 
+  const openPanel = (id: ModeId) => {
+    setMode(id);
+    setPanelOpen(true);
+    if (id === 'graficos') setChartOn(true);
+  };
+  const commands = paletteOpen
+    ? buildCommands({
+        wb,
+        sheetId: sheet.id,
+        openPanel,
+        setSheet: setSheetId,
+        showCanvas: (sid, spec) => {
+          const target = wb.sheets.find((x) => x.id === sid);
+          if (!target) return;
+          setSheetId(sid);
+          saveCanvas(canvasEnv, target, { ...spec, closed: false });
+          if (spec.place === 'tab') setCanvasTab(spec.id);
+          if (spec.place === 'panel') setRightOpen(true);
+        },
+        newCanvas: () => showCanvas(starterCanvas(values, rect)),
+        openExample: (build) => void build().then(panelProps.openExample),
+        insertFunction: panelProps.insertFunction,
+        undo: () => book.undo(),
+        redo: () => book.redo(),
+        newBook: () => void panelProps.newBook(),
+        exportXlsx: () => void exportXlsx(),
+        exportCsv,
+        toggleNotation: () => setNotationOn(!notationOn),
+        toggleTheme: () => setThemePref(theme === 'dark' ? 'light' : 'dark'),
+      })
+    : [];
+  const goToCell = (key: string, sheetName?: string) => {
+    const target = sheetName ? wb.sheets.find((x) => x.name.toLowerCase() === sheetName.toLowerCase()) : sheet;
+    if (!target) return null;
+    const where = target === sheet ? key : `${target.name}!${key}`;
+    return { id: `go:${where}`, group: 'Ir a' as const, title: `Ir a ${where}`, run: () => goTo(target.id, key) };
+  };
+
   function goTo(sheetId: string, key: string) {
     const { r, c } = parseKey(key);
     setSheetId(sheetId);
@@ -833,6 +885,9 @@ export default function App() {
               }}
             >
               ∑ Notación
+            </button>
+            <button type="button" className="nt-toggle" title="Buscar acciones, funciones y ejemplos (Ctrl+K)" onClick={() => setPaletteOpen(true)}>
+              ⌕ Buscar
             </button>
           </div>
           {notationOn && (
@@ -1135,6 +1190,7 @@ export default function App() {
       </main>
       <RightPanel env={canvasEnv} open={rightOpen} setOpen={setRightOpen} />
       <Notices />
+      {paletteOpen && <CommandPalette commands={commands} goToCell={goToCell} onClose={() => setPaletteOpen(false)} />}
     </div>
   );
 }

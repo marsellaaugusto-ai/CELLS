@@ -123,3 +123,35 @@ test('formula autocomplete: suggests, writes the name and shows the arguments', 
   await expect(cell(page, 'C1')).toHaveText('4');
   expect(problems).toEqual([]);
 });
+
+test('Ctrl+K finds a cell, a function and an example', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  const box = page.getByLabel('Buscar acciones, funciones, ejemplos o una celda');
+
+  await page.keyboard.press('Control+k');
+  await box.fill('c7');
+  await expect(page.locator('.cmdk-item.on .cmdk-title')).toHaveText('Ir a C7');
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+  await expect(page.locator('.cell.active')).toHaveAttribute('data-key', 'C7');
+
+  // A function opens the cell editor with its name written.
+  await page.keyboard.press('Control+k');
+  await box.fill('promedio');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Editar celda')).toHaveValue('=PROMEDIO(');
+  await page.keyboard.press('Escape');
+
+  // Esc closes without doing anything; the button opens it too.
+  await page.getByRole('button', { name: '⌕ Buscar' }).click();
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+
+  await page.keyboard.press('Control+k');
+  await box.fill('gauss paso');
+  await expect(page.locator('.cmdk-item.on .cmdk-group')).toHaveText('Ejemplo');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tabs .tab', { hasText: 'Descomposiciones' }).first()).toBeVisible();
+  expect(problems).toEqual([]);
+});
