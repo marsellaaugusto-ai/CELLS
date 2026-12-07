@@ -10,7 +10,11 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
 - **Rellenar** con el cuadradito de la esquina de la selección (o Ctrl+D hacia abajo, Ctrl+R a la derecha): copia las
   fórmulas corriéndolas y sigue las series de números (1, 3 → 5, 7…).
 - Mientras se escribe una fórmula, un clic en otra celda escribe su dirección (`=` clic `+` clic). Teclado como en Excel:
-  Ctrl+flechas salta al borde de los datos, Inicio/Fin, Ctrl+Inicio/Ctrl+Fin, RePág/AvPág, Mayús+Enter y Mayús+Tab.
+  Ctrl+flechas salta al borde de los datos, Inicio/Fin, Ctrl+Inicio (a la primera celda después de lo fijado)/Ctrl+Fin,
+  RePág/AvPág de a una pantalla (Alt+RePág/AvPág hacia los costados), Ctrl+A (primero el bloque de datos, después
+  toda la hoja), Mayús+Espacio (la fila), Ctrl+Espacio (la columna), Ctrl+Retroceso (vuelve a mostrar la celda
+  activa), Ctrl+AvPág/RePág o Alt+↓/↑ (hoja siguiente o anterior), Mayús+Enter y Mayús+Tab. AltGr escribe @, #, [ ]…
+- Tamaño de hoja como Excel: hasta 1.048.576 filas y 16.384 columnas (A a XFD); «+ 50 filas» y «+ 10 columnas» al final.
 - Hojas largas fluidas: solo se dibujan las filas a la vista.
 - Más de 250 funciones. Acepta nombres en español (`SUMA`, `SI`, `BUSCARV`…) o en inglés, y `;` o `,` como separador.
   En las fórmulas en español la coma decimal vale como en Excel: `=REDONDEAR(2,345;2)`, `=A1*1,5`.
@@ -159,8 +163,9 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   fallan), con fecha y hora. «PNG», arriba del diagrama, exporta el esquema en pantalla; clic derecho en una
   ecuación exporta solo esa. En el panel, «Varios a la vez» arma un PDF (resumen primero, después una página por
   esquema) o un ZIP de PNG con un `resumen.csv`, para los resultados de la hoja, las fórmulas de la selección o todas.
-- **Zoom** en la hoja y en el esquema: − / + con el porcentaje (clic en él vuelve al 100 %), Ctrl + rueda o
-  pellizcar con dos dedos; el esquema tiene además «Ajustar» al ancho.
+- **Zoom** en la hoja (10 % a 400 %, como Excel) y en el esquema: − / +, Ctrl + Alt + más/menos, Ctrl + rueda o
+  pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
+  propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho.
 - **Paneles**: « en el título del panel lo oculta (› o la barra de la izquierda lo vuelven a abrir); la línea entre
   el panel y la hoja se arrastra para cambiar su ancho, y la de entre la hoja y el esquema, su alto. Doble clic las
   devuelve a su tamaño.

@@ -10,7 +10,7 @@ export function offsets(n: number, size: (i: number) => number, gap: number, sta
 }
 
 /** The first track that ends after `y` (binary search on the offsets). */
-function trackAt(tops: number[], y: number): number {
+export function trackAt(tops: number[], y: number): number {
   let lo = 0, hi = tops.length - 2;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;

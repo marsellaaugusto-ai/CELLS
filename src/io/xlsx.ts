@@ -3,7 +3,7 @@ import type JSZipType from 'jszip';
 import { parseKey, toKey } from '../model/address';
 import { mergedBorder } from '../model/merge';
 import type { BorderSide, BorderStyle, Cell, CellFormat, Range, RichRun, Sheet, SheetLayout, Tint, Value, Workbook } from '../model/types';
-import { isError, newId } from '../model/types';
+import { isError, newId, SHEET_LIMITS } from '../model/types';
 import { parseLiteral } from '../engine/evaluate';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
 import { maxOf } from '../model/extremes';
@@ -416,8 +416,8 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
       id: newId(),
       name: ws.name,
       cells,
-      rows: maxOf(used.map((p) => p.r + 21), 100),
-      cols: maxOf(used.map((p) => p.c + 6), 26),
+      rows: Math.min(SHEET_LIMITS.rows, maxOf(used.map((p) => p.r + 21), 100)),
+      cols: Math.min(SHEET_LIMITS.cols, maxOf(used.map((p) => p.c + 6), 26)),
       ...(Object.keys(layout).length ? { layout } : {}),
     });
   });

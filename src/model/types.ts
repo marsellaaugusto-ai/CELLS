@@ -109,6 +109,9 @@ export interface Sheet {
   layout?: SheetLayout;
 }
 
+/** The largest sheet, the same as Excel's (so an .xlsx always fits): 1,048,576 rows × 16,384 columns (A to XFD). */
+export const SHEET_LIMITS = { rows: 1_048_576, cols: 16_384 };
+
 export interface Workbook {
   id: string;
   name: string;

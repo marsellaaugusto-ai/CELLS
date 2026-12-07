@@ -1,9 +1,11 @@
 import type { MatrixMark } from '../model/matrixMarks';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { usePinchZoom } from './Zoom';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject } from 'react';
+import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
+import { currentRegion, tracksPerScreen, zoomToFit } from './gridNav';
 import { afterRelease } from './afterRelease';
 import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/address';
 import type { CellFormat, Sheet, Value } from '../model/types';
+import { SHEET_LIMITS } from '../model/types';
 import { isError } from '../model/types';
 import { fitGeneral, formatValue } from '../engine/format';
 import { useFormulaAssist } from './FormulaAssist';
@@ -30,6 +32,9 @@ export interface GridActions {
   redo(): void;
   toggleBold(): void;
   addRows(): void;
+  addCols(): void;
+  /** The next sheet (+1) or the previous one (−1): Ctrl+Page Down / Page Up. */
+  switchSheet(delta: 1 | -1): void;
   resizeColumn(c: number, px: number): void;
   /** Fills `dest` from `src` (the corner handle, Ctrl+D, Ctrl+R). */
   fill(src: Rect, dest: Rect): void;
@@ -64,6 +69,8 @@ interface Props {
   /** Sheet zoom (1 = 100 %), and how to change it with Ctrl + wheel or a pinch. */
   zoom?: number;
   setZoom?(z: number): void;
+  /** Filled by the grid: zooms so the selection fills the view (Excel's "Zoom to selection"). */
+  zoomApi?: MutableRefObject<{ fitSelection(): void } | null>;
   /** Cells to light up: the ones a symbol of the notation bar stands for. */
   marks?: ReadonlySet<string>;
   /** Cells that break the pattern of a copied formula, marked while the notation is on. */
@@ -77,7 +84,8 @@ interface Props {
 }
 
 export const DEFAULT_COL_W = 112;
-export const SHEET_ZOOM = { min: 0.25, max: 3 };
+/** As in Excel: from 10 % to 400 %. */
+export const SHEET_ZOOM = { min: 0.1, max: 4 };
 const HEAD_W = 40;
 const HEAD_H = 26;
 export type Spacing = 'lines' | 'thin' | 'cards';
@@ -89,9 +97,9 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, marks, breaks, onHoverCell, spill, matrices = [] }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [] }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max);
+  usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
   const editor = useRef<EditorApi | null>(null);
   /** The edit began by typing over the cell (arrows then move on, as in Excel), not with F2 or Enter. */
@@ -231,7 +239,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   }, []);
 
   // Bring the active cell into view, clear of the sticky headers and frozen panes.
-  useEffect(() => {
+  useEffect(() => reveal(), [ar, ac]); // eslint-disable-line react-hooks/exhaustive-deps
+  function reveal() {
     const el = scrollRef.current;
     if (!el) return;
     const fr = Math.min(layout.frozen?.rows ?? 0, sheet.rows), fc = Math.min(layout.frozen?.cols ?? 0, sheet.cols);
@@ -243,7 +252,80 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       const x = scrollToShow(el.scrollLeft, el.clientWidth, colLefts[ac] * zoom, (colLefts[ac + 1] - gap) * zoom, colLefts[fc] * zoom);
       if (x !== null) el.scrollLeft = x;
     }
-  }, [ar, ac]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
+
+  /** The heights the headers and frozen rows cover at the top, and the widths at the left (at 100 %). */
+  const stuckTop = () => rowTops[Math.min(layout.frozen?.rows ?? 0, sheet.rows)];
+  const stuckLeft = () => colLefts[Math.min(layout.frozen?.cols ?? 0, sheet.cols)];
+
+  // Zoom to the selection: the zoom that makes it fill the view, then scrolled to its corner.
+  const scrollAfterZoom = useRef<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = scrollRef.current, to = scrollAfterZoom.current;
+    scrollAfterZoom.current = null;
+    if (!el || !to) return;
+    el.scrollTop = to.top * zoom;
+    el.scrollLeft = to.left * zoom;
+  }, [zoom]);
+  if (zoomApi)
+    zoomApi.current = {
+      fitSelection() {
+        const el = scrollRef.current;
+        if (!el || !setZoom) return;
+        const top = stuckTop(), left = stuckLeft();
+        const w = colLefts[rect.c1 + 1] - colLefts[rect.c0] + left + 8;
+        const h = rowTops[rect.r1 + 1] - rowTops[rect.r0] + top + 8;
+        const z = clampZoom(zoomToFit(w, h, el.clientWidth, el.clientHeight), SHEET_ZOOM.min, SHEET_ZOOM.max);
+        scrollAfterZoom.current = { top: rowTops[rect.r0] - top, left: colLefts[rect.c0] - left };
+        if (z === zoom) {
+          el.scrollTop = scrollAfterZoom.current.top * zoom;
+          el.scrollLeft = scrollAfterZoom.current.left * zoom;
+          scrollAfterZoom.current = null;
+        } else setZoom(z);
+      },
+    };
+
+  /**
+   * Page Down / Page Up (Alt + Page for columns): the active cell and the view move by a screen,
+   * so the cell keeps its place on the screen, as in Excel.
+   */
+  function page(dir: 1 | -1, across: boolean, extend: boolean) {
+    const el = scrollRef.current;
+    if (!el) return;
+    const starts = across ? colLefts : rowTops;
+    const pos = (across ? el.scrollLeft : el.scrollTop) / zoom;
+    const view = (across ? el.clientWidth : el.clientHeight) / zoom;
+    const n = tracksPerScreen(starts, pos, view, across ? stuckLeft() : stuckTop());
+    const count = across ? sheet.cols : sheet.rows;
+    const from = across ? sel.focus.c : sel.focus.r;
+    const to = clamp(from + dir * n, 0, count - 1);
+    const shift = (starts[to] - starts[from]) * zoom;
+    if (across) el.scrollLeft += shift;
+    else el.scrollTop += shift;
+    goTo(across ? sel.focus.r : to, across ? to : sel.focus.c, extend);
+  }
+
+  /** Ctrl+A, as in Excel: the block of data around the cell first, then the whole sheet. */
+  function selectAll() {
+    const g = currentRegion(used, sel.focus.r, sel.focus.c, sheet.rows, sheet.cols);
+    const all = block(0, 0, sheet.rows - 1, sheet.cols - 1);
+    const same = g.r0 === rect.r0 && g.r1 === rect.r1 && g.c0 === rect.c0 && g.c1 === rect.c1;
+    const single = g.r0 === g.r1 && g.c0 === g.c1;
+    actions.select(same || single ? all : block(g.r0, g.c0, g.r1, g.c1));
+  }
+
+  /** A block selected whole, with the active cell at its top-left (the view stays at its start). */
+  const block = (r0: number, c0: number, r1: number, c1: number): Selection => ({ anchor: { r: r1, c: c1 }, focus: { r: r0, c: c0 } });
+
+  /** Ctrl + Alt + plus / minus: the zoom one step in or out (as in Excel). */
+  function zoomKey(e: KeyboardEvent<HTMLDivElement>): boolean {
+    if (!setZoom || !e.altKey) return false;
+    const dir = e.key === '+' || e.key === '=' || e.code === 'NumpadAdd' ? 1 : e.key === '-' || e.code === 'NumpadSubtract' ? -1 : 0;
+    if (!dir) return false;
+    e.preventDefault();
+    setZoom(stepZoom(zoom, dir, SHEET_ZOOM.min, SHEET_ZOOM.max));
+    return true;
+  }
 
   // Keep keyboard focus on the grid after an edit so typing keeps working.
   useEffect(() => {
@@ -273,12 +355,18 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (editing) return;
     const mod = e.ctrlKey || e.metaKey;
-    if (mod) {
+    if (mod && zoomKey(e)) return;
+    // AltGr is Ctrl + Alt on Windows: with it, @ # [ ] { } and the like are typed, not shortcuts.
+    const altGr = e.ctrlKey && e.altKey && !e.metaKey && e.key.length === 1;
+    if (mod && !altGr) {
       const k = e.key.toLowerCase();
-      if (k === 'z') { e.preventDefault(); if (e.shiftKey) actions.redo(); else actions.undo(); }
+      if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); actions.switchSheet(e.key === 'PageDown' ? 1 : -1); }
+      else if (e.key === ' ') { e.preventDefault(); if (e.shiftKey) selectAll(); else actions.select(block(0, rect.c0, sheet.rows - 1, rect.c1)); }
+      else if (e.key === 'Backspace') { e.preventDefault(); reveal(); }
+      else if (k === 'z') { e.preventDefault(); if (e.shiftKey) actions.redo(); else actions.undo(); }
       else if (k === 'y') { e.preventDefault(); actions.redo(); }
       else if (k === 'b' || k === 'n') { e.preventDefault(); actions.toggleBold(); }
-      else if (k === 'a') { e.preventDefault(); actions.select({ anchor: { r: 0, c: 0 }, focus: { r: sheet.rows - 1, c: sheet.cols - 1 } }); }
+      else if (k === 'a') { e.preventDefault(); selectAll(); }
       else if (k === 'd') {
         // Fill down: from the selection's first row (or, for one row, from the row above).
         e.preventDefault();
@@ -293,9 +381,21 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       else if (e.key === 'ArrowDown') { e.preventDefault(); jump(1, 0, e.shiftKey); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); jump(0, -1, e.shiftKey); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); jump(0, 1, e.shiftKey); }
-      else if (e.key === 'Home') { e.preventDefault(); goTo(0, 0, e.shiftKey); }
+      // To the first cell past the frozen panes, as in Excel.
+      else if (e.key === 'Home') { e.preventDefault(); goTo(Math.min(frozen.rows, sheet.rows - 1), Math.min(frozen.cols, sheet.cols - 1), e.shiftKey); }
       else if (e.key === 'End') { e.preventDefault(); const l = lastUsed(); goTo(l.r, l.c, e.shiftKey); }
       return;
+    }
+    if (e.altKey && !altGr) {
+      // Alt + ↓ / ↑ change sheet (as in Google Sheets); Alt + Page moves a screen sideways (as in Excel).
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); actions.switchSheet(e.key === 'ArrowDown' ? 1 : -1); }
+      else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); page(e.key === 'PageDown' ? 1 : -1, true, e.shiftKey); }
+      return;
+    }
+    if (e.key === ' ' && e.shiftKey) {
+      // Shift + Space: the whole rows of the selection.
+      e.preventDefault();
+      return actions.select(block(rect.r0, 0, rect.r1, sheet.cols - 1));
     }
     switch (e.key) {
       case 'ArrowUp': e.preventDefault(); return move(-1, 0, e.shiftKey);
@@ -303,16 +403,16 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       case 'ArrowLeft': e.preventDefault(); return move(0, -1, e.shiftKey);
       case 'ArrowRight': e.preventDefault(); return move(0, 1, e.shiftKey);
       case 'Tab': e.preventDefault(); return move(0, e.shiftKey ? -1 : 1, false);
-      case 'Home': e.preventDefault(); return goTo(sel.focus.r, 0, e.shiftKey);
+      case 'Home': e.preventDefault(); return goTo(sel.focus.r, Math.min(frozen.cols, sheet.cols - 1), e.shiftKey);
       case 'End': e.preventDefault(); return goTo(sel.focus.r, lastUsed().c, e.shiftKey);
-      case 'PageDown': e.preventDefault(); return goTo(sel.focus.r + 20, sel.focus.c, e.shiftKey);
-      case 'PageUp': e.preventDefault(); return goTo(sel.focus.r - 20, sel.focus.c, e.shiftKey);
+      case 'PageDown': e.preventDefault(); return page(1, false, e.shiftKey);
+      case 'PageUp': e.preventDefault(); return page(-1, false, e.shiftKey);
       case 'Enter':
       case 'F2': e.preventDefault(); typed.current = false; return actions.startEdit();
       case 'Delete':
       case 'Backspace': e.preventDefault(); return actions.clear();
     }
-    if (e.key.length === 1 && !e.altKey) {
+    if (e.key.length === 1 && (!e.altKey || altGr)) {
       e.preventDefault();
       typed.current = true;
       actions.startEdit(e.key);
@@ -590,9 +690,16 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
         )}
       </div>
       <div className="grid-more">
-        <button type="button" className="pill" onClick={actions.addRows}>
-          + 50 filas
-        </button>
+        {sheet.rows < SHEET_LIMITS.rows && (
+          <button type="button" className="pill" onClick={actions.addRows}>
+            + 50 filas
+          </button>
+        )}
+        {sheet.cols < SHEET_LIMITS.cols && (
+          <button type="button" className="pill" onClick={actions.addCols}>
+            + 10 columnas
+          </button>
+        )}
       </div>
     </div>
   );

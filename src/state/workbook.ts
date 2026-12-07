@@ -2,7 +2,7 @@ import { parseKey, rectKeys, toKey, type Rect } from '../model/address';
 
 const overlaps = (a: Rect, b: Rect) => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b.c1 && b.c0 <= a.c1;
 import type { Cell, CellFormat, Sheet, SheetLayout, Workbook } from '../model/types';
-import { newSheet } from '../model/types';
+import { newSheet, SHEET_LIMITS } from '../model/types';
 import type { CanvasSpec } from '../canvas/types';
 
 export type Edit =
@@ -12,6 +12,7 @@ export type Edit =
   | { type: 'paste'; sheetId: string; r: number; c: number; rows: string[][] }
   | { type: 'sortRows'; sheetId: string; rect: Rect; byCol: number; desc: boolean }
   | { type: 'addRows'; sheetId: string; count: number }
+  | { type: 'addCols'; sheetId: string; count: number }
   | { type: 'addSheet' }
   | { type: 'renameSheet'; sheetId: string; name: string }
   | { type: 'deleteSheet'; sheetId: string }
@@ -84,6 +85,8 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
         let cells = s.cells;
         edit.rows.forEach((row, i) =>
           row.forEach((raw, j) => {
+            // What would fall beyond the largest sheet is left out, as Excel does.
+            if (edit.r + i >= SHEET_LIMITS.rows || edit.c + j >= SHEET_LIMITS.cols) return;
             const key = toKey(edit.r + i, edit.c + j);
             cells = withCell(cells, key, withRaw(cells[key], raw));
           }),
@@ -91,8 +94,8 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
         return {
           ...s,
           cells,
-          rows: Math.max(s.rows, edit.r + edit.rows.length),
-          cols: Math.max(s.cols, edit.c + Math.max(0, ...edit.rows.map((r) => r.length))),
+          rows: Math.min(SHEET_LIMITS.rows, Math.max(s.rows, edit.r + edit.rows.length)),
+          cols: Math.min(SHEET_LIMITS.cols, Math.max(s.cols, edit.c + Math.max(0, ...edit.rows.map((r) => r.length)))),
         };
       });
     case 'sortRows':
@@ -120,7 +123,9 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
         return { ...s, cells };
       });
     case 'addRows':
-      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, rows: s.rows + edit.count }));
+      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, rows: Math.min(SHEET_LIMITS.rows, s.rows + edit.count) }));
+    case 'addCols':
+      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, cols: Math.min(SHEET_LIMITS.cols, s.cols + edit.count) }));
     case 'addSheet':
       return { ...wb, sheets: [...wb.sheets, newSheet(uniqueSheetName(wb))] };
     case 'renameSheet': {

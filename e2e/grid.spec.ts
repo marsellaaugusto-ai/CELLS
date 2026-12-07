@@ -155,3 +155,79 @@ test('Ctrl+K finds a cell, a function and an example', async ({ page }) => {
   await expect(page.locator('.tabs .tab', { hasText: 'Descomposiciones' }).first()).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+test('moving and zooming as in Excel and Google Sheets', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  const active = page.locator('.cell.active');
+  const grid = page.locator('.grid-scroll');
+  await type(page, 'B2', '1');
+  await type(page, 'C2', '2');
+  await type(page, 'B3', '3');
+
+  // Ctrl+A: the block of data first, then the whole sheet.
+  await cell(page, 'B2').click();
+  await page.keyboard.press('Control+a');
+  await expect(page.locator('.col-head.on')).toHaveText(['B', 'C']);
+  await page.keyboard.press('Control+a');
+  await expect(page.locator('.col-head.on')).toHaveCount(26);
+
+  // Shift+Space: the row; Ctrl+Space: the column.
+  await cell(page, 'C3').click();
+  await page.keyboard.press('Shift+Space');
+  await expect(page.locator('.col-head.on')).toHaveCount(26);
+  await expect(page.locator('.row-head.on')).toHaveText(['3']);
+  await cell(page, 'C3').click();
+  await page.keyboard.press('Control+Space');
+  await expect(page.locator('.col-head.on')).toHaveText(['C']);
+
+  // Page Down moves a screen, and the view with it.
+  await cell(page, 'A1').click();
+  await page.keyboard.press('PageDown');
+  const r = Number((await active.getAttribute('data-key'))!.slice(1));
+  expect(r).toBeGreaterThan(8);
+  expect(await grid.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+  await page.keyboard.press('PageUp');
+  await expect(active).toHaveAttribute('data-key', 'A1');
+
+  // AltGr (Ctrl + Alt on Windows) types characters such as @.
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Alt');
+  await page.keyboard.press('@');
+  await page.keyboard.up('Alt');
+  await page.keyboard.up('Control');
+  await expect(page.getByLabel('Editar celda')).toHaveValue('@');
+  await page.keyboard.press('Escape');
+
+  // Zoom: Ctrl + Alt + plus, the menu of sizes, and fitting the selection.
+  const pct = page.locator('.zoom-pct').first();
+  await page.keyboard.press('Control+Alt+NumpadAdd');
+  await expect(pct).toHaveText('110 %');
+  await pct.click();
+  await page.getByRole('menuitemradio', { name: '400 %', exact: true }).click();
+  await expect(pct).toHaveText('400 %');
+  await pct.click();
+  await page.getByRole('menuitemradio', { name: '25 %', exact: true }).click();
+  await expect(pct).toHaveText('25 %');
+  await cell(page, 'B2').click({ force: true });
+  await page.keyboard.press('Shift+ArrowDown');
+  await pct.click();
+  await page.getByRole('menuitem', { name: 'Ajustar a la selección' }).click();
+  expect(parseInt(await pct.innerText())).toBeGreaterThan(150);
+  await pct.click();
+  await page.getByRole('menuitemradio', { name: '100 %', exact: true }).click();
+
+  // Another sheet: Alt + ↓ goes to it, Alt + ↑ comes back; more columns at the end.
+  await page.getByRole('button', { name: '+ 10 columnas' }).click();
+  await expect(page.locator('.col-head')).toHaveCount(36);
+  await page.getByRole('button', { name: 'Nueva hoja' }).click();
+  await page.locator('.tabs .tab', { hasText: 'Hoja 1' }).first().click();
+  await grid.focus();
+  await page.keyboard.press('Control+Home');
+  await expect(active).toHaveAttribute('data-key', 'A1');
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(page.locator('.tabs .tab[aria-current="page"]').first()).toHaveText(/Hoja 2/);
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(page.locator('.tabs .tab[aria-current="page"]').first()).toHaveText(/Hoja 1/);
+  expect(problems).toEqual([]);
+});

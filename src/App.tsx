@@ -522,6 +522,7 @@ export default function App() {
   // before React shows the latest state).
   const draftRef = useRef<{ text: string; key: string; sheetId: string } | null>(null);
   const barInput = useRef<HTMLInputElement>(null);
+  const gridZoom = useRef<{ fitSelection(): void } | null>(null);
   const saveDraft = () => {
     const d = draftRef.current;
     draftRef.current = null;
@@ -557,6 +558,11 @@ export default function App() {
       edit({ type: 'format', sheetId: sheet.id, rect, patch: { bold } });
     },
     addRows: () => edit({ type: 'addRows', sheetId: sheet.id, count: 50 }),
+    addCols: () => edit({ type: 'addCols', sheetId: sheet.id, count: 10 }),
+    switchSheet: (delta) => {
+      const i = wb.sheets.findIndex((x) => x.id === sheet.id) + delta;
+      if (i >= 0 && i < wb.sheets.length) setSheetId(wb.sheets[i].id);
+    },
     resizeColumn: (c, px) =>
       edit({ type: 'layout', sheetId: sheet.id, patch: { colWidths: { ...sheet.layout?.colWidths, [c]: px } } }),
     fill: (src, dest) => {
@@ -916,7 +922,16 @@ export default function App() {
             </span>
             <span className="strip-right">
               {ready ? <People me={me} peers={peers} /> : <span>Cargando…</span>}
-              <ZoomControl label="de la hoja" value={sheetZoom} onChange={setSheetZoom} min={SHEET_ZOOM.min} max={SHEET_ZOOM.max} />
+              <ZoomControl
+                label="de la hoja"
+                value={sheetZoom}
+                onChange={setSheetZoom}
+                min={SHEET_ZOOM.min}
+                max={SHEET_ZOOM.max}
+                onFit={openTab ? undefined : () => gridZoom.current?.fitSelection()}
+                fitLabel="Ajustar a la selección"
+                fitInMenu
+              />
             </span>
           </div>
           {openTab ? (
@@ -926,6 +941,7 @@ export default function App() {
           <Grid
             zoom={sheetZoom}
             setZoom={setSheetZoom}
+            zoomApi={gridZoom}
             sheet={sheet}
             values={values}
             sel={sel}
