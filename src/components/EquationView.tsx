@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { notify } from './Notices';
 import { ContextMenu } from './ContextMenu';
 import { createPortal } from 'react-dom';
 import type { Workbook } from '../model/types';
@@ -316,9 +317,9 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
                   <button type="button" onClick={() => open({ param, out: f.name, from: '', to: '' })}>Ampliar en el gráfico grande</button>
                 )}
                 <button type="button" onClick={() => dag.formulaCell[f.name] && onSelect(dag.formulaCell[f.name])}>Ir a la celda {cellText(dag.formulaCell[f.name])}</button>
-                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'pdf').catch((e) => alert(e.message))}>Exportar esta ecuación como PDF</button>
-                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'png').catch((e) => alert(e.message))}>Exportar esta ecuación como PNG</button>
-                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => alert(e.message))}>Exportar el esquema completo como PDF</button>
+                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'pdf').catch((e) => notify((e as Error).message))}>Exportar esta ecuación como PDF</button>
+                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'png').catch((e) => notify((e as Error).message))}>Exportar esta ecuación como PNG</button>
+                <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => notify((e as Error).message))}>Exportar el esquema completo como PDF</button>
               </>
             );
           })() : (() => {

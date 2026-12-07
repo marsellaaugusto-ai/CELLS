@@ -1,6 +1,7 @@
 import type { MatrixMark } from '../model/matrixMarks';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { usePinchZoom } from './Zoom';
+import { afterRelease } from './afterRelease';
 import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/address';
 import type { Sheet, Value } from '../model/types';
 import { isError } from '../model/types';
@@ -633,7 +634,8 @@ function CellEditor({ initial, options, actions, api, typed }: { initial: string
       aria-label="Editar celda"
       value={text}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() => finish('none')}
+      // Saved once the press that took the focus is released, so the button pressed still gets its click.
+      onBlur={() => afterRelease(() => finish('none'))}
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (e.key === 'Enter') { e.preventDefault(); finish(e.shiftKey ? 'up' : 'down'); }

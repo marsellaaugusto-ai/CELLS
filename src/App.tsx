@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Notices, notify } from './components/Notices';
 import { parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
 import { download, toCsv } from './model/csv';
 import { fillBlock, isOwnClip, makeClip, pasteBlock, type Clip } from './state/clipboard';
@@ -22,6 +23,7 @@ import { addMember, cloudStore, listMembers, removeMember, supabase } from './st
 import type { Store, StoredBook } from './storage/store';
 import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared';
 import { SheetChart } from './components/SheetChart';
+import { afterRelease } from './components/afterRelease';
 import { CanvasTab, RightPanel, SheetCanvases, saveCanvas, tabCanvases, type CanvasEnv } from './components/canvas/CanvasArea';
 import { canvasTitle } from './components/canvas/CanvasFrame';
 import type { CanvasSpec } from './canvas/types';
@@ -936,7 +938,7 @@ export default function App() {
                   type="button"
                   className="pill"
                   title="Descarga el diagrama como imagen PNG, con la verificación de sus fórmulas arriba"
-                  onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'png').catch((e) => alert((e as Error).message))}
+                  onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'png').catch((e) => notify((e as Error).message))}
                 >
                   PNG
                 </button>
@@ -944,7 +946,7 @@ export default function App() {
                   type="button"
                   className="pill"
                   title="Descarga el diagrama como PDF (una página A4), con la verificación de sus fórmulas arriba"
-                  onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => alert((e as Error).message))}
+                  onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => notify((e as Error).message))}
                 >
                   PDF
                 </button>
@@ -1013,8 +1015,12 @@ export default function App() {
                 defaultValue={s.name}
                 aria-label="Nombre de la hoja"
                 onBlur={(e) => {
-                  edit({ type: 'renameSheet', sheetId: s.id, name: e.target.value });
-                  setRenaming(null);
+                  // After the press is released: the tabs change size when the box goes, and the tab pressed must still get its click.
+                  const name = e.target.value;
+                  afterRelease(() => {
+                    edit({ type: 'renameSheet', sheetId: s.id, name });
+                    setRenaming(null);
+                  });
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
@@ -1109,6 +1115,7 @@ export default function App() {
         </div>
       </main>
       <RightPanel env={canvasEnv} open={rightOpen} setOpen={setRightOpen} />
+      <Notices />
     </div>
   );
 }

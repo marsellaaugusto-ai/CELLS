@@ -9,6 +9,7 @@ import { FloatingCanvas } from './FloatingCanvas';
 import { complexValue } from '../../engine/complex';
 import { parseKey, toKey } from '../../model/address';
 import type { CellWrite } from '../../canvas/mapResults';
+import { ask } from '../Notices';
 
 // Where canvases show around the sheet: floating over it, as cards to its right, in the right
 // panel, or in a tab of their own. Each canvas says where it goes (spec.place); a right click on
@@ -32,22 +33,28 @@ export const tabCanvases = (wb: Workbook) => wb.sheets.flatMap((sheet) => shown(
 
 export const panelCanvases = (s: Sheet) => shown(s, 'panel');
 
-/** Saves one canvas of a sheet (or adds it) / removes it. */
+/** A change to a canvas, made on its current state: (spec) => the new spec. */
+export type CanvasUpdate = (spec: CanvasSpec) => CanvasSpec;
+
+/** Saves one canvas of a sheet (or adds it). */
 export function saveCanvas(env: Pick<CanvasEnv, 'edit'>, sheet: Sheet, spec: CanvasSpec) {
-  const list = canvasesOf(sheet);
-  const next = list.some((c) => c.id === spec.id) ? list.map((c) => (c.id === spec.id ? spec : c)) : [...list, spec];
-  env.edit({ type: 'layout', sheetId: sheet.id, patch: { canvases: next } });
+  env.edit({ type: 'canvas', sheetId: sheet.id, id: spec.id, update: () => spec });
+}
+
+/** Changes a canvas from its current state (it may have changed since this render). */
+function updateCanvas(env: CanvasEnv, id: string, fn: CanvasUpdate) {
+  env.edit({ type: 'canvas', sheetId: env.sheet.id, id, update: (cur) => (cur ? fn(cur) : cur ?? null) });
 }
 
 /**
  * Writes results in the sheet in one step (one undo). Asks first when it would replace cells
  * that already hold something else.
  */
-function writeCells(env: CanvasEnv, cells: CellWrite[]) {
+async function writeCells(env: CanvasEnv, cells: CellWrite[]) {
   if (!cells.length) return;
   const raw = (k: string) => env.sheet.cells[k]?.raw ?? '';
   const taken = cells.filter((c) => raw(c.key) !== '' && raw(c.key) !== c.raw).map((c) => c.key);
-  if (taken.length && !window.confirm(`Se van a reemplazar ${taken.length === 1 ? 'la celda' : `${taken.length} celdas`} ${taken.slice(0, 6).join(', ')}${taken.length > 6 ? '…' : ''}. ¿Seguir?`)) return;
+  if (taken.length && !(await ask(`Se van a reemplazar ${taken.length === 1 ? 'la celda' : `${taken.length} celdas`} ${taken.slice(0, 6).join(', ')}${taken.length > 6 ? '…' : ''}.`, 'Reemplazar'))) return;
   const at = cells.map((c) => ({ ...parseKey(c.key), raw: c.raw }));
   const r0 = Math.min(...at.map((a) => a.r)), r1 = Math.max(...at.map((a) => a.r));
   const c0 = Math.min(...at.map((a) => a.c)), c1 = Math.max(...at.map((a) => a.c));
@@ -59,7 +66,7 @@ function writeCells(env: CanvasEnv, cells: CellWrite[]) {
 }
 
 function removeCanvas(env: CanvasEnv, id: string) {
-  env.edit({ type: 'layout', sheetId: env.sheet.id, patch: { canvases: canvasesOf(env.sheet).filter((c) => c.id !== id) } });
+  env.edit({ type: 'canvas', sheetId: env.sheet.id, id, update: () => null });
 }
 
 /** The sheet's values, ready for the canvases' layers (kept while the book doesn't change). */
@@ -75,7 +82,7 @@ function Frame({ env, ctx, spec, place, sideAlways, onGrab, grow }: { env: Canva
       ctx={ctx}
       place={place}
       index={canvasesOf(env.sheet).findIndex((c) => c.id === spec.id)}
-      change={(next) => saveCanvas(env, env.sheet, next)}
+      change={(fn) => updateCanvas(env, spec.id, fn)}
       remove={() => removeCanvas(env, spec.id)}
       setCells={(kx, ky, x, y) => {
         // Only numbers typed in the sheet move; a point computed by a formula stays put.
@@ -88,7 +95,7 @@ function Frame({ env, ctx, spec, place, sideAlways, onGrab, grow }: { env: Canva
         if (!raw(kx).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: kx, raw: String(x) });
         if (!raw(ky).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: ky, raw: String(y) });
       }}
-      writeCells={(cells) => writeCells(env, cells)}
+      writeCells={(cells) => void writeCells(env, cells)}
       selection={env.selection}
       activeKey={env.activeKey}
       sideAlways={sideAlways}

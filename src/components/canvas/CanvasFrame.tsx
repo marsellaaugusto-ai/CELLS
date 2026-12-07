@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { notify } from '../Notices';
 import { CANVAS_PLACES, type CanvasPlace, type CanvasSpec } from '../../canvas/types';
 import { prepare, type Context } from '../../canvas/layers';
 import { canvasFacts, contentBounds } from '../../canvas/facts';
@@ -8,6 +9,8 @@ import { CanvasPlot } from './CanvasPlot';
 import { CanvasSide } from './CanvasSide';
 import { svgToPng } from './exportPng';
 import type { CellWrite } from '../../canvas/mapResults';
+import type { CanvasUpdate } from './CanvasArea';
+import { afterRelease } from '../afterRelease';
 
 // One canvas with its title bar: the drawing, and beside it (when open) its layers and data.
 // The same frame is used wherever the canvas is placed; a right click on it (or ⋯) moves it.
@@ -16,7 +19,8 @@ interface Props {
   spec: CanvasSpec;
   ctx: Context;
   place: CanvasPlace;
-  change(spec: CanvasSpec): void;
+  /** Changes the canvas from its current state. */
+  change(fn: CanvasUpdate): void;
   remove(): void;
   /** Write a dragged point's coordinates in its cells. */
   setCells(kx: string, ky: string, x: number, y: number): void;
@@ -127,8 +131,11 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
             placeholder={title}
             onPointerDown={(e) => e.stopPropagation()}
             onBlur={(e) => {
-              change({ ...spec, title: e.target.value.trim() || undefined });
-              setRenaming(false);
+              const title = e.target.value.trim() || undefined;
+              afterRelease(() => {
+                change((s) => ({ ...s, title }));
+                setRenaming(false);
+              });
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
@@ -139,7 +146,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
           <span className="cv-title">{title}</span>
         )}
         <span className="cv-head-tools" onPointerDown={(e) => e.stopPropagation()}>
-          <button type="button" className="pill" aria-pressed={spec.axes === 'polar'} title="Ejes polares (r, θ) o cartesianos (x, y)" onClick={() => change({ ...spec, axes: spec.axes === 'polar' ? 'cartesian' : 'polar' })}>
+          <button type="button" className="pill" aria-pressed={spec.axes === 'polar'} title="Ejes polares (r, θ) o cartesianos (x, y)" onClick={() => change((s) => ({ ...s, axes: s.axes === 'polar' ? 'cartesian' : 'polar' }))}>
             {spec.axes === 'polar' ? 'Polar' : 'Cartesiano'}
           </button>
           {!sideAlways && (
@@ -153,7 +160,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
           <button type="button" className="icon-btn" aria-label="Opciones del lienzo" title="Opciones (también con clic derecho)" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })}>
             ⋯
           </button>
-          <button type="button" className="icon-btn" aria-label="Cerrar el lienzo" title="Cerrar (queda guardado: se vuelve a abrir desde Gráficos)" onClick={() => change({ ...spec, closed: true })}>
+          <button type="button" className="icon-btn" aria-label="Cerrar el lienzo" title="Cerrar (queda guardado: se vuelve a abrir desde Gráficos)" onClick={() => change((s) => ({ ...s, closed: true }))}>
             ×
           </button>
         </span>
@@ -180,7 +187,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <div className="ctx-title">{title} · dónde mostrarlo</div>
           {CANVAS_PLACES.map((p) => (
-            <button key={p.id} type="button" role="menuitemradio" aria-checked={place === p.id} onClick={() => change({ ...spec, place: p.id, closed: false })}>
+            <button key={p.id} type="button" role="menuitemradio" aria-checked={place === p.id} onClick={() => change((s) => ({ ...s, place: p.id, closed: false }))}>
               <span className="ctx-check">{place === p.id ? '✓' : ''}</span>
               {p.label}
             </button>
@@ -190,7 +197,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
             <span className="ctx-check" />
             Ajustar la vista a lo dibujado
           </button>
-          <button type="button" role="menuitemcheckbox" aria-checked={spec.marks !== false} onClick={() => change({ ...spec, marks: spec.marks === false })}>
+          <button type="button" role="menuitemcheckbox" aria-checked={spec.marks !== false} onClick={() => change((s) => ({ ...s, marks: s.marks === false }))}>
             <span className="ctx-check">{spec.marks !== false ? '✓' : ''}</span>
             Marcar raíces, extremos y cortes
           </button>
@@ -198,7 +205,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
             <span className="ctx-check" />
             Cambiar el título
           </button>
-          <button type="button" onClick={() => svg.current && void svgToPng(svg.current, title).catch((e) => alert((e as Error).message))}>
+          <button type="button" onClick={() => svg.current && void svgToPng(svg.current, title).catch((e) => notify((e as Error).message))}>
             <span className="ctx-check" />
             Descargar como imagen PNG
           </button>

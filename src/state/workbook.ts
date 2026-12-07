@@ -3,6 +3,7 @@ import { parseKey, rectKeys, toKey, type Rect } from '../model/address';
 const overlaps = (a: Rect, b: Rect) => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b.c1 && b.c0 <= a.c1;
 import type { Cell, CellFormat, Sheet, SheetLayout, Workbook } from '../model/types';
 import { newSheet } from '../model/types';
+import type { CanvasSpec } from '../canvas/types';
 
 export type Edit =
   | { type: 'setCell'; sheetId: string; key: string; raw: string }
@@ -16,6 +17,11 @@ export type Edit =
   | { type: 'deleteSheet'; sheetId: string }
   | { type: 'renameBook'; name: string }
   | { type: 'layout'; sheetId: string; patch: Partial<SheetLayout> }
+  /**
+   * Changes one canvas of a sheet from its current state (null removes it; it is added when new).
+   * Given as a function, so two changes in a row (a field saved as a button is clicked) don't undo each other.
+   */
+  | { type: 'canvas'; sheetId: string; id: string; update(spec: CanvasSpec | undefined): CanvasSpec | null }
   | { type: 'merge'; sheetId: string; rect: Rect }
   | { type: 'unmerge'; sheetId: string; rect: Rect }
   /** Names a cell or column in the variable dictionary; null removes the entry. */
@@ -128,6 +134,16 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       return edit.name.trim() ? { ...wb, name: edit.name.trim() } : wb;
     case 'layout':
       return updateSheet(wb, edit.sheetId, (s) => ({ ...s, layout: { ...s.layout, ...edit.patch } }));
+    case 'canvas': {
+      const sheet = wb.sheets.find((s) => s.id === edit.sheetId);
+      if (!sheet) return wb;
+      const list = sheet.layout?.canvases ?? [];
+      const cur = list.find((c) => c.id === edit.id);
+      const next = edit.update(cur);
+      if (next === cur || (next === null && !cur)) return wb;
+      const canvases = next === null ? list.filter((c) => c.id !== edit.id) : cur ? list.map((c) => (c.id === edit.id ? next : c)) : [...list, next];
+      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, layout: { ...s.layout, canvases } }));
+    }
     case 'merge': {
       const { rect } = edit;
       if (rect.r0 === rect.r1 && rect.c0 === rect.c1) return wb;

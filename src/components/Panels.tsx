@@ -12,6 +12,7 @@ import { blockVarId, cellVarId, colVarId, describeVarId, nameOf, texToPlain } fr
 import { spillRect, spillTargets } from '../engine/spill';
 import { supabaseUrl } from '../storage/cloud';
 import { Card, PlayIcon, Toggle } from './ui';
+import { afterRelease } from './afterRelease';
 import type { Spacing } from './Grid';
 import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
 import { LINE_STYLES, PRODUCER_COLORS, DEFAULT_LINES, type LineOptions } from '../equations/lines';
@@ -121,7 +122,7 @@ export function ArchivoPanel(p: PanelProps) {
           className="field"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          onBlur={() => p.edit({ type: 'renameBook', name })}
+          onBlur={() => name !== p.wb.name && afterRelease(() => p.edit({ type: 'renameBook', name }))}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
         <button type="button" className="btn-primary" onClick={p.newBook}>
@@ -647,7 +648,10 @@ export function GraficosPanel(p: PanelProps) {
                 value={rangeDraft ?? active.range}
                 onChange={(e) => setRangeDraft(e.target.value)}
                 onBlur={() => {
-                  if (rangeDraft !== null && parseRange(rangeDraft)) change({ range: rangeDraft.toUpperCase().replace(/\$/g, '') });
+                  if (rangeDraft !== null && parseRange(rangeDraft)) {
+                    const range = rangeDraft.toUpperCase().replace(/\$/g, '');
+                    afterRelease(() => change({ range }));
+                  }
                   setRangeDraft(null);
                 }}
               />

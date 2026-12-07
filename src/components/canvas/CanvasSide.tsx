@@ -4,6 +4,8 @@ import type { Ready } from '../../canvas/layers';
 import type { Fact, LayerFacts } from '../../canvas/facts';
 import { MAP_PRESETS, presetOf, type MapGrid } from '../../canvas/maps';
 import { mapResults, type CellWrite } from '../../canvas/mapResults';
+import type { CanvasUpdate } from './CanvasArea';
+import { afterRelease } from '../afterRelease';
 
 // Beside the drawing: its layers, each editable in place, and what the canvas reads from them
 // (roots, extremes, crossings, the conic's type and axes…).
@@ -12,7 +14,7 @@ interface Props {
   spec: CanvasSpec;
   ready: Ready[];
   facts: { layers: LayerFacts[]; shared: Fact[] };
-  change(spec: CanvasSpec): void;
+  change(fn: CanvasUpdate): void;
   /** The current selection ("C6:E8") and active cell ("B2"), to fill a range or a cell. */
   selection: string;
   activeKey: string;
@@ -34,7 +36,8 @@ function Field({ value, onSave, label, placeholder, mono = true }: { value: stri
       value={draft ?? value}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => {
-        if (draft !== null && draft !== value) onSave(draft);
+        // Saved when the press that took the focus is released, so the button pressed still gets its click.
+        if (draft !== null && draft !== value) afterRelease(() => onSave(draft));
         setDraft(null);
       }}
       onKeyDown={(e) => {
@@ -180,7 +183,7 @@ function MapEditor({ layer, set, range, tools }: { layer: Layer; set(patch: Part
 
 export function CanvasSide({ spec, ready, facts, change, selection, activeKey, morph, setMorph, animate, writeCells }: Props) {
   const [adding, setAdding] = useState<LayerKind>('function');
-  const setLayer = (id: string, patch: Partial<Layer>) => change({ ...spec, layers: spec.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
+  const setLayer = (id: string, patch: Partial<Layer>) => change((s) => ({ ...s, layers: s.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
   const used = new Set(spec.layers.map((l) => l.color));
   const nextColor = Array.from({ length: LAYER_COLORS }, (_, i) => i).find((i) => !used.has(i)) ?? spec.layers.length % LAYER_COLORS;
 
@@ -206,7 +209,7 @@ export function CanvasSide({ spec, ready, facts, change, selection, activeKey, m
                 <button type="button" className="icon-btn" aria-pressed={!layer.hidden} title={layer.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => setLayer(layer.id, { hidden: !layer.hidden })}>
                   {layer.hidden ? '◌' : '●'}
                 </button>
-                <button type="button" className="icon-btn" aria-label="Quitar la capa" title="Quitar la capa" onClick={() => change({ ...spec, layers: spec.layers.filter((l) => l.id !== layer.id) })}>
+                <button type="button" className="icon-btn" aria-label="Quitar la capa" title="Quitar la capa" onClick={() => change((s) => ({ ...s, layers: s.layers.filter((l) => l.id !== layer.id) }))}>
                   ×
                 </button>
               </span>
@@ -262,7 +265,7 @@ export function CanvasSide({ spec, ready, facts, change, selection, activeKey, m
             const patch: Partial<Layer> =
               adding === 'conic' || adding === 'transform' || adding === 'system' || adding === 'complex' || adding === 'points' || adding === 'vectors' ? { range: selection }
               : adding === 'map' ? (selection.includes(':') ? { data: selection } : {}) : adding === 'sheet' ? { input: activeKey } : {};
-            change({ ...spec, layers: [...spec.layers, newLayer(adding, nextColor, patch)] });
+            change((s) => ({ ...s, layers: [...s.layers, newLayer(adding, nextColor, patch)] }));
           }}
         >
           Agregar capa
