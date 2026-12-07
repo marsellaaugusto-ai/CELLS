@@ -1,3 +1,4 @@
+import type { MatrixMark } from '../model/matrixMarks';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { usePinchZoom } from './Zoom';
 import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/address';
@@ -56,6 +57,8 @@ interface Props {
   onHoverCell?(key: string | null, rect: DOMRect | null): void;
   /** The spilled matrix the active cell belongs to, outlined as Excel does. */
   spill?: { r0: number; c0: number; r1: number; c1: number } | null;
+  /** Matrices to draw with brackets (see model/matrixMarks.ts). */
+  matrices?: MatrixMark[];
 }
 
 export const DEFAULT_COL_W = 112;
@@ -69,7 +72,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, marks, breaks, onHoverCell, spill }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, marks, breaks, onHoverCell, spill, matrices = [] }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max);
   const dragging = useRef(false);
@@ -375,6 +378,17 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
             </div>
           ),
         )}
+        {matrices.map((m) => (
+          <div
+            key={`${m.r0}:${m.c0}:${m.r1}:${m.c1}`}
+            className={`matrix-mark mm-${m.color}${m.spilled ? ' spilled' : ''}`}
+            aria-hidden="true"
+            title={m.label ? `Matriz ${m.label}` : undefined}
+            style={{ gridRow: `${m.r0 + rowOffset} / ${m.r1 + rowOffset + 1}`, gridColumn: `${m.c0 + colOffset} / ${m.c1 + colOffset + 1}` }}
+          >
+            {m.label && <span className="matrix-tag">{m.label}</span>}
+          </div>
+        ))}
         {spill && (
           <div
             className="spill-outline"

@@ -650,3 +650,43 @@ button.iter-status.bad { color: var(--bad, #d9534f); cursor: pointer; text-decor
   border-radius: 2px;
 }
 .formula input.spilled { color: var(--muted, #8a8f98); font-style: italic; }
+
+/* Matrices drawn with brackets, as on paper (model/matrixMarks.ts): solid for named data,
+   dashed for a result a formula spilled. Each matrix has its color and a tag with its name. */
+.matrix-mark {
+  --mm: #2f7de1;
+  position: relative;
+  pointer-events: none;
+  z-index: 2;
+  margin: 1px 0;
+}
+.matrix-mark::before,
+.matrix-mark::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  border: 2px solid var(--mm);
+}
+.matrix-mark::before { left: 1px; border-right: none; border-radius: 3px 0 0 3px; }
+.matrix-mark::after { right: 1px; border-left: none; border-radius: 0 3px 3px 0; }
+.matrix-mark.spilled::before { border-style: dashed none dashed dashed; }
+.matrix-mark.spilled::after { border-style: dashed dashed dashed none; }
+.matrix-tag {
+  position: absolute;
+  top: -8px;
+  left: 10px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--mm);
+  color: #fff;
+  font: italic 600 11px/15px 'IBM Plex Sans', system-ui, sans-serif;
+  white-space: nowrap;
+}
+.mm-0 { --mm: #2f7de1; }
+.mm-1 { --mm: #d6532f; }
+.mm-2 { --mm: #2a9d6f; }
+.mm-3 { --mm: #9b51c9; }
+.mm-4 { --mm: #c7922a; }
+.mm-5 { --mm: #d0447f; }

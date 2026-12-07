@@ -11,6 +11,7 @@ matemática y una consigna para el estudiante.
 | `flow.ts`    | Flujo potencial sobre un auto (función de corriente) y cavidad con tapa móvil (Navier–Stokes en ψ–ω). |
 | `truss.ts`   | Puente reticulado por el método de rigidez: K = Bᵀ·diag(k)·B, u = K⁻¹·F, esfuerzo en cada barra. |
 | `cooling.ts` | Ley de enfriamiento de Newton con el método de Euler, comparada con la solución exacta. |
+| `linear.ts`  | Álgebra lineal: rango, determinante, autovalores, polinomios, forma de Jordan y signatura de una matriz. |
 | `numbers.ts` | Teoría de números del 1 al 60: paridad, primos, divisores, factorización, φ de Euler. |
 | `index.ts`   | El catálogo que muestra la Guía: título, tema, descripción y la función que arma cada libro. |
 

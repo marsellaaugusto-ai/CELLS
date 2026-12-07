@@ -4,6 +4,7 @@ import FormulaParser from 'fast-formula-parser';
 // behavior. Arguments arrive wrapped by the parser: { value, isArray, isRangeRef, isCellRef }.
 
 import { NUMBER_THEORY_FUNCTIONS } from './numberTheory';
+import { MATRIX_FUNCTIONS } from './matrixFunctions';
 
 const { FormulaError } = FormulaParser;
 
@@ -491,4 +492,5 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     return numbers(flows).reduce((acc, cf, i) => acc + cf / (1 + r) ** (i + 1), 0);
   },
   ...NUMBER_THEORY_FUNCTIONS,
+  ...MATRIX_FUNCTIONS,
 };

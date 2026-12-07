@@ -54,3 +54,16 @@ describe('fixed ranges in copied formulas', () => {
     expect(copiedBlock(s, 'R23')?.rect).toEqual({ r0: 16, r1: 22, c0: 17, c1: 17 });
   });
 });
+
+describe('the linear algebra example', () => {
+  it('A has 2 three times, two Jordan blocks, and m(λ) of degree 2', async () => {
+    const { linearAlgebra } = await import('./linear');
+    const wb = linearAlgebra();
+    const v = evaluateWorkbook(wb).values[wb.sheets[0].id];
+    expect([v.G6, v.G7, v.G8]).toEqual([2, 2, 2]);
+    expect([v.I6, v.J6, v.K6, v.I7, v.J7, v.K7, v.I8, v.J8, v.K8]).toEqual([2, 1, 0, 0, 2, 0, 0, 0, 2]);
+    expect(v.B20).toBe('λ² - 4λ + 4');
+    expect(v.B18).toBe(false);
+    expect([v.B31, v.C31, v.D31]).toEqual([3, 0, 0]);
+  });
+});

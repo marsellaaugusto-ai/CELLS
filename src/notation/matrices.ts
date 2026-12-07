@@ -7,7 +7,11 @@ import { rectOfRange } from './pieces';
 // for the whole matrix too, so its equation reads  X = A⁻¹·B  and not  E1 = …
 
 /** Functions whose arguments are whole matrices. */
-const MATRIX_FUNCTIONS = new Set(['MMULT', 'MINVERSE', 'TRANSPOSE', 'MDETERM']);
+const MATRIX_FUNCTIONS = new Set([
+  'MMULT', 'MINVERSE', 'TRANSPOSE', 'MDETERM', 'MRANK', 'MNULLITY', 'MTRACE', 'MNORM', 'MPOWER', 'RREF', 'NULLSPACE',
+  'EIGENVALUES', 'EIGENVECTORS', 'CHARPOLY', 'MINPOLY', 'JORDAN', 'SIGNATURE',
+  'ISSYMMETRIC', 'ISINVERTIBLE', 'ISORTHOGONAL', 'ISDIAGONALIZABLE', 'ISPOSDEF',
+]);
 
 /** The range nodes of a formula that stand for a whole matrix (or vector). */
 export function matrixRanges(tree: Node): Set<Node> {

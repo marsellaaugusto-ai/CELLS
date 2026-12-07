@@ -35,6 +35,8 @@ export interface ShowOptions {
   cellFont: string;
   /** The formatting toolbar above the sheet. */
   toolbar: boolean;
+  /** Brackets around matrices (named blocks and spilled results). */
+  matrices: boolean;
 }
 
 export interface PanelProps {
@@ -504,13 +506,34 @@ const FUNCTION_GROUPS: { title: string; items: { name: string; help: string }[] 
     ],
   },
   {
-    title: 'Matrices',
+    title: 'Matrices: operaciones',
     items: [
-      { name: 'MMULT', help: 'Producto de matrices: =MMULT(A1:B2; D1:D2)' },
-      { name: 'MINVERSA', help: 'Matriz inversa. Con INDICE se toma un elemento' },
-      { name: 'MDETERM', help: 'Determinante: =MDETERM(A1:C3)' },
+      { name: 'MMULT', help: 'Producto de matrices: =MMULT(A1:B2; D1:D2). El resultado ocupa las celdas de al lado' },
+      { name: 'MINVERSA', help: 'Matriz inversa: =MINVERSA(A1:C3)' },
       { name: 'TRANSPONER', help: 'Matriz transpuesta' },
+      { name: 'MPOTENCIA', help: 'Potencia de una matriz: =MPOTENCIA(A1:B2; 3) es A·A·A' },
+      { name: 'MATRIZ.UNIDAD', help: 'Matriz identidad de n×n: =MATRIZ.UNIDAD(3)' },
+      { name: 'ESCALONADA', help: 'Forma escalonada reducida por filas (Gauss–Jordan)' },
+      { name: 'NUCLEO', help: 'Una base del núcleo (espacio nulo), en columnas' },
       { name: 'INDICE', help: 'Un elemento: =INDICE(MMULT(MINVERSA(K); F); 2; 1)' },
+      { name: 'A1:B2*2', help: 'Operaciones elemento a elemento: =A1:B2+D1:E2, =A1:B2*10' },
+    ],
+  },
+  {
+    title: 'Matrices: propiedades',
+    items: [
+      { name: 'RANGO.MATRIZ', help: 'Rango: cuántas filas (o columnas) son linealmente independientes' },
+      { name: 'NULIDAD', help: 'Dimensión del núcleo: columnas − rango' },
+      { name: 'MDETERM', help: 'Determinante: cuánto cambia el volumen; 0 si no es invertible' },
+      { name: 'TRAZA', help: 'Suma de la diagonal (= suma de los autovalores)' },
+      { name: 'NORMA.MATRIZ', help: 'Norma de Frobenius: raíz de la suma de todos los elementos al cuadrado' },
+      { name: 'AUTOVALORES', help: 'Autovalores en una columna, repetidos según su multiplicidad; los complejos como 1+2i' },
+      { name: 'AUTOVECTORES', help: 'Autovectores de los autovalores reales, en columnas y de largo 1' },
+      { name: 'POLI.CARACTERISTICO', help: 'det(A − λI): coeficientes de mayor a menor grado; con ;VERDADERO, como texto' },
+      { name: 'POLI.MINIMAL', help: 'Polinomio mónico de menor grado con m(A) = 0; con ;VERDADERO, como texto' },
+      { name: 'FORMA.JORDAN', help: 'Forma de Jordan (real): bloques en la diagonal, con 1 arriba de ella' },
+      { name: 'SIGNATURA', help: 'De una matriz simétrica: cuántos autovalores positivos, negativos y nulos' },
+      { name: 'ES.SIMETRICA', help: '¿A = Aᵀ? También ES.INVERTIBLE, ES.ORTOGONAL, ES.DIAGONALIZABLE, ES.DEF.POSITIVA' },
     ],
   },
 ];
@@ -859,6 +882,7 @@ export function VistaPanel(p: PanelProps) {
         <Toggle on={p.show.rowHeads} onChange={(v) => p.setShow({ ...p.show, rowHeads: v })}>Números de fila</Toggle>
         <Toggle on={p.show.formulas} onChange={(v) => p.setShow({ ...p.show, formulas: v })}>Fórmulas en celdas</Toggle>
         <Toggle on={p.show.compact} onChange={(v) => p.setShow({ ...p.show, compact: v })}>Filas más bajas</Toggle>
+        <Toggle on={p.show.matrices} onChange={(v) => p.setShow({ ...p.show, matrices: v })}>Corchetes en las matrices</Toggle>
       </Card>
       <Card title="Más espacio para la hoja">
         <p>Hacé clic otra vez en el modo abierto del menú de la izquierda para ocultar este panel.</p>

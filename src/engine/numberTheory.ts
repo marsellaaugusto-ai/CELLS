@@ -3,7 +3,6 @@ import FormulaParser from 'fast-formula-parser';
 // Arithmetic and number theory for teaching: parity, primes, divisibility, factorization.
 // Spanish names (ES.PRIMO, FACTORIZAR…) are in translate.ts. Every function works on integers;
 // like Excel's ISEVEN, a decimal is truncated first (ES.PAR(4,7) is ES.PAR(4)).
-// Also MINVERSE (the inverse of a matrix), which the engine lacks.
 
 const { FormulaError } = FormulaParser;
 
@@ -120,40 +119,6 @@ function positive(arg: Arg | undefined) {
   return n;
 }
 
-/** Plain number grid from a range or array argument. */
-function matrix(arg: Arg): number[][] {
-  const v = arg.value;
-  const rows = Array.isArray(v) ? (v as unknown[][]) : [[v]];
-  return rows.map((row) =>
-    row.map((x) => {
-      if (x instanceof FormulaError) throw x;
-      if (typeof x !== 'number') throw new FormulaError('#VALUE!');
-      return x;
-    }),
-  );
-}
-
-/** Inverse of a square matrix by Gauss–Jordan elimination with partial pivoting. */
-export function inverse(m: number[][]): number[][] {
-  const n = m.length;
-  if (!n || m.some((r) => r.length !== n)) throw new FormulaError('#VALUE!');
-  const a = m.map((row, i) => [...row, ...row.map((_, j) => (i === j ? 1 : 0))]);
-  for (let c = 0; c < n; c++) {
-    let p = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(a[r][c]) > Math.abs(a[p][c])) p = r;
-    if (Math.abs(a[p][c]) < 1e-12) throw new FormulaError('#NUM!'); // singular
-    [a[c], a[p]] = [a[p], a[c]];
-    const pivot = a[c][c];
-    for (let j = 0; j < 2 * n; j++) a[c][j] /= pivot;
-    for (let r = 0; r < n; r++) {
-      if (r === c || a[r][c] === 0) continue;
-      const f = a[r][c];
-      for (let j = 0; j < 2 * n; j++) a[r][j] -= f * a[c][j];
-    }
-  }
-  return a.map((row) => row.slice(n));
-}
-
 export const NUMBER_THEORY_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   ISODD: (n) => Math.abs(int(n)) % 2 === 1,
   ISPRIME: (n) => isPrime(int(n)),
@@ -218,5 +183,4 @@ export const NUMBER_THEORY_FUNCTIONS: Record<string, (...args: Arg[]) => unknown
     return Number(powMod(BigInt(((int(b) % mod) + mod) % mod), BigInt(exp), BigInt(mod)));
   },
   DIGITSUM: (n) => String(Math.abs(int(n))).split('').reduce((s, c) => s + Number(c), 0),
-  MINVERSE: (m) => inverse(matrix(m)),
 };

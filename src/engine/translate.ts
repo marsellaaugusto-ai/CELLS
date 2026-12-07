@@ -92,7 +92,35 @@ export const SPANISH_FUNCTIONS: Record<string, string> = {
   MMULT: 'MMULT',
   MDETERM: 'MDETERM',
   TRANSPONER: 'TRANSPOSE',
+  // Matrix properties (matrixFunctions.ts). Accented spellings work too.
+  'RANGO.MATRIZ': 'MRANK',
+  NULIDAD: 'MNULLITY',
+  TRAZA: 'MTRACE',
+  'NORMA.MATRIZ': 'MNORM',
+  MPOTENCIA: 'MPOWER',
+  'MATRIZ.UNIDAD': 'MUNIT',
+  MUNITARIA: 'MUNIT',
+  ESCALONADA: 'RREF',
+  NUCLEO: 'NULLSPACE',
+  'NÚCLEO': 'NULLSPACE',
+  AUTOVALORES: 'EIGENVALUES',
+  AUTOVECTORES: 'EIGENVECTORS',
+  'POLI.CARACTERISTICO': 'CHARPOLY',
+  'POLI.CARACTERÍSTICO': 'CHARPOLY',
+  'POLI.MINIMAL': 'MINPOLY',
+  'POLI.MÍNIMO': 'MINPOLY',
+  'FORMA.JORDAN': 'JORDAN',
+  SIGNATURA: 'SIGNATURE',
+  'ES.SIMETRICA': 'ISSYMMETRIC',
+  'ES.SIMÉTRICA': 'ISSYMMETRIC',
+  'ES.INVERTIBLE': 'ISINVERTIBLE',
+  'ES.ORTOGONAL': 'ISORTHOGONAL',
+  'ES.DIAGONALIZABLE': 'ISDIAGONALIZABLE',
+  'ES.DEF.POSITIVA': 'ISPOSDEF',
 };
+
+/** VERDADERO and FALSO as values (=SI(A1;VERDADERO;FALSO)), not only as functions. */
+const SPANISH_CONSTANTS: Record<string, string> = { VERDADERO: 'TRUE', FALSO: 'FALSE' };
 
 const IDENT_START = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ_]/;
 const IDENT_PART = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ_.]/;
@@ -129,7 +157,7 @@ export function translateFormula(src: string): string {
       const word = src.slice(i, j);
       let k = j;
       while (src[k] === ' ') k++;
-      const english = src[k] === '(' ? SPANISH_FUNCTIONS[word.toUpperCase()] : undefined;
+      const english = src[k] === '(' ? SPANISH_FUNCTIONS[word.toUpperCase()] : SPANISH_CONSTANTS[word.toUpperCase()];
       out += english ?? word;
       i = j;
       continue;

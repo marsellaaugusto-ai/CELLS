@@ -6,6 +6,7 @@ import type { WorkbookSummary } from './model/types';
 import { isError, newWorkbook } from './model/types';
 import { evaluateWorkbook, type Computed } from './engine/evaluate';
 import { spillRect, spillTargets } from './engine/spill';
+import { matrixMarks } from './model/matrixMarks';
 import { IterationStatus } from './components/IterationStatus';
 import { GuidePanel } from './components/GuidePanel';
 import { rectToTsv, usedRect, type Edit } from './state/workbook';
@@ -90,7 +91,7 @@ function dragSeparator(e: ReactPointerEvent, onMove: (x: number, y: number) => v
   el.addEventListener('pointercancel', up);
 }
 
-const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'thin', cellFont: 'IBM Plex Sans', toolbar: true };
+const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'thin', cellFont: 'IBM Plex Sans', toolbar: true, matrices: true };
 
 // View preferences are per person and per browser: they live in localStorage.
 function readPref<T>(key: string, fallback: T): T {
@@ -405,6 +406,7 @@ export default function App() {
   const values = evaluation.values[sheet.id] ?? {};
   // A matrix that spilled from a formula: the cell that holds it and the area it covers.
   const spilled = useMemo(() => spillTargets(evaluation.spills[sheet.id]), [evaluation, sheet.id]);
+  const matrices = useMemo(() => (show.matrices ? matrixMarks(wb, sheet, evaluation.spills) : []), [show.matrices, wb, sheet, evaluation]);
   const approx = useMemo(() => {
     const prefix = `${sheet.id}!`;
     return new Set([...evaluation.approx].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)));
@@ -807,6 +809,7 @@ export default function App() {
             breaks={notationOn && ntBreaks.length ? new Set(ntBreaks) : undefined}
             onHoverCell={notationOn ? onHoverCell : undefined}
             spill={spillArea}
+            matrices={matrices}
           />
           {notationOn && <CellMathTip wb={wb} computed={evaluation.values} spills={evaluation.spills} sheet={sheet} hover={hoverCell} level={ntLevel} vars={ntVars} />}
         </section>

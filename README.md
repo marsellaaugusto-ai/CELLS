@@ -16,6 +16,11 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
   `=TRANSPONER(A1:C3)`, `=A1:C3*10`, `=A1:B2+D1:E2`) la escribe en las celdas de al lado. Si alguna está
   ocupada, la fórmula muestra `#SPILL!`. Al elegir una celda de la matriz se marca su contorno y la barra de
   fórmula muestra, en gris, la fórmula que la escribió.
+- **Propiedades de matrices**: `RANGO.MATRIZ`, `NULIDAD`, `MDETERM`, `TRAZA`, `NORMA.MATRIZ`, `AUTOVALORES`
+  (los complejos como `1+2i`), `AUTOVECTORES`, `POLI.CARACTERISTICO` y `POLI.MINIMAL` (coeficientes, o texto con
+  `;VERDADERO`), `FORMA.JORDAN`, `SIGNATURA`, `ESCALONADA`, `NUCLEO`, `MPOTENCIA`, `MATRIZ.UNIDAD` y las preguntas
+  `ES.SIMETRICA`, `ES.INVERTIBLE`, `ES.ORTOGONAL`, `ES.DIAGONALIZABLE`, `ES.DEF.POSITIVA`. Las matrices con nombre
+  y las que escribe una fórmula se dibujan con corchetes de color y su nombre (se apagan en *Vista*).
 - **Notación de matrices**: una matriz se escribe en negrita con su nombre (**A**⁻¹, **B**ᵀ, **K**⁻¹**F**), y la
   celda que desborda una matriz es la matriz entera (**x** = **A**⁻¹**b**). Una fila de una matriz leída por una
   fórmula copiada se lee B<sub>i,m</sub>. En *Ecuación*, «Toda la matriz» le pone nombre a la matriz de la celda.
@@ -187,7 +192,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 
 | Carpeta | Contenido |
 |---|---|
-| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
+| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), álgebra lineal (`linalg.ts`, `matrixFunctions.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
 | `src/examples` | Los ejemplos de la Guía, uno por archivo (ver su README) |
 | `src/state` | Cambios al libro (insertar, formatear, ordenar, pegar…) |
 | `src/io` | Abrir y guardar archivos de Excel |

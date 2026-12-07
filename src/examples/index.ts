@@ -5,6 +5,7 @@ import { carFlow, lidCavity } from './flow';
 import { trussBridge } from './truss';
 import { coffeeCooling } from './cooling';
 import { numberTable } from './numbers';
+import { linearAlgebra } from './linear';
 
 // The examples offered in the Guía panel. Each opens as a new workbook of its own.
 // They are kept small (a few hundred cells in a loop at most) so a modest computer runs them.
@@ -68,6 +69,13 @@ export const EXAMPLES: Example[] = [
     subject: 'Aritmética',
     about: 'Paridad, primos, divisores, factorización, M.C.D y M.C.M del 1 al 60.',
     build: numberTable,
+  },
+  {
+    id: 'matrices',
+    title: 'Álgebra lineal',
+    subject: 'Matrices',
+    about: 'Rango, determinante, autovalores, polinomios característico y minimal, forma de Jordan y signatura de una matriz.',
+    build: linearAlgebra,
   },
   {
     id: 'inventario',

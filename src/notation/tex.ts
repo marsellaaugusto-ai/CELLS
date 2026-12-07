@@ -22,7 +22,7 @@ export interface TexWriter {
   fn?(n: FnNode, go: (n: Node) => string): string | null;
 }
 
-const ENGLISH_TO_SPANISH = Object.fromEntries(Object.entries(SPANISH_FUNCTIONS).map(([es, en]) => [en, es]));
+const ENGLISH_TO_SPANISH = Object.fromEntries(Object.entries(SPANISH_FUNCTIONS).reverse().map(([es, en]) => [en, es]));
 
 /** A number as written in the formula, with a decimal comma: 0.5 → 0{,}5. */
 export const numTex = (src: string) => src.replace(/\.(\d)/, '{,}$1');
@@ -85,6 +85,26 @@ export function formulaTex(tree: Node, w: TexWriter): string {
           case 'MODPOW': return `${base(args[0])}^{${inner(args[1])}} \\bmod ${wrap(args[2])}`;
           case 'FIBONACCI': return `F_{${go(args[0])}}`;
           case 'MDETERM': return `\\det ${base(args[0])}`;
+          // Properties of a matrix, as a linear algebra course writes them.
+          case 'MRANK': return `\\operatorname{rg}\\left(${go(args[0])}\\right)`;
+          case 'MNULLITY': return `\\operatorname{nul}\\left(${go(args[0])}\\right)`;
+          case 'MTRACE': return `\\operatorname{tr}\\left(${go(args[0])}\\right)`;
+          case 'MNORM': return `\\left\\lVert ${go(args[0])} \\right\\rVert_F`;
+          case 'MPOWER': return `${base(args[0])}^{${inner(args[1])}}`;
+          case 'MUNIT': return `\\boldsymbol{I}_{${go(args[0])}}`;
+          case 'RREF': return `\\operatorname{escalonada}\\left(${go(args[0])}\\right)`;
+          case 'NULLSPACE': return `\\ker ${base(args[0])}`;
+          case 'EIGENVALUES': return `\\lambda\\left(${go(args[0])}\\right)`;
+          case 'EIGENVECTORS': return `\\boldsymbol{v}\\left(${go(args[0])}\\right)`;
+          case 'CHARPOLY': return `\\det\\left(${go(args[0])} - \\lambda \\boldsymbol{I}\\right)`;
+          case 'MINPOLY': return `m_{${go(args[0])}}(\\lambda)`;
+          case 'JORDAN': return `\\boldsymbol{J}_{${go(args[0])}}`;
+          case 'SIGNATURE': return `\\operatorname{sig}\\left(${go(args[0])}\\right)`;
+          case 'ISSYMMETRIC': return `\\text{¿}${go(args[0])} = ${base(args[0])}^{\\mathsf{T}}\\text{?}`;
+          case 'ISINVERTIBLE': return `\\text{¿}\\det ${base(args[0])} \\neq 0\\text{?}`;
+          case 'ISORTHOGONAL': return `\\text{¿}${base(args[0])}^{\\mathsf{T}} ${go(args[0])} = \\boldsymbol{I}\\text{?}`;
+          case 'ISDIAGONALIZABLE': return `\\text{¿}${go(args[0])} \\text{ diagonalizable?}`;
+          case 'ISPOSDEF': return `\\text{¿}${go(args[0])} \\succ 0\\text{?}`;
           case 'MINVERSE': return `${base(args[0])}^{-1}`;
           case 'TRANSPOSE': return `${base(args[0])}^{\\mathsf{T}}`;
           // INDICE(M; i; j) is the entry M_{i,j}; a 0 takes the whole row or column (M_{•,j}).
