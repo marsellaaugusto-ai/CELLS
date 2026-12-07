@@ -28,7 +28,9 @@ export type Edit =
   /** Names a cell or column in the variable dictionary; null removes the entry. */
   | { type: 'setVar'; id: string; def: { symbol: string; label?: string } | null }
   /** Iterative calculation settings (formulas that depend on themselves). */
-  | { type: 'setCalc'; patch: NonNullable<Workbook['calc']> };
+  | { type: 'setCalc'; patch: NonNullable<Workbook['calc']> }
+  /** Back to an earlier version (from the history): its sheets and settings, this book's id and name. */
+  | { type: 'restore'; wb: Workbook };
 
 /** A cell with new text; mixed formats only make sense for the text they were made for. */
 function withRaw(prev: Cell | undefined, raw: string): Cell {
@@ -171,6 +173,8 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
     }
     case 'setCalc':
       return { ...wb, calc: { ...wb.calc, ...edit.patch } };
+    case 'restore':
+      return { ...edit.wb, id: wb.id, name: wb.name, updatedAt: wb.updatedAt };
     case 'unmerge':
       return updateSheet(wb, edit.sheetId, (s) => ({
         ...s,

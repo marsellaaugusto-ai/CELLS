@@ -10,6 +10,7 @@ export interface Release {
 }
 
 export const CHANGES: Release[] = [
+  { version: '1.6', date: '2026-12-07', what: 'Historial de versiones del libro (Archivo): automáticas mientras editás y con nombre; compararlas con ahora, volver a una (se deshace con Ctrl+Z) o abrirla como copia.' },
   { version: '1.5', date: '2026-12-07', what: 'Tamaño de toda la app (Vista), encabezado con el archivo, la fecha y la hora, y número de versión con sus novedades.' },
   { version: '1.4', date: '2026-12-07', what: 'Zoom y teclado como Excel y Google Sheets (10 % a 400 %, RePág por pantalla, Ctrl+A por bloque); hojas de hasta 1.048.576 filas y 16.384 columnas.' },
   { version: '1.3', date: '2026-12-07', what: 'Buscador con Ctrl+K: acciones, paneles, hojas, lienzos, ejemplos, funciones y celdas.' },

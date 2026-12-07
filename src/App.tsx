@@ -57,6 +57,7 @@ import {
 import { MODES, ModeHead, People, Rail, type ModeId, type Theme } from './components/ui';
 import { autoScale, css, setUiScale, type UiScalePref } from './uiScale';
 import { AppHeader, VersionBadge } from './components/AppHeader';
+import { useAutoVersions } from './components/History';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -448,6 +449,9 @@ export default function App() {
     setMembers([]);
     if (isOwner && supabase) listMembers(supabase, wb.id).then(setMembers).catch(() => setMembers([]));
   }, [isOwner, wb.id]);
+
+  // The book's history: a version as it was opened, then one every 10 minutes of editing.
+  useAutoVersions(wb, ready);
 
   // Iterative calculation goes on from the last result, so each recalculation converges further.
   const lastValues = useRef<Computed | undefined>(undefined);

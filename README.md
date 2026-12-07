@@ -166,6 +166,10 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Zoom** en la hoja (10 % a 400 %, como Excel) y en el esquema: − / +, Ctrl + Alt + más/menos, Ctrl + rueda o
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
   propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho.
+- **Historial de versiones** (Archivo): Cells guarda una versión sola al empezar a editar un libro y después como
+  mucho una cada 10 minutos (se van raleando con el tiempo: todas las del día, una por hora en la semana, una por día
+  antes); también se guardan con nombre. Cada una dice qué celdas cambiaron respecto de ahora y se puede volver a ella
+  (en un paso que Ctrl+Z deshace) o abrirla como copia. Quedan en este navegador.
 - **Tamaño de la app** (Vista): 75 % a 125 %, o Automático, que la achica en pantallas angostas para que entren los
   paneles; se suma al zoom de la hoja.
 - **Encabezado** con el nombre del archivo (clic para cambiarlo), la fecha y la hora; abajo a la derecha, la

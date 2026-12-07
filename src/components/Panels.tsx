@@ -30,6 +30,7 @@ import { allFormulas, finalFormulas, formulasIn, safeFileName } from '../equatio
 import { exportMany, exportPicture } from '../equations/exportDiagrams';
 import { download } from '../model/csv';
 import { UI_SCALES, type UiScalePref } from '../uiScale';
+import { HistoryCard } from './History';
 
 export interface ShowOptions {
   colHeads: boolean;
@@ -134,6 +135,7 @@ export function ArchivoPanel(p: PanelProps) {
           + Libro nuevo
         </button>
       </Card>
+      <HistoryCard wb={p.wb} edit={p.edit} openCopy={p.openExample} />
       <Card title={p.storeKind === 'cloud' ? 'Mis libros (en la nube)' : p.storeKind === 'shared' ? 'Libros de esta página' : 'Mis libros (en este navegador)'}>
         <div className="list">
           {p.books.map((b) => (

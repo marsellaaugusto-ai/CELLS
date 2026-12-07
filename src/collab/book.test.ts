@@ -20,6 +20,23 @@ function sync(a: Book, b: Book) {
 const cells = (b: Book) => b.snapshot.sheets[0].cells;
 
 describe('Book', () => {
+  it('restores an earlier version in one step, which Ctrl+Z undoes', () => {
+    const book = Book.fromWorkbook(base());
+    const sheetId = book.snapshot.sheets[0].id;
+    const then = JSON.parse(JSON.stringify(book.snapshot)) as Workbook;
+    book.newStep();
+    book.edit({ type: 'setCell', sheetId, key: 'A1', raw: '5' });
+    book.edit({ type: 'addSheet' });
+    book.newStep();
+    book.edit({ type: 'restore', wb: { ...then, name: 'otro nombre' } });
+    expect(book.snapshot.sheets).toHaveLength(1);
+    expect(cells(book).A1.raw).toBe('1');
+    expect(book.snapshot.name).toBe('Prueba');
+    book.undo();
+    expect(book.snapshot.sheets).toHaveLength(2);
+    expect(cells(book).A1.raw).toBe('5');
+  });
+
   it('keeps every book-wide setting, when opened and when edited (and undoes it)', () => {
     const wb: Workbook = {
       ...base(),
