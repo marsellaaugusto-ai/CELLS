@@ -19,6 +19,11 @@ describe('the command search', () => {
     expect(r[0].title).toBe('Nuevo lienzo');
   });
 
+  it('puts the exact name first, whatever the length of its arguments', () => {
+    const fns = [cmd('Función', 'PROMEDIOA'), cmd('Función', 'PROMEDIO(número1; [número2]; …)')];
+    expect(searchCommands(fns, 'promedio')[0].title).toBe('PROMEDIO(número1; [número2]; …)');
+  });
+
   it('finds by prefix, by word, by hint and keyword, accents aside', () => {
     expect(searchCommands(ALL, 'su').map((c) => c.title)).toEqual(['SUMA', 'SUMAR.SI']);
     expect(searchCommands(ALL, 'lienzo').map((c) => c.title)).toEqual(['Nuevo lienzo', 'Panel Gráficos']);

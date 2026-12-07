@@ -21,7 +21,7 @@ const ORDER: CommandGroup[] = ['Ir a', 'Acción', 'Panel', 'Hoja', 'Lienzo', 'Ej
 
 /**
  * The commands that match a query, best first. Every word of the query has to appear (case and
- * accents aside); a title that starts with the query comes first, then one where a word starts
+ * accents aside); the exact name comes first, then a title that starts with the query, then one where a word starts
  * with it, then the rest. Without a query: everything but the functions, which are hundreds.
  */
 export function searchCommands(all: Command[], query: string, limit = 40): Command[] {
@@ -34,7 +34,9 @@ export function searchCommands(all: Command[], query: string, limit = 40): Comma
     const title = plain(c.title);
     const text = `${title} ${plain(c.hint ?? '')} ${plain(c.keywords ?? '')}`;
     if (!words.every((w) => text.includes(w))) continue;
-    const score = title.startsWith(q) ? 0 : new RegExp(`(^|[\\s.(·])${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(title) ? 1 : title.includes(q) ? 2 : 3;
+    // The exact name first (PROMEDIO before PROMEDIOA), arguments aside.
+    const name = title.split('(')[0].trim();
+    const score = name === q ? -1 : title.startsWith(q) ? 0 : new RegExp(`(^|[\\s.(·])${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(title) ? 1 : title.includes(q) ? 2 : 3;
     scored.push({ c, score });
   }
   return scored
