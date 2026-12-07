@@ -231,3 +231,38 @@ test('moving and zooming as in Excel and Google Sheets', async ({ page }) => {
   await expect(page.locator('.tabs .tab[aria-current="page"]').first()).toHaveText(/Hoja 1/);
   expect(problems).toEqual([]);
 });
+
+test('typing into a selected block: Enter and Tab walk through it', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  const active = page.locator('.cell.active');
+  // B2:C3 selected from B2: the active cell is B2, and stays there while the block grows.
+  await cell(page, 'B2').click();
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(active).toHaveAttribute('data-key', 'B2');
+  await expect(page.locator('.formula .addr')).toHaveText('B2:C3');
+
+  // Enter goes down the column, then to the next one; the block stays selected.
+  for (const v of ['1', '2', '3', '4']) {
+    await page.keyboard.type(v);
+    await page.keyboard.press('Enter');
+  }
+  expect([await shown(page, 'B2'), await shown(page, 'B3'), await shown(page, 'C2'), await shown(page, 'C3')]).toEqual(['1', '2', '3', '4']);
+  await expect(active).toHaveAttribute('data-key', 'B2');
+  await expect(page.locator('.formula .addr')).toHaveText('B2:C3');
+
+  // Tab goes along the row; Shift+Tab back.
+  await page.keyboard.press('Tab');
+  await expect(active).toHaveAttribute('data-key', 'C2');
+  await page.keyboard.press('Tab');
+  await expect(active).toHaveAttribute('data-key', 'B3');
+  await page.keyboard.press('Shift+Tab');
+  await expect(active).toHaveAttribute('data-key', 'C2');
+
+  // An arrow leaves the block from the active cell.
+  await page.keyboard.press('ArrowDown');
+  await expect(active).toHaveAttribute('data-key', 'C3');
+  await expect(page.locator('.formula .addr')).toHaveText('C3');
+  expect(problems).toEqual([]);
+});

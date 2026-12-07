@@ -18,11 +18,9 @@ import { dataBars } from '../model/databars';
 import { colorScales } from '../model/colorScales';
 import { offsets, scrollToShow, windowOf } from './gridWindow';
 import { css } from '../uiScale';
+import { activeOf, stepInBlock, type Selection } from './selection';
 
-export interface Selection {
-  anchor: Pos;
-  focus: Pos;
-}
+export type { Selection } from './selection';
 
 export interface GridActions {
   select(sel: Selection): void;
@@ -121,7 +119,12 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   fillToRef.current = fillTo;
   const [resizing, setResizing] = useState<{ c: number; px: number } | null>(null);
   const rect = rectOf(sel.anchor, sel.focus);
-  const { r: ar, c: ac } = sel.focus;
+  // The active cell (where typing goes): where the selection started, or where Tab / Enter took it.
+  const { r: ar, c: ac } = activeOf(sel);
+  /** Where a move starts: the moving corner when the block grows (Shift), else the active cell. */
+  const from = (extend: boolean) => (extend ? sel.focus : activeOf(sel));
+  /** The selection after a move: the block grown to `p` (keeping its active cell), or just `p`. */
+  const moveTo = (p: Pos, extend: boolean): Selection => (extend ? { anchor: sel.anchor, focus: p, ...(sel.active ? { active: sel.active } : {}) } : { anchor: p, focus: p });
   const peerAt = new Map(peers.map((p) => [p.key, p]));
   const bars = useMemo(() => dataBars(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
   const scales = useMemo(() => colorScales(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
@@ -189,7 +192,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
 
   /** Ctrl+arrow, as in Excel: to the edge of the block of data, or to the next one, or to the sheet's edge. */
   function jump(dr: number, dc: number, extend: boolean) {
-    let { r, c } = sel.focus;
+    let { r, c } = from(extend);
     const inside = (rr: number, cc: number) => rr >= 0 && cc >= 0 && rr < sheet.rows && cc < sheet.cols;
     if (!inside(r + dr, c + dc)) return;
     if (used(r, c) && used(r + dr, c + dc)) {
@@ -198,12 +201,11 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       [r, c] = [r + dr, c + dc];
       while (inside(r + dr, c + dc) && !used(r, c)) [r, c] = [r + dr, c + dc];
     }
-    actions.select({ anchor: extend ? sel.anchor : { r, c }, focus: { r, c } });
+    actions.select(moveTo({ r, c }, extend));
   }
 
   function goTo(r: number, c: number, extend: boolean) {
-    const focus = { r: clamp(r, 0, sheet.rows - 1), c: clamp(c, 0, sheet.cols - 1) };
-    actions.select({ anchor: extend ? sel.anchor : focus, focus });
+    actions.select(moveTo({ r: clamp(r, 0, sheet.rows - 1), c: clamp(c, 0, sheet.cols - 1) }, extend));
   }
 
   /** The last row and column with something written. */
@@ -249,8 +251,9 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   }, []);
 
   // Bring the active cell into view, clear of the sticky headers and frozen panes.
-  useEffect(() => reveal(), [ar, ac]); // eslint-disable-line react-hooks/exhaustive-deps
-  function reveal() {
+  useEffect(() => reveal(sel.focus), [sel.focus.r, sel.focus.c]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => reveal({ r: ar, c: ac }), [ar, ac]); // eslint-disable-line react-hooks/exhaustive-deps
+  function reveal({ r: ar, c: ac }: Pos = activeOf(sel)) {
     const el = scrollRef.current;
     if (!el) return;
     const fr = Math.min(layout.frozen?.rows ?? 0, sheet.rows), fc = Math.min(layout.frozen?.cols ?? 0, sheet.cols);
@@ -307,25 +310,33 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
     const view = (across ? el.clientWidth : el.clientHeight) / zoom;
     const n = tracksPerScreen(starts, pos, view, across ? stuckLeft() : stuckTop());
     const count = across ? sheet.cols : sheet.rows;
-    const from = across ? sel.focus.c : sel.focus.r;
-    const to = clamp(from + dir * n, 0, count - 1);
-    const shift = (starts[to] - starts[from]) * zoom;
+    const start = from(extend);
+    const at = across ? start.c : start.r;
+    const to = clamp(at + dir * n, 0, count - 1);
+    const shift = (starts[to] - starts[at]) * zoom;
     if (across) el.scrollLeft += shift;
     else el.scrollTop += shift;
-    goTo(across ? sel.focus.r : to, across ? to : sel.focus.c, extend);
+    goTo(across ? start.r : to, across ? to : start.c, extend);
   }
 
   /** Ctrl+A, as in Excel: the block of data around the cell first, then the whole sheet. */
   function selectAll() {
-    const g = currentRegion(used, sel.focus.r, sel.focus.c, sheet.rows, sheet.cols);
+    const g = currentRegion(used, ar, ac, sheet.rows, sheet.cols);
     const all = block(0, 0, sheet.rows - 1, sheet.cols - 1);
     const same = g.r0 === rect.r0 && g.r1 === rect.r1 && g.c0 === rect.c0 && g.c1 === rect.c1;
     const single = g.r0 === g.r1 && g.c0 === g.c1;
     actions.select(same || single ? all : block(g.r0, g.c0, g.r1, g.c1));
   }
 
-  /** A block selected whole, with the active cell at its top-left (the view stays at its start). */
-  const block = (r0: number, c0: number, r1: number, c1: number): Selection => ({ anchor: { r: r1, c: c1 }, focus: { r: r0, c: c0 } });
+  /**
+   * A block selected whole (rows, columns, the region, the sheet): the active cell stays where it
+   * was when it's inside, else goes to the top-left; the view stays at the block's start.
+   */
+  const block = (r0: number, c0: number, r1: number, c1: number): Selection => ({
+    anchor: { r: r1, c: c1 },
+    focus: { r: r0, c: c0 },
+    active: ar >= r0 && ar <= r1 && ac >= c0 && ac <= c1 ? { r: ar, c: ac } : { r: r0, c: c0 },
+  });
 
   /** Ctrl + Alt + plus / minus: the zoom one step in or out (as in Excel). */
   function zoomKey(e: KeyboardEvent<HTMLDivElement>): boolean {
@@ -343,23 +354,21 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   }, [editing]);
 
   function move(dr: number, dc: number, extend: boolean) {
-    let r = sel.focus.r;
-    let c = sel.focus.c;
+    let { r, c } = from(extend);
     // Step over hidden rows/columns and the covered part of merged blocks, like Excel.
-    const from = mergeAt(r, c);
-    if (from) {
-      if (dr > 0) r = from.r1;
-      if (dc > 0) c = from.c1;
-      if (dr < 0) r = from.r0;
-      if (dc < 0) c = from.c0;
+    const merged = mergeAt(r, c);
+    if (merged) {
+      if (dr > 0) r = merged.r1;
+      if (dc > 0) c = merged.c1;
+      if (dr < 0) r = merged.r0;
+      if (dc < 0) c = merged.c0;
     }
     do {
       r = clamp(r + dr, 0, sheet.rows - 1);
       c = clamp(c + dc, 0, sheet.cols - 1);
     } while ((hiddenRows.has(r) && dr && r > 0 && r < sheet.rows - 1) || (hiddenCols.has(c) && dc && c > 0 && c < sheet.cols - 1));
     const m = mergeAt(r, c);
-    const focus = m ? { r: m.r0, c: m.c0 } : { r, c };
-    actions.select({ anchor: extend ? sel.anchor : focus, focus });
+    actions.select(moveTo(m ? { r: m.r0, c: m.c0 } : { r, c }, extend));
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -412,9 +421,14 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       case 'ArrowDown': e.preventDefault(); return move(1, 0, e.shiftKey);
       case 'ArrowLeft': e.preventDefault(); return move(0, -1, e.shiftKey);
       case 'ArrowRight': e.preventDefault(); return move(0, 1, e.shiftKey);
-      case 'Tab': e.preventDefault(); return move(0, e.shiftKey ? -1 : 1, false);
-      case 'Home': e.preventDefault(); return goTo(sel.focus.r, Math.min(frozen.cols, sheet.cols - 1), e.shiftKey);
-      case 'End': e.preventDefault(); return goTo(sel.focus.r, lastUsed().c, e.shiftKey);
+      case 'Tab': {
+        // In a selected block, Tab walks through it (Shift: backwards); otherwise it moves on.
+        e.preventDefault();
+        const walked = stepInBlock(sel, e.shiftKey ? 'left' : 'right');
+        return walked ? actions.select(walked) : move(0, e.shiftKey ? -1 : 1, false);
+      }
+      case 'Home': e.preventDefault(); return goTo(from(e.shiftKey).r, Math.min(frozen.cols, sheet.cols - 1), e.shiftKey);
+      case 'End': e.preventDefault(); return goTo(from(e.shiftKey).r, lastUsed().c, e.shiftKey);
       case 'PageDown': e.preventDefault(); return page(1, false, e.shiftKey);
       case 'PageUp': e.preventDefault(); return page(-1, false, e.shiftKey);
       case 'Escape': if (openGroup) { e.preventDefault(); actions.closeGroup(); } return;
@@ -619,12 +633,12 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                         editor.current?.commit('none');
                       }
                       dragging.current = true;
-                      actions.select({ anchor: e.shiftKey ? sel.anchor : { r, c }, focus: { r, c } });
+                      actions.select(moveTo({ r, c }, e.shiftKey));
                     }}
                     onMouseEnter={(e) => {
                       onHoverCell?.(key, e.currentTarget.getBoundingClientRect());
                       if (filling.current) setFillTo(fillTarget(filling.current, r, c));
-                      else if (dragging.current) actions.select({ anchor: sel.anchor, focus: { r, c } });
+                      else if (dragging.current) actions.select(moveTo({ r, c }, true));
                     }}
                     onDoubleClick={(e) => {
                       const g = groupAt(layout.groups, r, c);

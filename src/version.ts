@@ -10,6 +10,7 @@ export interface Release {
 }
 
 export const CHANGES: Release[] = [
+  { version: '1.9', date: '2026-12-07', what: 'Celda activa como en Excel: queda donde empezó la selección, y Enter y Tab recorren el bloque seleccionado para cargar datos seguidos.' },
   { version: '1.8', date: '2026-12-07', what: 'Modo ejercicio (Guía): el docente marca las celdas de respuesta con tolerancia y pista; el alumno las completa y las comprueba sin ver la solución.' },
   { version: '1.7', date: '2026-12-07', what: 'Grupos: bloques de celdas protegidos de cambios sin querer que siguen calculando; se abren con doble clic → Editar grupo.' },
   { version: '1.6', date: '2026-12-07', what: 'Historial de versiones del libro (Archivo): automáticas mientras editás y con nombre; compararlas con ahora, volver a una (se deshace con Ctrl+Z) o abrirla como copia.' },

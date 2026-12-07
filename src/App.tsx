@@ -62,6 +62,7 @@ import { blockedBy, groupAt, type CellGroup } from './model/groups';
 import { lockedText, makeGroup, ungroup } from './components/groupOps';
 import { ContextMenu } from './components/ContextMenu';
 import { checkExercise, studentBlocks } from './model/exercise';
+import { activeOf, stepInBlock } from './components/selection';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -456,8 +457,8 @@ export default function App() {
   }, [book, ready, store, me, pagePeople]);
 
   useEffect(() => {
-    providerRef.current?.moveCursor({ sheetId: sheet.id, r: sel.focus.r, c: sel.focus.c });
-  }, [sheet.id, sel.focus.r, sel.focus.c, book, ready, me]);
+    providerRef.current?.moveCursor({ sheetId: sheet.id, r: activeOf(sel).r, c: activeOf(sel).c });
+  }, [sheet.id, activeOf(sel).r, activeOf(sel).c, book, ready, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Who can edit this workbook (cloud only; the owner manages the list).
   const isOwner = store.kind === 'cloud' && !!userId && owner === userId;
@@ -530,13 +531,14 @@ export default function App() {
     const keys = [...rectKeys(rect)].filter((k) => /^=./.test(sheet.cells[k]?.raw ?? ''));
     return keys.map((key) => ({ sheetId: sheet.id, key }));
   }, [rect.r0, rect.r1, rect.c0, rect.c1, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
-  const activeKey = toKey(sel.focus.r, sel.focus.c);
+  const active = activeOf(sel);
+  const activeKey = toKey(active.r, active.c);
   const [groupMenu, setGroupMenu] = useState<{ group: CellGroup; x: number; y: number } | null>(null);
   const editedGroup = openGroup ? sheet.layout?.groups?.find((g) => g.id === openGroup) : undefined;
   // The group closes when the selection leaves it (or its sheet), as in a modeler.
   useEffect(() => {
-    if (openGroup && (!editedGroup || !inRect(editedGroup.rect, sel.focus.r, sel.focus.c))) setOpenGroup(null);
-  }, [openGroup, editedGroup, sel.focus.r, sel.focus.c]);
+    if (openGroup && (!editedGroup || !inRect(editedGroup.rect, active.r, active.c))) setOpenGroup(null);
+  }, [openGroup, editedGroup, active.r, active.c]);
   // Exercise mode: the answer cells, the check, and what a student can't write.
   const ex = sheet.exercise;
   const studentLocked = !!ex?.on && !ex.answers[activeKey];
@@ -556,7 +558,7 @@ export default function App() {
     );
   }, [ex, exResult]);
   const activeLocked = (() => {
-    const g = groupAt(sheet.layout?.groups, sel.focus.r, sel.focus.c);
+    const g = groupAt(sheet.layout?.groups, active.r, active.c);
     return g && g.id !== openGroup ? g : undefined;
   })();
   const activeRaw = sheet.cells[activeKey]?.raw ?? '';
@@ -600,7 +602,7 @@ export default function App() {
       setFormulaDraft(null);
     },
     startEdit: (initial) => {
-      const g = groupAt(sheet.layout?.groups, sel.focus.r, sel.focus.c);
+      const g = groupAt(sheet.layout?.groups, active.r, active.c);
       if (g && g.id !== openGroup) return notify(lockedText(g));
       if (studentLocked) return notify('En modo alumno solo se escriben las celdas de respuesta (las amarillas).');
       setEditing({ initial: initial ?? activeRaw });
@@ -608,7 +610,12 @@ export default function App() {
     commitEdit: (raw, move) => {
       if (raw !== activeRaw) edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw });
       setEditing(null);
-      const f = sel.focus;
+      // In a selected block, Enter and Tab walk through it (data entry), keeping it selected.
+      if (move !== 'none') {
+        const walked = stepInBlock(sel, move);
+        if (walked) return setSel(walked);
+      }
+      const f = activeOf(sel);
       const next =
         move === 'down' ? { r: Math.min(f.r + 1, sheet.rows - 1), c: f.c }
         : move === 'up' ? { r: Math.max(f.r - 1, 0), c: f.c }
@@ -712,7 +719,7 @@ export default function App() {
     setOpenGroup,
     exerciseResult: exResult,
     checkExercise: () => setExChecked(true),
-    selectRect: (g) => setSel({ anchor: { r: g.r1, c: g.c1 }, focus: { r: g.r0, c: g.c0 } }),
+    selectRect: (g) => setSel({ anchor: { r: g.r0, c: g.c0 }, focus: { r: g.r1, c: g.c1 } }),
     uiScale: uiScalePref,
     setUiScale: setUiScalePref,
     theme,
@@ -1336,7 +1343,7 @@ export default function App() {
             type="button"
             onClick={() => {
               const g = groupMenu.group.rect;
-              setSel({ anchor: { r: g.r1, c: g.c1 }, focus: { r: g.r0, c: g.c0 } });
+              setSel({ anchor: { r: g.r0, c: g.c0 }, focus: { r: g.r1, c: g.c1 } });
             }}
           >
             Seleccionar el grupo ({rectLabel(groupMenu.group.rect)})

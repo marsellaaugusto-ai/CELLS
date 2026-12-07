@@ -14,6 +14,9 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
   RePág/AvPág de a una pantalla (Alt+RePág/AvPág hacia los costados), Ctrl+A (primero el bloque de datos, después
   toda la hoja), Mayús+Espacio (la fila), Ctrl+Espacio (la columna), Ctrl+Retroceso (vuelve a mostrar la celda
   activa), Ctrl+AvPág/RePág o Alt+↓/↑ (hoja siguiente o anterior), Mayús+Enter y Mayús+Tab. AltGr escribe @, #, [ ]…
+- **Celda activa y selección**, como en Excel: la celda activa es donde empezó la selección (Mayús+flechas o
+  Mayús+clic agrandan el bloque sin moverla). Con un bloque seleccionado, Enter baja por cada columna y Tab avanza por
+  cada fila, dando la vuelta, sin perder la selección: sirve para cargar un bloque de datos de corrido.
 - Tamaño de hoja como Excel: hasta 1.048.576 filas y 16.384 columnas (A a XFD); «+ 50 filas» y «+ 10 columnas» al final.
 - Hojas largas fluidas: solo se dibujan las filas a la vista.
 - Más de 250 funciones. Acepta nombres en español (`SUMA`, `SI`, `BUSCARV`…) o en inglés, y `;` o `,` como separador.
