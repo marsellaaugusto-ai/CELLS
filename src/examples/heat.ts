@@ -13,7 +13,7 @@ export function heatPlate(): Workbook {
   const s = new SheetDraft('Placa');
   s.title('A1', 'Placa con calor · ecuación de Laplace');
   s.note('A2', 'Régimen permanente: ∂²T/∂x² + ∂²T/∂y² = 0. Con diferencias finitas, cada temperatura interior es el promedio de sus cuatro vecinas.');
-  s.note('A3', 'Consigna: el borde superior (C5) es un deslizador: reproducilo (Datos → Deslizadores, o clic derecho) y mirá cómo la placa sigue al borde. Cambiá los otros bordes (C6 a C8): ¿dónde está el punto más caliente? ¿Cuánto vale el centro?');
+  s.note('A3', 'Consigna: el borde superior (B5) es un deslizador: reproducilo (Explorar → Deslizadores, o clic derecho) y mirá cómo la placa sigue al borde. Cambiá los otros bordes (B6 a B8): ¿dónde está el punto más caliente? ¿Cuánto vale el centro?');
 
   const edges: [string, string, number][] = [
     ['Borde superior (°C)', 'T_sup', 100],
@@ -22,26 +22,26 @@ export function heatPlate(): Workbook {
     ['Borde derecho (°C)', 'T_der', 50],
   ];
   edges.forEach(([label, symbol, v], i) => {
-    s.set(at(4 + i, 0), label).set(at(4 + i, 2), v, { tint: 'teal', bold: true });
-    s.variable(at(4 + i, 2), symbol, label);
+    s.set(at(4 + i, 0), label).set(at(4 + i, 1), v, { tint: 'teal', bold: true });
+    s.variable(at(4 + i, 1), symbol, label);
   });
 
   // The plate: rows 10–25, columns C–X. The ring around it is the border.
   // The top edge is a slider: played, it heats from 0 to 100 °C and the plate follows it (each
   // step waits for the plate to settle: what is seen is the plate in balance with that edge).
-  s.slider('C5', { min: 0, max: 100, step: 1, mode: 'once', seconds: 8, wait: true });
+  s.slider('B5', { min: 0, max: 100, step: 1, mode: 'once', seconds: 8, wait: true });
 
   const r0 = 9, r1 = 24, c0 = 2, c1 = 23;
   for (let r = r0; r <= r1; r++)
     for (let c = c0; c <= c1; c++) {
       const raw =
-        r === r0 ? '=$C$5' : r === r1 ? '=$C$6' : c === c0 ? '=$C$7' : c === c1 ? '=$C$8' : stencil(r, c);
+        r === r0 ? '=$B$5' : r === r1 ? '=$B$6' : c === c0 ? '=$B$7' : c === c1 ? '=$B$8' : stencil(r, c);
       s.set(at(r, c), raw, FIELD);
     }
   const inside = `${at(r0 + 1, c0 + 1)}:${at(r1 - 1, c1 - 1)}`;
   s.variable(inside, 'T', 'Temperatura de la placa (°C)');
   s.conditional(`${at(r0, c0)}:${at(r1, c1)}`, HEAT_SCALE);
-  s.width(col(c0), col(c1), 40);
+  s.width('B', 'B', 110).width(col(c0), col(c1), 46);
 
   s.set(at(r1 + 2, 0), 'Temperatura media (°C)').set(at(r1 + 2, 4), `=PROMEDIO(${inside})`, { numFmtCode: '0.00', bold: true });
   s.set(at(r1 + 3, 0), 'Temperatura en el centro (°C)').set(at(r1 + 3, 4), `=${at((r0 + r1) >> 1, (c0 + c1) >> 1)}`, { numFmtCode: '0.00', bold: true });
@@ -54,11 +54,11 @@ export function hotDuct(): Workbook {
   const s = new SheetDraft('Conducto');
   s.title('A1', 'Conducto aislado con un caño caliente');
   s.note('A2', 'El caño (rojo) está a temperatura fija y la pared exterior también. En el aislante vale Laplace: cada celda es el promedio de sus vecinas.');
-  s.note('A3', 'Consigna: ¿cómo cambian las isotermas si movés el caño? Probá escribir =$C$6 en otras celdas para agrandarlo o ponerlo en otro lugar.');
-  s.set('A5', 'Pared exterior (°C)').set('C5', 20, { tint: 'teal', bold: true });
-  s.set('A6', 'Caño (°C)').set('C6', 150, { tint: 'red', bold: true });
-  s.variable('C5', 'T_ext', 'Temperatura de la pared exterior (°C)');
-  s.variable('C6', 'T_caño', 'Temperatura del caño (°C)');
+  s.note('A3', 'Consigna: ¿cómo cambian las isotermas si movés el caño? Probá escribir =$B$6 en otras celdas para agrandarlo o ponerlo en otro lugar.');
+  s.set('A5', 'Pared exterior (°C)').set('B5', 20, { tint: 'teal', bold: true });
+  s.set('A6', 'Caño (°C)').set('B6', 150, { tint: 'red', bold: true });
+  s.variable('B5', 'T_ext', 'Temperatura de la pared exterior (°C)');
+  s.variable('B6', 'T_caño', 'Temperatura del caño (°C)');
 
   const r0 = 8, n = 24, c0 = 2;
   const r1 = r0 + n - 1, c1 = c0 + n - 1;
@@ -68,13 +68,13 @@ export function hotDuct(): Workbook {
   for (let r = r0; r <= r1; r++)
     for (let c = c0; c <= c1; c++) {
       const wall = r === r0 || r === r1 || c === c0 || c === c1;
-      if (wall) s.set(at(r, c), '=$C$5', FIELD);
-      else if (inPipe(r, c)) s.set(at(r, c), '=$C$6', { ...FIELD, bold: true });
+      if (wall) s.set(at(r, c), '=$B$5', FIELD);
+      else if (inPipe(r, c)) s.set(at(r, c), '=$B$6', { ...FIELD, bold: true });
       else s.set(at(r, c), stencil(r, c), FIELD);
     }
   s.variable(`${at(r0 + 1, c0 + 1)}:${at(r1 - 1, c1 - 1)}`, 'T', 'Temperatura del aislante (°C)');
   s.conditional(`${at(r0, c0)}:${at(r1, c1)}`, HEAT_SCALE);
-  s.width(col(c0), col(c1), 34);
+  s.width('B', 'B', 110).width(col(c0), col(c1), 48);
   return workbook('Conducto con caño caliente', s);
 }
 
@@ -87,7 +87,7 @@ export function heatingBar(): Workbook {
   const s = new SheetDraft('Barra');
   s.title('A1', 'Una barra que se calienta · ecuación del calor en el tiempo');
   s.note('A2', 'Cada fila es un paso de tiempo: T(i, n+1) = T(i, n) + r·(T(i−1, n) − 2·T(i, n) + T(i+1, n)), con r = α·Δt/Δx². El calor entra por la izquierda y avanza fila a fila.');
-  s.note('A3', 'Consigna: reproducí los deslizadores (Datos → Deslizadores). ¿Qué pasa si r pasa de 0,5? ¿Cuántos pasos tarda el centro en llegar a la mitad?');
+  s.note('A3', 'Consigna: reproducí los deslizadores (Explorar → Deslizadores). ¿Qué pasa si r pasa de 0,5? ¿Cuántos pasos tarda el centro en llegar a la mitad?');
   const params: [string, string, number, string][] = [
     ['Extremo izquierdo (°C)', 'T_izq', 100, 'teal'],
     ['Extremo derecho (°C)', 'T_der', 20, 'teal'],
@@ -106,10 +106,10 @@ export function heatingBar(): Workbook {
   // Positions across (D…X, 21 nodes), time steps down (rows 12–72, n = 0…60).
   const c0 = 3, c1 = 23, r0 = 11, steps = 60;
   s.set(at(r0 - 1, 2), 'n \\ x', { bold: true, align: 'center' });
-  for (let c = c0; c <= c1; c++) s.set(at(r0 - 1, c), c - c0, { bold: true, align: 'center', fontSize: 8 });
+  for (let c = c0; c <= c1; c++) s.set(at(r0 - 1, c), c - c0, { bold: true, align: 'center' });
   for (let n = 0; n <= steps; n++) {
     const r = r0 + n;
-    s.set(at(r, 2), n, { align: 'center', fontSize: 8 });
+    s.set(at(r, 2), n, { align: 'center' });
     for (let c = c0; c <= c1; c++) {
       const raw = c === c0 ? '=$C$5' : c === c1 ? '=$C$6' : n === 0 ? '=$C$7' : `=${at(r - 1, c)}+$C$8*(${at(r - 1, c - 1)}-2*${at(r - 1, c)}+${at(r - 1, c + 1)})`;
       s.set(at(r, c), raw, FIELD);
@@ -117,7 +117,7 @@ export function heatingBar(): Workbook {
   }
   s.variable(`${at(r0 + 1, c0 + 1)}:${at(r0 + steps, c1 - 1)}`, 'T', 'Temperatura de la barra (°C)');
   s.conditional(`${at(r0, c0)}:${at(r0 + steps, c1)}`, HEAT_SCALE);
-  s.width(col(c0), col(c1), 34);
+  s.width(col(c0), col(c1), 44);
 
   // The profile at the step the slider shows.
   const pr = r0 + steps + 2;

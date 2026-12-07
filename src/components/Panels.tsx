@@ -31,10 +31,7 @@ import { exportMany, exportPicture } from '../equations/exportDiagrams';
 import { download } from '../model/csv';
 import type { UiScalePref } from '../uiScale';
 import { HistoryCard } from './History';
-import { GroupsCard } from './GroupsCard';
 import { UnitCard } from './UnitCard';
-import { GoalSeekCard } from './GoalSeekCard';
-import { SlidersCard } from './SlidersCard';
 
 export interface ShowOptions {
   colHeads: boolean;
@@ -291,10 +288,7 @@ export function DatosPanel(p: PanelProps) {
           </p>
         )}
       </Card>
-      <SlidersCard wb={p.wb} sheet={p.sheet} activeKey={p.activeKey} edit={p.edit} sliders={p.sliders} />
       <IterationCard {...p} />
-      <GoalSeekCard wb={p.wb} sheet={p.sheet} activeKey={p.activeKey} edit={p.edit} />
-      <GroupsCard sheet={p.sheet} rect={p.rect} edit={p.edit} openGroup={p.openGroup} setOpenGroup={p.setOpenGroup} selectRect={p.selectRect} />
       <Card title={`Ordenar ${rectLabel(p.rect)}`}>
         <div className="row">
           <button

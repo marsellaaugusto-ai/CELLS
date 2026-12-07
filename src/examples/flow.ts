@@ -46,7 +46,7 @@ export function carFlow(): Workbook {
     }
   s.variable(`${at(top + 1, inlet + 1)}:${at(road - 1, outlet - 1)}`, 'ψ', 'Función de corriente (m²/s)');
   s.conditional(`${at(top, inlet)}:${at(road, outlet)}`, HEAT_SCALE);
-  s.width(col(inlet), col(outlet), 28);
+  s.width(col(inlet), col(outlet), 36);
   s.set(at(road + 1, inlet + 18), 'RUTA (ψ = 0)', { color: '#8a8f98', fontSize: 9 });
   return workbook('Flujo sobre un auto', s);
 }
@@ -69,8 +69,8 @@ export function lidCavity(): Workbook {
 
   const n = 15, r0 = 10;
   const psi = 3, omega = psi + n + 1; // first column of each field (D and T)
-  s.set(at(r0 - 1, psi), 'ψ · función de corriente', { bold: true });
-  s.set(at(r0 - 1, omega), 'ω · vorticidad', { bold: true });
+  s.set(at(r0 - 1, psi), 'ψ · función de corriente', { bold: true }).wide(at(r0 - 1, psi), n);
+  s.set(at(r0 - 1, omega), 'ω · vorticidad', { bold: true }).wide(at(r0 - 1, omega), n);
   const P = (r: number, c: number) => at(r0 + r, psi + c);
   const W = (r: number, c: number) => at(r0 + r, omega + c);
   for (let r = 0; r < n; r++)
@@ -92,7 +92,7 @@ export function lidCavity(): Workbook {
   s.variable(`${W(1, 1)}:${W(n - 2, n - 2)}`, 'ω', 'Vorticidad');
   s.conditional(`${P(0, 0)}:${P(n - 1, n - 1)}`, { ...HEAT_SCALE, color: [...HEAT_SCALE.color].reverse() });
   s.conditional(`${W(1, 1)}:${W(n - 2, n - 2)}`, HEAT_SCALE);
-  s.width(col(psi), col(omega + n - 1), 40);
+  s.width(col(psi), col(omega + n - 1), 52);
   s.set(at(r0 + n + 1, 0), 'Centro del remolino: ψ mínima').set(at(r0 + n + 1, 5), `=MIN(${P(1, 1)}:${P(n - 2, n - 2)})`, { numFmtCode: '0.0000', bold: true });
   return workbook('Cavidad (Navier–Stokes)', s);
 }

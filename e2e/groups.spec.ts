@@ -11,10 +11,10 @@ test('a group keeps calculating, holds back edits, and opens with a double click
   await type(page, 'B1', '=A1*10');
   await type(page, 'B2', '=B1+1');
 
-  // Group B1:B2 from the Datos panel.
+  // Group B1:B2 from the Enseñar panel.
   await cell(page, 'B1').click();
   await page.keyboard.press('Shift+ArrowDown');
-  await rail(page, 'Datos');
+  await rail(page, 'Enseñar');
   const card = page.locator('.card', { hasText: 'Grupos' });
   await card.getByLabel('Nombre del grupo').fill('Cálculo');
   await card.getByRole('button', { name: 'Agrupar B1:B2' }).click();

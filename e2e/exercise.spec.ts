@@ -15,7 +15,7 @@ test('the teacher prepares an exercise and the student solves it', async ({ page
   await type(page, 'B3', '=B1*B2');
 
   await cell(page, 'B3').click();
-  await rail(page, 'Guía');
+  await rail(page, 'Enseñar');
   const card = page.locator('.card', { hasText: 'Ejercicio para alumnos' });
   await card.getByRole('button', { name: 'Marcar B3 como respuesta' }).click();
   await card.getByLabel('Pista para B3').fill('base por altura');

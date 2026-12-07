@@ -38,17 +38,6 @@ export interface CommandContext {
   activeKey: string;
 }
 
-const PANEL_HINTS: Partial<Record<ModeId, string>> = {
-  guia: 'Ejemplos y cómo empezar',
-  archivo: 'Abrir Excel o CSV, descargar, mis libros',
-  datos: 'Ordenar, filtrar, cálculo iterativo',
-  formato: 'Colores, bordes, números, combinar celdas',
-  formulas: 'Todas las funciones, por tema',
-  graficos: 'Gráficos y lienzos de funciones',
-  ecuacion: 'El esquema de variables y fórmulas',
-  conectar: 'Guardar en la nube y editar con otros',
-  vista: 'Tema, espaciado, encabezados',
-};
 
 export function buildCommands(x: CommandContext): Command[] {
   const out: Command[] = [
@@ -60,7 +49,7 @@ export function buildCommands(x: CommandContext): Command[] {
     { id: 'csv', group: 'Acción', title: 'Descargar la hoja como CSV', keywords: 'exportar', run: x.exportCsv },
     { id: 'open', group: 'Acción', title: 'Abrir un archivo de Excel o CSV', keywords: 'importar xlsx', run: () => x.openPanel('archivo') },
     { id: 'notation', group: 'Acción', title: 'Mostrar u ocultar la notación', hint: 'La fórmula escrita como matemática', keywords: 'latex katex', run: x.toggleNotation },
-    { id: 'seek', group: 'Acción', title: 'Buscar objetivo', hint: 'Qué valor de un dato hace que una fórmula llegue a un número', keywords: 'goal seek despejar solver objetivo', run: () => x.openPanel('datos') },
+    { id: 'seek', group: 'Acción', title: 'Buscar objetivo', hint: 'Qué valor de un dato hace que una fórmula llegue a un número', keywords: 'goal seek despejar solver objetivo', run: () => x.openPanel('explorar') },
     { id: 'theme', group: 'Acción', title: 'Cambiar entre tema claro y oscuro', keywords: 'modo noche dia', run: x.toggleTheme },
   ];
   out.push({ id: 'group', group: 'Acción', title: `Agrupar ${x.selection}`, hint: 'Protege las celdas de cambios sin querer; siguen calculando', keywords: 'grupo proteger bloquear congelar', run: x.makeGroup });
@@ -70,7 +59,7 @@ export function buildCommands(x: CommandContext): Command[] {
     out.push({ id: `edit:${g.id}`, group: 'Acción', title: `Editar el grupo ${g.name}`, hint: rectLabel(g.rect), keywords: 'grupo abrir', run: () => x.editGroup(g) });
     out.push({ id: `ungroup:${g.id}`, group: 'Acción', title: `Desagrupar ${g.name}`, hint: rectLabel(g.rect), keywords: 'grupo quitar', run: () => x.ungroup(g) });
   }
-  for (const m of MODES) out.push({ id: m.id, group: 'Panel', title: `Panel ${m.label}`, hint: PANEL_HINTS[m.id], run: () => x.openPanel(m.id) });
+  for (const m of MODES) out.push({ id: m.id, group: 'Panel', title: `Panel ${m.label}`, hint: m.about, run: () => x.openPanel(m.id) });
   for (const s of x.wb.sheets) {
     if (s.id !== x.sheetId) out.push({ id: s.id, group: 'Hoja', title: `Hoja ${s.name}`, run: () => x.setSheet(s.id) });
     (s.layout?.canvases ?? []).forEach((c, i) =>

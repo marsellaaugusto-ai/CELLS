@@ -233,6 +233,16 @@ export function applyStructure(wb: Workbook, ch: StructureChange): Workbook {
         const idx = moveIndex(colIndex(where.slice(4)), ch);
         return idx === null ? [] : [[`${sid}!col:${colName(idx)}`, v]];
       }
+      if (where.startsWith('row:')) {
+        if (!rows) return [[id, v]];
+        const idx = moveIndex(Number(where.slice(4)) - 1, ch);
+        return idx === null ? [] : [[`${sid}!row:${idx + 1}`, v]];
+      }
+      if (where.startsWith('blk:')) {
+        const [a, b] = where.slice(4).split(':').map(parseKey);
+        const moved = moveRect({ r0: a.r, c0: a.c, r1: b.r, c1: b.c }, ch);
+        return moved ? [[`${sid}!blk:${toKey(moved.r0, moved.c0)}:${toKey(moved.r1, moved.c1)}`, v]] : [];
+      }
       const { r, c } = parseKey(where);
       const idx = moveIndex(rows ? r : c, ch);
       return idx === null ? [] : [[`${sid}!${rows ? toKey(idx, c) : toKey(r, idx)}`, v]];

@@ -6,7 +6,7 @@ import type { Edit } from '../state/workbook';
 import { notify } from './Notices';
 import { Card } from './ui';
 
-// Datos → Buscar objetivo: "that this cell is worth this, changing that cell", as Excel's goal
+// Explorar → Buscar objetivo: "that this cell is worth this, changing that cell", as Excel's goal
 // seek. The answer is written into the changing cell in one step (Ctrl+Z undoes it).
 
 /** "B3" on the current sheet or "Hoja 2!B3" / "'Hoja 2'!B3" on another. */

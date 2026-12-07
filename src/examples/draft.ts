@@ -134,5 +134,5 @@ export const HEAT_SCALE = {
   color: [{ argb: 'FF2C7BB6' }, { argb: 'FFFFFFBF' }, { argb: 'FFD7191C' }],
 };
 
-/** Small square cells for a field, with one decimal. */
-export const FIELD: CellFormat = { numFmtCode: '0.0', fontSize: 8, align: 'center' };
+/** Cells for a field, with one decimal: small, but with a type size that still reads. */
+export const FIELD: CellFormat = { numFmtCode: '0.0', fontSize: 10, align: 'center' };

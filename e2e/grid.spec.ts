@@ -273,7 +273,7 @@ test('goal seek: the value of a cell that makes a formula reach a target, undoab
   await type(page, 'A1', '10');
   await type(page, 'A2', '=A1^2+1');
   await cell(page, 'A2').click();
-  await page.locator('button.rail-btn', { hasText: 'Datos' }).first().click();
+  await page.locator('button.rail-btn', { hasText: 'Explorar' }).first().click();
   const card = page.locator('.card', { hasText: 'Buscar objetivo' });
   await card.getByLabel('Valor buscado').fill('50');
   await card.getByLabel('Celda que cambia').fill('A1');

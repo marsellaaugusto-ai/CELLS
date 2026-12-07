@@ -87,7 +87,7 @@ export function trussBridge(): Workbook {
       s.set(
         at(k0 + i, 7 + j),
         `=SI(O(${c}$${k0 - 1}=1;$F${R}=1);SI(${c}$${k0 - 2}=$E${R};1;0);SUMAPRODUCTO(${kCol};INDICE(${B};0;$E${R});INDICE(${B};0;${c}$${k0 - 2})))`,
-        { numFmtCode: '0', fontSize: 9 },
+        { numFmtCode: '0' },
       );
     }
   s.variable(`H${k0 - 2}:Q${k0 - 2}`, 'n_gdl', 'Número de grado de libertad');
@@ -135,7 +135,7 @@ export function trussBridge(): Workbook {
     const steps = Math.max(Math.abs(q.r - p.r), Math.abs(q.c - p.c));
     for (let t = 0; t <= steps; t++) {
       const r = Math.round(p.r + ((q.r - p.r) * t) / steps), c = Math.round(p.c + ((q.c - p.c) * t) / steps);
-      s.set(at(r, c), `=$R$${b0 + i + 1}`, { numFmtCode: '0', fontSize: 8, align: 'center' });
+      s.set(at(r, c), `=$R$${b0 + i + 1}`, { numFmtCode: '0', align: 'center' });
     }
   });
   s.conditional(`${at(d0, 2)}:${at(d0 + 6, 26)}`, forceScale);

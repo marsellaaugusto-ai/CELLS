@@ -67,7 +67,7 @@ for (const v of VARIANTS) {
       await expect(page.locator('.equation-dag, .formula-dag').first()).toBeVisible({ timeout: 10_000 });
 
       // Explore: which height gives an area of 18.
-      await panel(page, 'Datos');
+      await panel(page, 'Explorar');
       const seek = page.locator('.card', { hasText: 'Buscar objetivo' });
       await tap(page, seek.getByLabel('Valor buscado'));
       await page.keyboard.type('18');
@@ -103,24 +103,35 @@ for (const v of VARIANTS) {
   });
 }
 
-test('a long run of random clicks leaves no error (seed 7)', async ({ page }) => {
-  test.setTimeout(120_000);
-  const problems = await openApp(page);
-  // A small generator with a seed, so a failure can be repeated exactly.
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-  const size = page.viewportSize()!;
-  page.on('download', (d) => void d.cancel());
-  page.on('filechooser', () => {});
-  for (let i = 0; i < 250; i++) {
-    const x = Math.floor(rnd() * size.width), y = Math.floor(rnd() * size.height);
-    const r = rnd();
-    if (r < 0.1) await page.mouse.click(x, y, { button: 'right' });
-    else if (r < 0.2) await page.mouse.dblclick(x, y);
-    else if (r < 0.25) await page.keyboard.press('Escape');
-    else await page.mouse.click(x, y);
-    // Let the page answer before the next click.
-    if (i % 25 === 0) await page.waitForTimeout(50);
-  }
-  expect(problems).toEqual([]);
-});
+// The seed 7 runs on every push; CELLS_SEEDS="1,2,3" runs others, to look for new bugs.
+const SEEDS = (process.env.CELLS_SEEDS ?? '7').split(',').map(Number);
+for (const start of SEEDS) {
+  test(`a long run of random clicks, drags and keys leaves no error (seed ${start})`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const problems = await openApp(page);
+    // A small generator with a seed, so a failure can be repeated exactly.
+    let seed = start;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const size = page.viewportSize()!;
+    page.on('download', (d) => void d.cancel());
+    page.on('filechooser', () => {});
+    const keys = ['Escape', 'Enter', 'Tab', 'ArrowDown', 'Delete', 'Control+z', 'Control+y', '1', '='];
+    for (let i = 0; i < 250; i++) {
+      const x = Math.floor(rnd() * size.width), y = Math.floor(rnd() * size.height);
+      const r = rnd();
+      if (r < 0.1) await page.mouse.click(x, y, { button: 'right' });
+      else if (r < 0.2) await page.mouse.dblclick(x, y);
+      else if (r < 0.3) await page.keyboard.press(keys[Math.floor(rnd() * keys.length)]);
+      else if (r < 0.35) {
+        // A drag, a little to the right and down.
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 60 * rnd(), y + 60 * rnd(), { steps: 4 });
+        await page.mouse.up();
+      } else await page.mouse.click(x, y);
+      // Let the page answer before the next click.
+      if (i % 25 === 0) await page.waitForTimeout(50);
+    }
+    expect(problems).toEqual([]);
+  });
+}

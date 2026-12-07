@@ -117,7 +117,8 @@ button { cursor: pointer; }
   overflow-y: auto;
 }
 .rail-btn {
-  min-height: 64px; border: 0; border-radius: 10px; background: transparent;
+  /* Eleven panels: the buttons shrink on short screens so the theme button stays in view. */
+  flex: 0 1 64px; min-height: 46px; border: 0; border-radius: 10px; background: transparent;
   color: var(--muted); font-size: 11px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
 }
@@ -144,7 +145,7 @@ button { cursor: pointer; }
 @media (max-width: 900px) {
   .app { flex-wrap: wrap; height: auto; min-height: 100%; }
   .rail { flex: 1 1 100%; flex-direction: row; overflow-x: auto; padding: 6px; }
-  .rail-btn { min-width: 72px; min-height: 56px; }
+  .rail-btn { flex: 0 0 auto; min-width: 72px; min-height: 56px; }
   .panel { flex: 1 1 100%; overflow: visible; order: 3; }
   .main { flex: 1 1 100%; height: 80vh; order: 2; }
 }
@@ -381,7 +382,7 @@ button { cursor: pointer; }
 
 /* ---------- view options ---------- */
 .rail-spacer { flex: 1; }
-.theme-btn { min-height: 44px; }
+.theme-btn { flex: 0 0 44px; min-height: 44px; }
 .choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .choice button {
   border: 1px solid var(--line); border-radius: 10px; background: transparent; padding: 8px 4px 6px;
@@ -1033,13 +1034,10 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
 :root { --slider: #2bb5c9; }
 :root[data-theme='light'] { --slider: #12808f; }
 .cell.slider { padding-left: 24px; }
-/* A wave on the four sides: a band of the slider's colour, cut by four wave masks. */
-.slider-wave {
-  position: absolute; inset: 1px; pointer-events: none; background: var(--slider); border-radius: 3px;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") top left / 12px 6px repeat-x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") bottom left / 12px 6px repeat-x,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='12' viewBox='0 0 6 12'%3E%3Cpath d='M3 0 Q0 3 3 6 T3 12' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") top left / 6px 12px repeat-y, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='12' viewBox='0 0 6 12'%3E%3Cpath d='M3 0 Q0 3 3 6 T3 12' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") top right / 6px 12px repeat-y;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") top left / 12px 6px repeat-x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 3 Q3 0 6 3 T12 3' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") bottom left / 12px 6px repeat-x,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='12' viewBox='0 0 6 12'%3E%3Cpath d='M3 0 Q0 3 3 6 T3 12' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") top left / 6px 12px repeat-y, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='12' viewBox='0 0 6 12'%3E%3Cpath d='M3 0 Q0 3 3 6 T3 12' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") top right / 6px 12px repeat-y;
+/* A continuous line all round the cell, in the slider's colour. */
+.slider-frame {
+  position: absolute; inset: 1px; pointer-events: none;
+  border: 2px solid var(--slider); border-radius: 3px;
 }
 .slider-run {
   position: absolute; left: 0; top: 0; bottom: 0; pointer-events: none;
@@ -1066,3 +1064,19 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
 .slider-props .slider-wait { flex-direction: row; }
 .slider-props .pill { grid-column: 1 / -1; justify-self: start; }
 .cell.slider.narrow { padding-left: var(--cell-pad); }
+
+/* One line under a panel's title: what the panel is for. */
+.mode-about { margin: -4px 4px 0; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+
+/* ---------- the first time ---------- */
+.welcome-back { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 16px; }
+.welcome { width: min(640px, 100%); background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4); padding: 22px 22px 18px; }
+.welcome h2 { margin: 0 0 14px; font-size: 20px; }
+.welcome-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.welcome-choice { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--well); color: var(--text); font: inherit; cursor: pointer; }
+.welcome-choice:hover, .welcome-choice:focus-visible { border-color: #4b9ff0; outline: none; }
+.welcome-choice span { color: var(--muted); font-size: 13px; }
+.welcome-flow-title { margin: 18px 0 8px; color: var(--muted); font-size: 13px; }
+.welcome-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.welcome-flow li { display: flex; align-items: center; gap: 4px; }
+.welcome-flow svg { width: 14px; height: 13px; }

@@ -739,7 +739,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                       <>
                         {/* While it plays, a band crosses the cell from the minimum to the maximum. */}
                         {sl.playing && <span className="slider-run" style={{ width: `${sl.pos * 100}%` }} aria-hidden="true" />}
-                        <span className="slider-wave" aria-hidden="true" />
+                        <span className="slider-frame" aria-hidden="true" />
                         {slWide && <button
                           type="button"
                           className="slider-play"

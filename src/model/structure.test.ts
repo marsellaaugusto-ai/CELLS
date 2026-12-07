@@ -62,4 +62,11 @@ describe('the book after inserting or deleting', () => {
     expect(wb.sheets[0].layout?.groups).toEqual([]);
     expect(wb.sheets[0].rows).toBe(19);
   });
+
+  it('variables of a cell, a column, a row and a block follow (a bug the random clicks found)', () => {
+    const wb = { ...book(), vars: { 's1!B2': { symbol: 'a' }, 's1!col:C': { symbol: 'c' }, 's1!row:4': { symbol: 'r' }, 's1!blk:B3:D6': { symbol: 'T' } } };
+    expect(Object.keys(applyStructure(wb, ins('row', 1)).vars!).sort()).toEqual(['s1!B3', 's1!blk:B4:D7', 's1!col:C', 's1!row:5']);
+    expect(Object.keys(applyStructure(wb, ins('col', 0)).vars!).sort()).toEqual(['s1!C2', 's1!blk:C3:E6', 's1!col:D', 's1!row:4']);
+    expect(Object.keys(applyStructure(wb, del('col', 1, 3)).vars!)).toEqual(['s1!row:4']);
+  });
 });

@@ -29,6 +29,7 @@ import { CanvasTab, RightPanel, SheetCanvases, saveCanvas, tabCanvases, type Can
 import { canvasTitle, type CanvasSpec } from './canvas/types';
 import { starterCanvas } from './canvas/starter';
 import { CommandPalette } from './components/CommandPalette';
+import { Welcome, type WelcomeChoice } from './components/Welcome';
 import { buildCommands } from './components/appCommands';
 import { DEFAULT_LINES, type LineOptions } from './equations/lines';
 import { exportPicture, fitZoom } from './equations/exportDiagrams';
@@ -67,6 +68,8 @@ import { hasUnits, inferUnits } from './units/infer';
 import { CellMenu, structureEdit, type MenuOn } from './components/CellMenu';
 import { useSliders, withOverrides } from './components/useSliders';
 import { sliderFor } from './components/SlidersCard';
+import { ExplorePanel } from './components/ExplorePanel';
+import { TeachPanel } from './components/TeachPanel';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -79,7 +82,9 @@ const PANELS = {
   formulas: FormulasPanel,
   graficos: GraficosPanel,
   ecuacion: EcuacionPanel,
+  explorar: ExplorePanel,
   conectar: ConectarPanel,
+  ensenar: TeachPanel,
   vista: VistaPanel,
 };
 
@@ -237,6 +242,8 @@ export default function App() {
   const [sel, setSel] = useState<Selection>({ anchor: { r: 0, c: 0 }, focus: { r: 0, c: 0 } });
   const [editing, setEditing] = useState<{ initial: string } | null>(null);
   const [mode, setMode] = useState<ModeId>(() => (authNotice ? 'conectar' : 'datos'));
+  // The first time in this browser: how to start (empty, a file, an example).
+  const [welcome, setWelcome] = useState(() => !authNotice && !readPref('cells:welcomed', false));
   const [show, setShowState] = useState<ShowOptions>(() => ({ ...DEFAULT_SHOW, ...readPref('cells:show', {}) }));
   const setShow = (next: ShowOptions) => {
     setShowState(next);
@@ -956,7 +963,7 @@ export default function App() {
       />
 
       <aside className="panel" aria-label={`Panel ${m.label}`}>
-        <ModeHead index={modeIndex + 1} label={m.label} onCollapse={() => setPanelOpen(false)} />
+        <ModeHead index={modeIndex + 1} label={m.label} about={m.about} onCollapse={() => setPanelOpen(false)} />
         <Panel {...panelProps} />
       </aside>
       {panelOpen ? (
@@ -1468,6 +1475,19 @@ export default function App() {
             Desagrupar
           </button>
         </ContextMenu>
+      )}
+      {welcome && (
+        <Welcome
+          onFile={(file) => void openFile(file)}
+          onChoose={(choice: WelcomeChoice) => {
+            writePref('cells:welcomed', true);
+            setWelcome(false);
+            if (choice === 'example' || choice === 'file') {
+              setMode(choice === 'example' ? 'guia' : 'archivo');
+              setPanelOpen(true);
+            }
+          }}
+        />
       )}
       {paletteOpen && <CommandPalette commands={commands} goToCell={goToCell} onClose={() => setPaletteOpen(false)} />}
     </div>

@@ -7,7 +7,7 @@ import { notify } from './Notices';
 import { Card } from './ui';
 import { allSliders, type useSliders } from './useSliders';
 
-// Datos → Deslizadores: make the active cell a slider, and every slider of the book with its
+// Explorar → Deslizadores: make the active cell a slider, and every slider of the book with its
 // handle, its play button and its properties (range, step, mode, duration).
 
 type Sliders = ReturnType<typeof useSliders>;

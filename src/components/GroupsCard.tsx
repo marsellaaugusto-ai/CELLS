@@ -6,7 +6,7 @@ import { notify } from './Notices';
 import { makeGroup, renameGroup, ungroup } from './groupOps';
 import { Card } from './ui';
 
-// Datos → Grupos: protect a block of cells from accidental changes (it keeps calculating), and
+// Enseñar → Grupos: protect a block of cells from accidental changes (it keeps calculating), and
 // the list of the sheet's groups, each to edit, select, rename or undo.
 
 export function GroupsCard({ sheet, rect, edit, openGroup, setOpenGroup, selectRect }: {

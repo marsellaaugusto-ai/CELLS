@@ -19,7 +19,7 @@ test('a slider played from its cell moves what reads it, and stops where it is',
   await expect(cell(page, 'B1')).toHaveClass(/slider/);
 
   // Its properties: from 0 to 100, one pass in 2 seconds, once.
-  await rail(page, 'Datos');
+  await rail(page, 'Explorar');
   const card = page.locator('.card', { hasText: 'Deslizadores' });
   await card.getByRole('button', { name: 'Propiedades de B1' }).click();
   for (const [label, v] of [['Máximo', '100'], ['Paso (0 = continuo)', '1'], ['Segundos por pasada', '2']]) {
@@ -60,7 +60,7 @@ test('the heat examples come with sliders, and their plates follow them', async 
   await rail(page, 'Guía');
   await page.locator('.guide-example', { hasText: 'avanza' }).getByRole('button', { name: 'Abrir' }).click();
   await expect(cell(page, 'C5')).toHaveClass(/slider/);
-  await rail(page, 'Datos');
+  await rail(page, 'Explorar');
   await page.getByRole('button', { name: '▶ Reproducir todos' }).click();
   await expect(page.locator('.cell.slider.playing')).toHaveCount(3);
   const before = await cell(page, 'D12').innerText();

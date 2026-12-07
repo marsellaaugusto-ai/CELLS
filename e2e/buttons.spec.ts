@@ -60,7 +60,7 @@ test('every button in the side panels can be pressed', async ({ page }) => {
   await openExample(page, 'La secante que se vuelve');
   // Buttons that open files, leave the book or remove things are left alone.
   const skip = /borrar|eliminar|nuevo|libro|salir|sesión|descargar|exportar|xlsx|csv|json|png|pdf|abrir|imprimir|invitar|quitar|conectar|enviar|entrar|cerrar|deshacer|rehacer|cancelar|ocultar|»|«|×/i;
-  for (const panel of ['Datos', 'Formato', 'Fórmulas', 'Gráficos', 'Ecuación', 'Vista']) {
+  for (const panel of ['Datos', 'Explorar', 'Formato', 'Fórmulas', 'Gráficos', 'Ecuación', 'Enseñar', 'Vista']) {
     await page.locator('button.rail-btn', { hasText: panel }).first().click();
     const buttons = page.locator('aside.panel button:visible');
     const n = await buttons.count();

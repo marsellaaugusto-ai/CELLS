@@ -10,7 +10,8 @@ export interface Release {
 }
 
 export const CHANGES: Release[] = [
-  { version: '2.4', date: '2026-12-07', what: 'Deslizadores en celdas: ida y vuelta, repetir o una vez, con borde en onda y una barra que avanza mientras corren; la placa con calor y un ejemplo nuevo de la barra que se calienta en el tiempo.' },
+  { version: '2.5', date: '2026-12-07', what: 'Los paneles en el orden del trabajo, con una línea que dice para qué es cada uno; paneles nuevos Explorar (deslizadores, buscar objetivo) y Enseñar (grupos, ejercicios); una bienvenida la primera vez; ejemplos con números más grandes.' },
+  { version: '2.4', date: '2026-12-07', what: 'Deslizadores en celdas: ida y vuelta, repetir o una vez, con un borde de color y una barra que avanza mientras corren; la placa con calor y un ejemplo nuevo de la barra que se calienta en el tiempo.' },
   { version: '2.3', date: '2026-12-07', what: 'Insertar y eliminar filas y columnas (las fórmulas de todo el libro siguen, como en Excel), menú de clic derecho, y seleccionar filas y columnas enteras con un clic en su número o su letra.' },
   { version: '2.2', date: '2026-12-07', what: 'Buscar objetivo (Datos): qué valor de un dato hace que una fórmula llegue a un número. AMORTIZACION: el cuadro de un préstamo (francés o alemán). Unidades también en la barra de notación.' },
   { version: '2.1', date: '2026-12-07', what: 'Funciones nuevas: TASA, TIR, TIR.NO.PER, PAGOINT, PAGOPRIN, NPER, amortizaciones (SLN, DB, DDB, SYD), FILTRAR, ORDENAR, UNICOS, PRUEBA.T, ESTIMACION.LINEAL, INTERPOLAR e INTERPOLAR.DOBLE.' },

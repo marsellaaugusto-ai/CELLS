@@ -3,8 +3,12 @@ import { expect, type Locator, type Page } from '@playwright/test';
 // What the end-to-end tests share: opening the app, a new book or an example, reaching cells,
 // and pressing a button the slow way a person does (press, a moment, release).
 
-/** Opens the app and collects what goes wrong in the page (errors, alert/confirm dialogs). */
-export async function openApp(page: Page): Promise<string[]> {
+/**
+ * Opens the app and collects what goes wrong in the page (errors, alert/confirm dialogs). The
+ * first-time welcome is taken as seen unless `welcome` is true.
+ */
+export async function openApp(page: Page, { welcome = false } = {}): Promise<string[]> {
+  if (!welcome) await page.addInitScript(() => localStorage.setItem('cells:welcomed', 'true'));
   const problems: string[] = [];
   page.on('pageerror', (e) => problems.push(`error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text().slice(0, 200)}`));
