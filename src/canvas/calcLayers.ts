@@ -11,83 +11,23 @@ import { convergenceRadius, derivative, euler, integral, polarArea, polarSectors
 import { show } from './format';
 import type { Pt } from './maps';
 import type { Layer } from './types';
+import { boxOf, empty, err, polyText, pt, samples, type CalcDraw, type CalcFact, type CalcReady } from './calcDraw';
+import { isLinalg, prepareLinalg } from './linalgLayers';
 
-export interface CalcFact {
-  label: string;
-  value: string;
-}
-
-/** What a calculus layer draws. Lines are a·x + b·y = c across the whole view. */
-export interface CalcDraw {
-  /** The function, sampled over the view (dashed when it is the reference, as f beside Taylor's Pₙ). */
-  graph?: Fn;
-  graphDashed?: boolean;
-  /** Taylor's polynomial, sampled over the view. */
-  approx?: Fn;
-  curve?: { fx: Fn; fy: Fn; t0: number; t1: number };
-  field?: Slope;
-  fills: Pt[][];
-  paths: { pts: Pt[]; dash?: boolean }[];
-  lines: { a: number; b: number; c: number; dash?: boolean }[];
-  dots: { p: Pt; label?: string; hollow?: boolean }[];
-}
-
-export interface CalcReady {
-  kind: 'calc';
-  layer: Layer;
-  tool: CalcKind;
-  draw: CalcDraw;
-  facts: CalcFact[];
-  /** The part of the plane worth showing. */
-  box: [number, number, number, number];
-}
-
-const empty = (): CalcDraw => ({ fills: [], paths: [], lines: [], dots: [] });
-
-/** Differences and errors: small numbers stay readable (3,2e-12, not 0). */
-const err = (v: number) => (v === 0 ? '0' : Math.abs(v) < 1e-4 ? v.toExponential(1).replace('.', ',') : show(v));
-const pt = (x: number, y: number) => `(${show(x)}; ${show(y)})`;
-
-/** The box around some points, with a margin. */
-function boxOf(pts: Pt[]): [number, number, number, number] {
-  const ok = pts.filter((p) => p.every(Number.isFinite));
-  if (!ok.length) return [-5, 5, -5, 5];
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const [x, y] of ok) {
-    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-  }
-  const mx = Math.max(0.5, (x1 - x0) * 0.15), my = Math.max(0.5, (y1 - y0) * 0.15);
-  return [x0 - mx, x1 + mx, y0 - my, y1 + my];
-}
-
-/** Samples of f across [a, b], for the box. */
-const samples = (f: Fn, a: number, b: number, n = 60): Pt[] => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n).map((x) => [x, f(x)]);
-
-/** A polynomial in powers of (x − a), as people write it: 1 + 2(x − 1) − 0,5(x − 1)². */
-export function polyText(c: number[], a: number): string {
-  const sup = (k: number) => String(k).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]);
-  const base = a === 0 ? 'x' : `(x ${a > 0 ? '−' : '+'} ${show(Math.abs(a))})`;
-  const terms: string[] = [];
-  c.forEach((v, k) => {
-    if (v === 0 || !Number.isFinite(v)) return;
-    const mag = Math.abs(v);
-    const coef = k > 0 && Math.abs(mag - 1) < 1e-12 ? '' : show(mag);
-    const power = k === 0 ? '' : k === 1 ? base : `${base}${sup(k)}`;
-    terms.push(`${terms.length ? (v < 0 ? ' − ' : ' + ') : v < 0 ? '−' : ''}${coef}${coef && power ? '·' : ''}${power}`);
-  });
-  return terms.join('') || '0';
-}
+export type { CalcDraw, CalcFact, CalcReady };
+export { polyText };
 
 type Cell = (ref: string) => number;
 
 /** Prepares a calculus layer; the parameters may be numbers, expressions or cells. */
 export function prepareCalc(layer: Layer & { kind: CalcKind }, cell: Cell, values: Record<string, Value>): CalcReady | { error: string } {
+  if (isLinalg(layer.kind)) return prepareLinalg(layer as Layer & { kind: typeof layer.kind }, cell, values);
   const tool = CALC_TOOLS[layer.kind];
   const param = (key: string) => {
     const spec = tool.params.find((p) => p.key === key)!;
     return constant(layer.params?.[key] ?? spec.def, constant(spec.def, 0), cell);
   };
-  const compiled = tryCompile(layer.expr ?? tool.expr, tool.vars, cell);
+  const compiled = tryCompile(layer.expr ?? tool.expr, tool.vars ?? [], cell);
   if ('error' in compiled) return { error: compiled.error };
   const ready = (draw: CalcDraw, facts: CalcFact[], box: [number, number, number, number]): CalcReady => ({ kind: 'calc', layer, tool: layer.kind, draw, facts, box });
 

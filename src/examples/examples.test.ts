@@ -151,3 +151,41 @@ describe('the calculus example', () => {
     expect(num(fact(4, 'Área'))).toBeCloseTo(v.B38, 3);
   });
 });
+
+describe('the linear algebra II example', () => {
+  it('calculates every sheet without errors, and its canvases agree with the sheet', async () => {
+    const { linearAlgebra2 } = await import('./linear2');
+    const { prepare } = await import('../canvas/layers');
+    const wb = linearAlgebra2();
+    const ev = evaluateWorkbook(wb);
+    const byName = Object.fromEntries(wb.sheets.map((s) => [s.name, ev.values[s.id] as Record<string, number | string>]));
+    for (const s of wb.sheets) expect([s.name, Object.entries(ev.values[s.id]).filter(([, v]) => isError(v))]).toEqual([s.name, []]);
+
+    const g = byName.Gauss;
+    expect([g.B21, g.B22, g.B23]).toEqual([2, 3, -1]);
+    expect(g.B11).toBe('F₃ ← F₃ + F₁');
+    expect(g.H5).toBe('Matriz inicial');
+    const d = byName.Descomposiciones;
+    // L·U = P·A = A (no swaps), Qᵀ·Q = I, L·Lᵀ = S.
+    const near = (xs: unknown[], ys: number[]) => xs.forEach((x, i) => expect(x as number).toBeCloseTo(ys[i], 12));
+    near([d.R5, d.S6, d.T7], [2, -6, 2]);
+    near([d.N11, d.O12, d.P13, d.O11], [1, 1, 1, 0]);
+    near([d.J17, d.K18, d.L19], [4, 5, 6]);
+    expect(d.E30).toBeCloseTo(Math.sqrt(45));
+    const l = byName['Mínimos cuadrados'];
+    expect(l.J9 as number).toBeCloseTo(0, 9);
+    expect(l.M5 as number).toBeCloseTo(l.F5 as number, 9);
+    const m = byName.Dinámica;
+    expect(m.A13).toBe(0);
+    expect(m.H6 as number).toBeCloseTo((m.B25 as number), 2);
+
+    for (const sheet of wb.sheets)
+      for (const c of sheet.layout?.canvases ?? []) {
+        const ctx = { wb, sheetId: sheet.id, values: ev.values[sheet.id], computed: ev.values, spills: ev.spills };
+        for (const layer of c.layers) {
+          const r = prepare(ctx, layer);
+          expect([c.title, r.kind === 'error' ? r.message : r.kind]).toEqual([c.title, 'calc']);
+        }
+      }
+  });
+});

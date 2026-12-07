@@ -1,9 +1,11 @@
-// The canvas's calculus tools, described as data: what each one draws from, its parameters and
-// their sliders. The editor beside the canvas and the new layers are built from this table.
+// The canvas's tools (calculus, and linear algebra in linalgTools.ts), described as data: what
+// each one draws from, its parameters and their sliders. The editor beside the canvas and the new
+// layers are built from this table.
 
 import { RULES } from './calculus';
+import { LINALG_TOOLS, type LinalgKind } from './linalgTools';
 
-export type CalcKind = 'secant' | 'riemann' | 'taylor' | 'slope' | 'polarArea';
+export type CalcKind = 'secant' | 'riemann' | 'taylor' | 'slope' | 'polarArea' | LinalgKind;
 
 export interface ParamSpec {
   key: string;
@@ -14,14 +16,16 @@ export interface ParamSpec {
   slider?: { min: number; max: number; log?: boolean; int?: boolean };
   /** A choice instead of a number (the rule of a Riemann sum). */
   options?: { id: string; label: string }[];
+  /** A range of the sheet instead of a number (a matrix, a vector, the data points). */
+  range?: boolean;
   title?: string;
 }
 
 export interface CalcTool {
-  /** The expression's label and the variables it may use. */
-  exprLabel: string;
-  expr: string;
-  vars: string[];
+  /** The expression's label and the variables it may use (none for the linear algebra tools). */
+  exprLabel?: string;
+  expr?: string;
+  vars?: string[];
   params: ParamSpec[];
   /** The parameter that ▶ sweeps, and which way: h shrinks to 0, n grows. */
   sweep?: { key: string; from: number; to: number; label: string };
@@ -83,6 +87,7 @@ export const CALC_TOOLS: Record<CalcKind, CalcTool> = {
     ],
     sweep: { key: 'n', from: 1, to: 100, label: 'Más sectores' },
   },
+  ...LINALG_TOOLS,
 };
 
 export const isCalc = (kind: string): kind is CalcKind => kind in CALC_TOOLS;

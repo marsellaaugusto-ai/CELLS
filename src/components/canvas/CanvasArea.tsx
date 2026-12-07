@@ -79,7 +79,9 @@ function useContext(env: CanvasEnv): Context {
 function Frame({ env, ctx, spec, place, sideAlways, onGrab, grow }: { env: CanvasEnv; ctx: Context; spec: CanvasSpec; place: CanvasPlace; sideAlways?: boolean; onGrab?: (e: React.PointerEvent) => void; grow?: (w: number, h: number) => void }) {
   return (
     <Suspense fallback={<div className="cv-loading">Cargando el lienzo…</div>}>
+      {/* Keyed by canvas: switching tabs must not carry one canvas's view and sliders to the next. */}
       <CanvasFrame
+        key={spec.id}
         spec={spec}
         ctx={ctx}
         place={place}

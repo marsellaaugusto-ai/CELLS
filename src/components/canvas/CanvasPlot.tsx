@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import type { Axes } from '../../canvas/types';
 import { layerColor } from '../../canvas/types';
 import type { Ready } from '../../canvas/layers';
-import { bounds, curveLines, functionLines, gridStep, implicitSegments, linePath, pathOf, projectLine, tickLabel, toPx, toWorld, zoomAt, type Box, type View } from '../../canvas/plane';
+import { bounds, curveLines, functionLines, gridStep, implicitSegments, ppuY, linePath, pathOf, projectLine, tickLabel, toPx, toWorld, zoomAt, type Box, type View } from '../../canvas/plane';
 import { gridLines, gridNodes, type PlaneFn, type Pt } from '../../canvas/maps';
 import { pointText } from '../../canvas/layers';
 import { smallestStretch, transform2 } from '../../canvas/transform';
@@ -32,7 +32,7 @@ interface Props {
 const fmt = (v: number, step: number) => tickLabel(+v.toPrecision(12), step / 100);
 
 function Grid({ view, box, axes, argand }: { view: View; box: Box; axes: Axes; /** Name the axes Re and Im. */ argand?: boolean }) {
-  const step = gridStep(view.ppu);
+  const step = gridStep(view.ppu), stepY = gridStep(ppuY(view));
   const { x0, x1, y0, y1 } = bounds(view, box);
   const [ox, oy] = toPx(view, box, 0, 0);
   // Labels stay on screen when the axis itself is out of view.
@@ -45,10 +45,10 @@ function Grid({ view, box, axes, argand }: { view: View; box: Box; axes: Axes; /
       lines.push(<line key={`x${k}`} x1={px} x2={px} y1={0} y2={box.h} className={k === 0 ? 'cv-axis' : k % 5 === 0 ? 'cv-grid strong' : 'cv-grid'} />);
       if (k !== 0) labels.push(<text key={`tx${k}`} x={px} y={ly + 13} textAnchor="middle">{tickLabel(k * step, step)}</text>);
     }
-    for (let k = Math.ceil(y0 / step); k * step <= y1; k++) {
-      const [, py] = toPx(view, box, 0, k * step);
+    for (let k = Math.ceil(y0 / stepY); k * stepY <= y1; k++) {
+      const [, py] = toPx(view, box, 0, k * stepY);
       lines.push(<line key={`y${k}`} y1={py} y2={py} x1={0} x2={box.w} className={k === 0 ? 'cv-axis' : k % 5 === 0 ? 'cv-grid strong' : 'cv-grid'} />);
-      if (k !== 0) labels.push(<text key={`ty${k}`} x={lx - 5} y={py + 4} textAnchor="end">{tickLabel(k * step, step)}</text>);
+      if (k !== 0) labels.push(<text key={`ty${k}`} x={lx - 5} y={py + 4} textAnchor="end">{tickLabel(k * stepY, stepY)}</text>);
     }
   } else {
     // Polar: circles every step around the pole and rays every 15° or 30°.
@@ -294,6 +294,15 @@ function CalcLayer({ r, view, box }: { r: Extract<Ready, { kind: 'calc' }>; view
       {d.paths.map((p, i) => (
         <path key={i} d={pathOf(projectLine(p.pts, view, box))} stroke={p.dash ? 'var(--muted)' : color} strokeDasharray={p.dash ? '5 4' : undefined} className="cv-curve thin" />
       ))}
+      {d.arrows?.map((a, i) => {
+        const to = px(a.to);
+        return (
+          <g key={`a${i}`}>
+            <Arrow a={px(a.from)} b={to} color={a.alt ? other : color} />
+            {a.label && <Tag at={to} box={box} color={a.alt ? other : color} text={a.label} />}
+          </g>
+        );
+      })}
       {d.dots.map((dot, i) => {
         const [x, y] = px(dot.p);
         if (x < -20 || y < -20 || x > box.w + 20 || y > box.h + 20) return null;
@@ -484,7 +493,7 @@ export function CanvasPlot({ ready, axes, view, setView, marks, morph, onMovePoi
     if (e.button !== 0) return;
     const start = local(e);
     const v0 = viewRef.current;
-    drag(e, (px, py) => setView({ ...v0, cx: v0.cx - (px - start[0]) / v0.ppu, cy: v0.cy + (py - start[1]) / v0.ppu }));
+    drag(e, (px, py) => setView({ ...v0, cx: v0.cx - (px - start[0]) / v0.ppu, cy: v0.cy + (py - start[1]) / ppuY(v0) }));
   }
 
   const zoomBy = (f: number) => setView(zoomAt(view, box, box.w / 2, box.h / 2, f));

@@ -22,8 +22,32 @@ export function formatValue(v: Value, fmt?: CellFormat): string {
     case 'percent':
       return percent.format(v);
     default:
-      return general.format(v);
+      // Rounding noise (−1,7·10⁻¹⁶ from a product of matrices) shows as 0, not as "-0".
+      return general.format(Math.abs(v) < 5e-11 ? 0 : v);
   }
+}
+
+const generalByDigits = Array.from({ length: 10 }, (_, d) => new Intl.NumberFormat(LOCALE, { maximumFractionDigits: d }));
+
+/**
+ * A number in the General format, rounded to fit in `chars` characters, as Excel does: fewer
+ * decimals first (0,4082482905 → 0,40825), powers of ten when the whole part doesn't fit
+ * (1,2E+15), and #### when nothing does.
+ */
+export function fitGeneral(v: number, chars: number): string {
+  const x = Math.abs(v) < 5e-11 ? 0 : v;
+  const full = general.format(x);
+  if (full.length <= chars) return full;
+  for (let d = 9; d >= 0; d--) {
+    const t = generalByDigits[d].format(x);
+    // Rounded to 0 it says nothing about a tiny number: that one goes to powers of ten.
+    if (t.length <= chars && !(/^-?0$/.test(t) && x !== 0)) return t;
+  }
+  for (let d = 6; d >= 0; d--) {
+    const t = x.toExponential(d).replace('.', ',').replace('e', 'E').replace(/E([+-])(\d)$/, (_, sign, d) => `E${sign}0${d}`);
+    if (t.length <= chars) return t;
+  }
+  return '#'.repeat(Math.max(1, chars));
 }
 
 /** Numbers line up on the right unless the cell says otherwise, like every spreadsheet. */

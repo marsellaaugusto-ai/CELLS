@@ -7,9 +7,17 @@ export interface View {
   /** The world point at the centre of the canvas. */
   cx: number;
   cy: number;
-  /** Pixels per unit (the same on both axes, so circles look round). */
+  /** Pixels per unit (the same on both axes, so circles look round)… */
   ppu: number;
+  /**
+   * …unless the vertical axis is stretched: ppu·sy pixels per unit upwards. Only a plot of values
+   * against a count (populations over k steps) asks for it; a plane keeps sy = 1.
+   */
+  sy?: number;
 }
+
+/** Pixels per unit upwards. */
+export const ppuY = (v: View) => v.ppu * (v.sy ?? 1);
 
 export interface Box {
   w: number;
@@ -18,8 +26,8 @@ export interface Box {
 
 export const DEFAULT_VIEW: View = { cx: 0, cy: 0, ppu: 40 };
 
-export const toPx = (v: View, b: Box, x: number, y: number): [number, number] => [b.w / 2 + (x - v.cx) * v.ppu, b.h / 2 - (y - v.cy) * v.ppu];
-export const toWorld = (v: View, b: Box, px: number, py: number): [number, number] => [v.cx + (px - b.w / 2) / v.ppu, v.cy - (py - b.h / 2) / v.ppu];
+export const toPx = (v: View, b: Box, x: number, y: number): [number, number] => [b.w / 2 + (x - v.cx) * v.ppu, b.h / 2 - (y - v.cy) * ppuY(v)];
+export const toWorld = (v: View, b: Box, px: number, py: number): [number, number] => [v.cx + (px - b.w / 2) / v.ppu, v.cy - (py - b.h / 2) / ppuY(v)];
 
 export function bounds(v: View, b: Box) {
   const [x0, y1] = toWorld(v, b, 0, 0);
@@ -31,15 +39,17 @@ export function bounds(v: View, b: Box) {
 export function zoomAt(v: View, b: Box, px: number, py: number, factor: number): View {
   const [wx, wy] = toWorld(v, b, px, py);
   const ppu = Math.min(1e7, Math.max(1e-4, v.ppu * factor));
-  return { ppu, cx: wx - (px - b.w / 2) / ppu, cy: wy + (py - b.h / 2) / ppu };
+  const next = { ...v, ppu };
+  return { ...next, cx: wx - (px - b.w / 2) / ppu, cy: wy + (py - b.h / 2) / ppuY(next) };
 }
 
-/** A view that shows the box [x0, x1] × [y0, y1] with a margin. */
-export function fitView(b: Box, x0: number, x1: number, y0: number, y1: number): View {
+/** A view that shows the box [x0, x1] × [y0, y1] with a margin; `stretch` fills it on both axes. */
+export function fitView(b: Box, x0: number, x1: number, y0: number, y1: number, stretch = false): View {
   if (![x0, x1, y0, y1].every(Number.isFinite)) return DEFAULT_VIEW;
   const sx = Math.max(x1 - x0, 1e-9), sy = Math.max(y1 - y0, 1e-9);
-  const ppu = Math.min((b.w * 0.86) / sx, (b.h * 0.86) / sy);
-  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, ppu: Math.min(1e6, Math.max(1e-3, ppu)) };
+  const across = (b.w * 0.86) / sx, up = (b.h * 0.86) / sy;
+  const ppu = Math.min(1e6, Math.max(1e-3, stretch ? across : Math.min(across, up)));
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, ppu, ...(stretch ? { sy: up / ppu } : {}) };
 }
 
 /** A round step for grid lines about `px` pixels apart: 1, 2, 5, 10… units. */
@@ -85,11 +95,11 @@ export function functionLines(f: Compiled, v: View, b: Box): Pt[][] {
       prev = null;
       continue;
     }
-    const py = b.h / 2 - (y - v.cy) * v.ppu;
+    const py = b.h / 2 - (y - v.cy) * ppuY(v);
     // A jump across the whole view (1/x at 0, tan at π/2) is an asymptote, not a steep line.
     if (prev !== null && Math.abs(py - prev) > b.h && (py < -far || py > far || prev < -far || prev > far || Math.sign(py - b.h / 2) !== Math.sign(prev - b.h / 2))) {
       const mid = f({ x: x - 0.75 / v.ppu });
-      const pm = b.h / 2 - (mid - v.cy) * v.ppu;
+      const pm = b.h / 2 - (mid - v.cy) * ppuY(v);
       if (!(Number.isFinite(pm) && Math.min(prev, py) <= pm && pm <= Math.max(prev, py))) {
         if (cur.length) lines.push(cur);
         cur = [];
@@ -146,7 +156,7 @@ export function implicitSegments(F: (x: number, y: number) => number, v: View, b
   const nx = Math.ceil(b.w / cell) + 1, ny = Math.ceil(b.h / cell) + 1;
   const vals = new Float64Array(nx * ny);
   const wx = (i: number) => v.cx + (i * cell - b.w / 2) / v.ppu;
-  const wy = (j: number) => v.cy - (j * cell - b.h / 2) / v.ppu;
+  const wy = (j: number) => v.cy - (j * cell - b.h / 2) / ppuY(v);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) vals[j * nx + i] = F(wx(i), wy(j));
   let d = '';
   const edge = (i0: number, j0: number, i1: number, j1: number): Pt | null => {
@@ -162,7 +172,7 @@ export function implicitSegments(F: (x: number, y: number) => number, v: View, b
       const pairs: [Pt, Pt][] = pts.length === 4 ? [[pts[0], pts[3]], [pts[1], pts[2]]] : [[pts[0], pts[1]]];
       const big = Math.max(...[vals[j * nx + i], vals[j * nx + i + 1], vals[(j + 1) * nx + i], vals[(j + 1) * nx + i + 1]].map(Math.abs));
       for (const [p, q] of pairs) {
-        const mid = F(v.cx + ((p[0] + q[0]) / 2 - b.w / 2) / v.ppu, v.cy - ((p[1] + q[1]) / 2 - b.h / 2) / v.ppu);
+        const mid = F(v.cx + ((p[0] + q[0]) / 2 - b.w / 2) / v.ppu, v.cy - ((p[1] + q[1]) / 2 - b.h / 2) / ppuY(v));
         if (!(Math.abs(mid) <= big)) continue;
         d += `M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}`;
       }

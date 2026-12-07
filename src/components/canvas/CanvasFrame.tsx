@@ -176,7 +176,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCel
   const fit = (b = box) => {
     if (!b) return;
     const c = contentBounds(ready);
-    setView(c ? fitView(b, c.x0, c.x1, c.y0, c.y1) : DEFAULT_VIEW);
+    setView(c ? fitView(b, c.x0, c.x1, c.y0, c.y1, c.stretch) : DEFAULT_VIEW);
   };
 
   // A new layer: the view is fitted to show it.

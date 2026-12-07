@@ -2,9 +2,9 @@ import { CALC_TOOLS, paramCell, sliderPos, sliderValue, type CalcKind, type Para
 import type { Layer } from '../../canvas/types';
 import { Field } from './Field';
 
-// The editor of a calculus layer: its function, and each parameter as a field (a number, an
-// expression or a cell) with a slider. The slider previews as it moves and saves when released;
-// when the parameter is a cell, the cell is what changes.
+// The editor of a tool layer (calculus, linear algebra): its function, and each parameter as a
+// field (a number, an expression, a cell or a range) with a slider. The slider previews as it
+// moves and saves when released; when the parameter is a cell, the cell is what changes.
 
 /** What the frame lends the editor: the parameters' live values and the animation. */
 export interface CalcControls {
@@ -42,9 +42,9 @@ function Param({ layer, spec, c, set }: { layer: Layer; spec: ParamSpec; c: Calc
     if (c.value(layer, spec.key) !== stored) c.commit(layer, spec.key, String(sliderValue(s!, +e.currentTarget.value / 1000)));
   };
   return (
-    <div className="cv-row cv-param" title={spec.title}>
+    <div className={`cv-row cv-param${spec.range ? ' cv-range' : ''}`} title={spec.title}>
       <span>{spec.label}</span>
-      <Field label={spec.label} value={stored} placeholder={spec.def} onSave={saveText} />
+      <Field label={spec.label} value={stored} placeholder={spec.range ? 'un rango, p. ej. B3:C4' : spec.def} onSave={saveText} />
       {s && (
         <input
           type="range"
@@ -68,10 +68,12 @@ export function CalcEditor({ layer, set, controls }: { layer: Layer & { kind: Ca
   const tool = CALC_TOOLS[layer.kind];
   return (
     <>
-      <label className="cv-row">
-        <span>{tool.exprLabel}</span>
-        <Field label={tool.exprLabel} value={layer.expr ?? ''} placeholder={tool.expr} onSave={(v) => set({ expr: v })} />
-      </label>
+      {tool.exprLabel && (
+        <label className="cv-row">
+          <span>{tool.exprLabel}</span>
+          <Field label={tool.exprLabel} value={layer.expr ?? ''} placeholder={tool.expr} onSave={(v) => set({ expr: v })} />
+        </label>
+      )}
       {tool.params.map((p) => (
         <Param key={p.key} layer={layer} spec={p} c={controls} set={set} />
       ))}

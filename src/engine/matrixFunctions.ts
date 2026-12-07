@@ -3,6 +3,9 @@ import * as la from './linalg';
 import { conicInfo, CONIC_NAMES } from './conics';
 import { augment, classify, systemText } from './systems';
 import { complexValue } from './complex';
+import * as dec from './decompositions';
+import { gaussSteps, gaussTable } from './gaussSteps';
+import * as vec from './vectors';
 
 // Matrix functions for the sheet, on top of linalg.ts. Those that return a matrix, a row or a
 // column (MINVERSA, AUTOVALORES, FORMA.JORDAN…) spill it into the cells beside the formula.
@@ -68,6 +71,35 @@ export function polyText(coef: number[], x = 'λ'): string {
 
 const column = <T>(xs: T[]): T[][] => xs.map((x) => [x]);
 
+/** A vector from a row or a column, and whether it came as a row. */
+function vector(arg: Arg | undefined): { v: number[]; row: boolean } {
+  const m = matrix(arg);
+  if (m.length === 1) return { v: m[0], row: true };
+  if (m[0].length === 1) return { v: m.map((r) => r[0]), row: false };
+  throw new FormulaError('#VALUE!');
+}
+
+/** A vector back in the shape it was given: a row or a column. */
+const shaped = (v: number[], row: boolean) => (row ? [v] : column(v));
+
+/** Which factor of a decomposition: LU(A; "U"). Text, case and accents aside. */
+function part(arg: Arg | undefined, allowed: string[]): string {
+  if (!arg || arg.omitted) return allowed[0];
+  const p = String(arg.value ?? '').trim().toUpperCase();
+  if (p === 'Σ') return 'S';
+  if (!allowed.includes(p)) throw new FormulaError('#VALUE!');
+  return p;
+}
+
+const diag = (s: number[]) => s.map((x, i) => s.map((_, j) => (i === j ? x : 0)));
+
+/** A whole number argument within limits; #VALUE! otherwise. */
+function count(arg: Arg | undefined, min: number, max: number): number {
+  const k = Number(arg?.value);
+  if (!Number.isInteger(k) || k < min || k > max) throw new FormulaError('#VALUE!');
+  return k;
+}
+
 export const MATRIX_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   MINVERSE: (m) => run(() => la.inverse(matrix(m))),
   /** Rank: how many rows (or columns) are linearly independent. */
@@ -121,6 +153,72 @@ export const MATRIX_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   ISORTHOGONAL: (m) => run(() => la.isOrthogonal(matrix(m))),
   ISDIAGONALIZABLE: (m) => run(() => la.isDiagonalizable(matrix(m))),
   ISPOSDEF: (m) => run(() => la.isPositiveDefinite(matrix(m))),
+
+  // ---- Gauss step by step, decompositions (engine/gaussSteps.ts, engine/decompositions.ts) ----
+  /** Every row operation down to the row echelon form (to the reduced one with VERDADERO), labelled F₂ ← F₂ − 3·F₁. */
+  GAUSSSTEPS: (m, jordan) => run(() => gaussTable(matrix(m), flag(jordan))),
+  /** The matrix after the first k row operations (k = 0 is A itself). */
+  GAUSSSTEP: (m, k, jordan) =>
+    run(() => {
+      const a = matrix(m);
+      const steps = gaussSteps(a, flag(jordan));
+      const i = Math.min(count(k, 0, 10_000), steps.length);
+      return i === 0 ? a : steps[i - 1].m;
+    }),
+  /** The k-th row operation, as text ("" past the last one). */
+  GAUSSOP: (m, k, jordan) =>
+    run(() => {
+      const steps = gaussSteps(matrix(m), flag(jordan));
+      const i = count(k, 1, 10_000);
+      return i <= steps.length ? steps[i - 1].op : '';
+    }),
+  /** P·A = L·U: LU(A) is L; LU(A; "U") and LU(A; "P") the others. */
+  LUDECOMP: (m, which) =>
+    run(() => {
+      const f = dec.lu(matrix(m));
+      return f[part(which, ['L', 'U', 'P']) as 'L' | 'U' | 'P'];
+    }),
+  /** A = Q·R: QR(A) is Q (orthonormal columns), QR(A; "R") is R. */
+  QRDECOMP: (m, which) =>
+    run(() => {
+      const f = dec.qr(matrix(m));
+      return f[part(which, ['Q', 'R']) as 'Q' | 'R'];
+    }),
+  /** A = L·Lᵀ for a symmetric positive definite A: L. */
+  CHOLESKY: (m) => run(() => dec.cholesky(matrix(m))),
+  /** A = U·Σ·Vᵀ: SVD(A) is U; SVD(A; "S") is Σ, SVD(A; "V") is V. */
+  SVD: (m, which) =>
+    run(() => {
+      const f = dec.svd(matrix(m));
+      const p = part(which, ['U', 'S', 'V']);
+      return p === 'S' ? diag(f.s) : f[p as 'U' | 'V'];
+    }),
+  /** The singular values, largest first, in a column. */
+  SINGULARVALUES: (m) => run(() => column(dec.svd(matrix(m)).s)),
+  /** Gram–Schmidt on the columns: orthonormal ones (orthogonal, without normalizing, with FALSO). */
+  GRAMSCHMIDT: (m, normalize) => run(() => dec.gramSchmidt(matrix(m), !normalize || normalize.omitted ? true : !!normalize.value)),
+  /** The x that minimizes ‖A·x − b‖, in a column. */
+  LEASTSQUARES: (a, b) => run(() => column(dec.leastSquares(matrix(a), vector(b).v))),
+
+  // ---- vectors and Aᵏx (engine/vectors.ts) ----
+  DOT: (u, v) => run(() => vec.dot(vector(u).v, vector(v).v)),
+  CROSS: (u, v) =>
+    run(() => {
+      const a = vector(u);
+      return shaped(vec.cross(a.v, vector(v).v), a.row);
+    }),
+  /** The angle between u and v, in radians. */
+  VECANGLE: (u, v) => run(() => vec.angle(vector(u).v, vector(v).v)),
+  /** The projection of b onto a vector, or onto the space spanned by the columns of a matrix. */
+  PROJECT: (b, onto) =>
+    run(() => {
+      const x = vector(b);
+      return shaped(vec.project(x.v, matrix(onto)), x.row);
+    }),
+  /** x₀, A·x₀, A²·x₀, … Aᵏ·x₀: one row per step (k + 1 rows), to chart. */
+  ITERATE: (a, x, k) => run(() => vec.orbit(matrix(a), vector(x).v, count(k, 0, 2000))),
+  /** The steady state of a Markov matrix (columns adding to 1), in a column. */
+  STEADYSTATE: (m) => run(() => column(vec.steadyState(matrix(m)))),
 
   // ---- conics, by their 3×3 matrix (engine/conics.ts) ----
   /** What the conic [x y 1]·M·[x y 1]ᵀ = 0 is: Elipse, Hipérbola, Parábola, Dos rectas… */

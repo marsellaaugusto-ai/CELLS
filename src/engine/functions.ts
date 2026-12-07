@@ -497,6 +497,12 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     const r = num(rate);
     return numbers(flows).reduce((acc, cf, i) => acc + cf / (1 + r) ** (i + 1), 0);
   },
+  /** SEQUENCE(rows; [columns]; [start]; [step]): 1, 2, 3… down a column (Excel 365); it spills. */
+  SEQUENCE: (rows, cols, start, step) => {
+    const r = num(rows), c = num(cols, 1), a = num(start, 1), d = num(step, 1);
+    if (!Number.isInteger(r) || !Number.isInteger(c) || r < 1 || c < 1 || r * c > 10_000) throw new FormulaError('#VALUE!');
+    return Array.from({ length: r }, (_, i) => Array.from({ length: c }, (_, j) => a + (i * c + j) * d));
+  },
   ...NUMBER_THEORY_FUNCTIONS,
   ...MATRIX_FUNCTIONS,
   ...COMPLEX_FUNCTIONS,

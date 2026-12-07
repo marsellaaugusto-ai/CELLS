@@ -30,6 +30,9 @@ export const numTex = (src: string) => src.replace(/\.(\d)/, '{,}$1');
 /** A function's name as people read it in a Spanish spreadsheet: SUMPRODUCT → SUMAPRODUCTO. */
 export const functionLabel = (f: string) => ENGLISH_TO_SPANISH[f] ?? f;
 
+/** Which factor a decomposition gives: LU(A; "U") → U. */
+const texPart = (n: Node, def: string) => (n.t === 'str' && /^[A-ZΣ]$/i.test(n.v.trim()) ? n.v.trim().toUpperCase() : def);
+
 export function formulaTex(tree: Node, w: TexWriter): string {
   // Parentheses where the math needs them, and only there.
   const wrap = (n: Node) => {
@@ -65,6 +68,8 @@ export function formulaTex(tree: Node, w: TexWriter): string {
         const own = w.fn?.(n, go);
         if (own != null) return own;
         const args = n.args;
+        // An argument that may be missing while the formula is being typed.
+        const at = (i: number): Node => args[i] ?? { t: 'str', v: '…' };
         switch (n.f) {
           case 'POWER': return `${base(args[0])}^{${inner(args[1])}}`;
           case 'SQRT': return `\\sqrt{${go(args[0])}}`;
@@ -105,6 +110,23 @@ export function formulaTex(tree: Node, w: TexWriter): string {
           case 'ISORTHOGONAL': return `\\text{¿}${base(args[0])}^{\\mathsf{T}} ${go(args[0])} = \\boldsymbol{I}\\text{?}`;
           case 'ISDIAGONALIZABLE': return `\\text{¿}${go(args[0])} \\text{ diagonalizable?}`;
           case 'ISPOSDEF': return `\\text{¿}${go(args[0])} \\succ 0\\text{?}`;
+          // Decompositions, vectors and Aᵏx.
+          case 'LUDECOMP': return `\\boldsymbol{${texPart(at(1), 'L')}}\\left(${go(args[0])} = \\boldsymbol{L}\\boldsymbol{U}\\right)`;
+          case 'QRDECOMP': return `\\boldsymbol{${texPart(at(1), 'Q')}}\\left(${go(args[0])} = \\boldsymbol{Q}\\boldsymbol{R}\\right)`;
+          case 'SVD': return `\\boldsymbol{${texPart(at(1), 'U').replace(/^[SΣ]$/, '\\Sigma')}}\\left(${go(args[0])} = \\boldsymbol{U}\\boldsymbol{\\Sigma}\\boldsymbol{V}^{\\mathsf{T}}\\right)`;
+          case 'CHOLESKY': return `\\boldsymbol{L}\\left(${go(args[0])} = \\boldsymbol{L}\\boldsymbol{L}^{\\mathsf{T}}\\right)`;
+          case 'SINGULARVALUES': return `\\sigma\\left(${go(args[0])}\\right)`;
+          case 'GRAMSCHMIDT': return `\\operatorname{GS}\\left(${go(args[0])}\\right)`;
+          case 'LEASTSQUARES': return `\\underset{x}{\\operatorname{arg\\,min}} \\left\\lVert ${go(args[0])}\\,x - ${go(at(1))} \\right\\rVert`;
+          case 'GAUSSSTEPS': return `\\operatorname{Gauss}\\left(${go(args[0])}\\right)`;
+          case 'GAUSSSTEP': return `\\operatorname{Gauss}_{${inner(at(1))}}\\left(${go(args[0])}\\right)`;
+          case 'GAUSSOP': return `\\operatorname{op}_{${inner(at(1))}}\\left(${go(args[0])}\\right)`;
+          case 'DOT': return `${go(args[0])} \\cdot ${go(at(1))}`;
+          case 'CROSS': return `${go(args[0])} \\times ${go(at(1))}`;
+          case 'VECANGLE': return `\\angle\\left(${go(args[0])},\\ ${go(at(1))}\\right)`;
+          case 'PROJECT': return `\\operatorname{proy}_{${go(at(1))}} ${go(args[0])}`;
+          case 'ITERATE': return `${base(args[0])}^{k} ${go(at(1))},\\ k = 0 \\ldots ${inner(at(2))}`;
+          case 'STEADYSTATE': return `\\boldsymbol{\\pi}\\left(${go(args[0])}\\right)`;
           // Complex numbers, as written in a course: Re z, Im z, |z|, arg z, z̄, e^z…
           case 'COMPLEX': return `${wrap(args[0])} + ${wrap(args[1] ?? { t: 'num', v: 0 } as Node)}\\,i`;
           case 'IMREAL': return `\\operatorname{Re}\\left(${go(args[0])}\\right)`;

@@ -753,6 +753,8 @@ body.filling, body.filling * { cursor: crosshair !important; user-select: none; 
 .cv-curve.thin { stroke-width: 1.6; }
 .cv-field { fill: none; stroke-width: 1.2; opacity: 0.5; stroke-linecap: round; }
 .cv-row.cv-param .field { flex: 0 0 64px; min-width: 0; }
+/* A range (B6:D8) has no slider: its field takes the row. */
+.cv-row.cv-param.cv-range .field { flex: 1 1 auto; }
 .cv-param input[type=range] { flex: 1; min-width: 60px; }
 .cv-param-value { flex: 0 0 auto; min-width: 2.5em; font-variant-numeric: tabular-nums; color: var(--muted); }
 .cv-piece { fill-opacity: 0.22; stroke-opacity: 0.7; stroke-width: 1; }

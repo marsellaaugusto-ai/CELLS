@@ -81,6 +81,10 @@ export const LAYER_KINDS: { id: LayerKind; label: string; hint: string }[] = [
   { id: 'taylor', label: 'Cálculo · Polinomio de Taylor', hint: 'Pₙ alrededor de a, y dónde aproxima' },
   { id: 'slope', label: 'Cálculo · Campo de pendientes y Euler', hint: "y' = F(x, y): pasos de Euler y la solución" },
   { id: 'polarArea', label: 'Cálculo · Área en polares', hint: '½∫r² dθ con sectores circulares' },
+  { id: 'projection', label: 'Álgebra lineal · Proyección y Gram–Schmidt', hint: 'u·v, el ángulo, la proyección de u sobre v y lo que queda perpendicular' },
+  { id: 'leastSquares', label: 'Álgebra lineal · Mínimos cuadrados', hint: 'el polinomio que mejor ajusta unos puntos, y sus residuos' },
+  { id: 'svd', label: 'Álgebra lineal · SVD de una matriz 2×2', hint: 'A = U·Σ·Vᵀ: girar, estirar y girar el círculo unidad' },
+  { id: 'dynamics', label: 'Álgebra lineal · Aᵏx (Markov, Leslie)', hint: 'xₖ₊₁ = A·xₖ: la órbita y hacia dónde se alinea' },
 ];
 
 export const LAYER_COLORS = 8;
@@ -102,7 +106,7 @@ export function newLayer(kind: LayerKind, color: number, patch: Partial<Layer> =
     default:
       if (isCalc(kind)) {
         const tool = CALC_TOOLS[kind];
-        return { ...base, expr: tool.expr, params: Object.fromEntries(tool.params.map((p) => [p.key, p.def])), ...patch };
+        return { ...base, ...(tool.expr ? { expr: tool.expr } : {}), params: Object.fromEntries(tool.params.map((p) => [p.key, p.def])), ...patch };
       }
       return { ...base, ...patch };
   }

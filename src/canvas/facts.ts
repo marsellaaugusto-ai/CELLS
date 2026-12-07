@@ -184,7 +184,7 @@ function mapFacts(r: Extract<Ready, { kind: 'map' }>): Fact[] {
 }
 
 /** The part of the plane worth showing: points, curves and conics whole; functions over [−5, 5] or so. */
-export function contentBounds(ready: Ready[]): { x0: number; x1: number; y0: number; y1: number } | null {
+export function contentBounds(ready: Ready[]): { x0: number; x1: number; y0: number; y1: number; stretch?: boolean } | null {
   const xs: number[] = [], ys: number[] = [];
   const add = (x: number, y: number) => {
     if (Number.isFinite(x) && Number.isFinite(y)) {
@@ -288,5 +288,7 @@ export function contentBounds(ready: Ready[]): { x0: number; x1: number; y0: num
   const pad = (lo: number, hi: number): [number, number] => (hi - lo < 1e-6 ? [lo - Math.max(1, Math.abs(lo) / 2), hi + Math.max(1, Math.abs(hi) / 2)] : [lo, hi]);
   const [x0, x1] = pad(Math.min(...xs), Math.max(...xs));
   const [y0, y1] = pad(Math.min(...ys), Math.max(...ys));
-  return { x0, x1, y0, y1 };
+  // A plot of values against a count fills the canvas on both axes, as long as it is drawn alone.
+  const stretch = visible.length === 1 && visible[0].kind === 'calc' && !!visible[0].stretch;
+  return { x0, x1, y0, y1, ...(stretch ? { stretch } : {}) };
 }

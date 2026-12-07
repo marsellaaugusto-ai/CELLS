@@ -71,3 +71,31 @@ test('a map writes where each point lands', async ({ page }) => {
   expect([await shown(page, 'E1'), await shown(page, 'E2'), await shown(page, 'E3')]).toEqual(['3+4i', '5+12i', '-3-4i']);
   expect(problems).toEqual([]);
 });
+
+test('linear algebra II: Gauss one step at a time, and each canvas reads its sheet', async ({ page }) => {
+  const problems = await openApp(page);
+  await openExample(page, 'Gauss paso a paso');
+  // Gauss: the step k in B10 chooses the operation shown in B11.
+  await expect(cell(page, 'B11')).toHaveText('F₃ ← F₃ + F₁');
+  await type(page, 'B10', '1');
+  await expect(cell(page, 'B11')).toHaveText('F₂ ← F₂ + (3/2)·F₁');
+  await expect(cell(page, 'H5')).toHaveText('Matriz inicial');
+
+  // Each sheet with a card canvas draws it without errors.
+  for (const name of ['Descomposiciones', 'Mínimos cuadrados', 'Vectores']) {
+    await page.locator('.tabs .tab', { hasText: name }).first().click();
+    await expect(page.locator('.cv-cards svg[aria-label="Lienzo de funciones"]'), name).toBeVisible();
+    await expect(page.locator('.cv-cards .cv-error'), name).toHaveCount(0);
+  }
+  // Least squares: raising the degree in the sheet changes the fit.
+  await page.locator('.tabs .tab', { hasText: 'Mínimos cuadrados' }).first().click();
+  await page.locator('.cv-cards').getByRole('button', { name: 'Capas y datos' }).click();
+  await expect(page.locator('.cv-cards .cv-facts')).toContainText('Polinomio de grado 2');
+  await type(page, 'B17', '1');
+  await expect(page.locator('.cv-cards .cv-facts')).toContainText('Polinomio de grado 1');
+
+  // Leslie: the population grows like the dominant eigenvalue.
+  await page.locator('.tabs button.canvas-tab', { hasText: 'Leslie' }).click();
+  await expect(page.locator('.cv-tab .cv-facts')).toContainText('tiende al autovalor dominante, 1,1785');
+  expect(problems).toEqual([]);
+});

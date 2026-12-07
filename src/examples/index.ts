@@ -72,6 +72,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./linear').then((m) => m.linearAlgebra()),
   },
   {
+    id: 'matrices2',
+    title: 'Álgebra lineal II',
+    subject: 'Matrices',
+    about: 'Gauss paso a paso, LU, QR, Cholesky, SVD, Gram–Schmidt, mínimos cuadrados, productos y proyecciones, y la dinámica Aᵏx de Markov y Leslie.',
+    build: () => import('./linear2').then((m) => m.linearAlgebra2()),
+  },
+  {
     id: 'lienzo',
     title: 'Lienzo de funciones',
     subject: 'Cálculo y álgebra lineal',

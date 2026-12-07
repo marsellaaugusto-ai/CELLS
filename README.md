@@ -219,6 +219,27 @@ Cinco capas del lienzo para ver el cálculo moverse. Cada parámetro es un campo
 
 El ejemplo **Cálculo** de la Guía tiene todo con sus parámetros en la hoja, y la hoja hace las mismas cuentas a su manera (la suma del punto medio en forma cerrada, Taylor término a término, la tabla de Euler, el área exacta).
 
+## Álgebra lineal: Gauss, descomposiciones, vectores y Aᵏx
+
+Funciones de la hoja (todas desbordan su resultado en las celdas de al lado):
+
+- **Gauss paso a paso**: `=GAUSS.PASOS(A)` escribe cada operación de filas como en el pizarrón (`F₂ ← F₂ − 3·F₁`, `F₁ ↔ F₂`, `F₃ ← (1/2)·F₃`) con la matriz que deja; con `;VERDADERO` sigue hasta la escalonada reducida. `=GAUSS.PASO(A; k)` es la matriz después de k operaciones y `=GAUSS.OPERACION(A; k)` dice cuál fue.
+- **Descomposiciones**: `=LU(A)` (y `;"U"`, `;"P"`: P·A = L·U), `=QR(A)` (y `;"R"`), `=CHOLESKY(S)`, `=SVD(A)` (y `;"S"`, `;"V"`), `=VALORES.SINGULARES(A)` y `=GRAM.SCHMIDT(A)`.
+- **Mínimos cuadrados**: `=MINIMOS.CUADRADOS(A; b)` es el x que hace mínimo ‖A·x − b‖.
+- **Vectores**: `=PRODUCTO.ESCALAR(u; v)`, `=PRODUCTO.VECTORIAL(u; v)`, `=ANGULO.VECTORES(u; v)` y `=PROYECCION(b; v)`, que también proyecta sobre el espacio de las columnas de una matriz.
+- **Dinámica**: `=ITERAR.MATRIZ(A; x₀; k)` da x₀, A·x₀ … Aᵏ·x₀, una fila por paso, y `=ESTADO.ESTACIONARIO(P)` el vector fijo de una matriz de Markov. `=SECUENCIA(n)` numera los pasos.
+
+Y cuatro capas del lienzo, con los mismos deslizadores que las de cálculo (sus matrices y datos son rangos de la hoja):
+
+- **Proyección y Gram–Schmidt**: u, v, la proyección de u sobre v, lo que queda perpendicular, el ángulo y el área del paralelogramo.
+- **Mínimos cuadrados**: el polinomio del grado elegido que mejor ajusta unos puntos, con cada residuo y R².
+- **SVD de una matriz 2×2**: A = U·Σ·Vᵀ como tres movimientos del círculo unidad (girar, estirar, girar); ▶ los anima.
+- **Aᵏx**: con dos componentes, la órbita en el plano y las rectas de los autovectores; con más (Markov, Leslie), cada componente contra k, con su propia escala vertical.
+
+El ejemplo **Álgebra lineal II** de la Guía tiene todo, en cinco hojas: Gauss, Descomposiciones, Mínimos cuadrados, Vectores y Dinámica.
+
+Los números con formato General se redondean al ancho de la columna, como en Excel (0,4082482905 se ve 0,4082 en una columna angosta).
+
 ## Usarla con un link de claude.ai
 
 `npm run build:artifact` genera `dist-artifact/cells.html`: la app entera en un solo archivo.
@@ -257,14 +278,14 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 
 | Carpeta | Contenido |
 |---|---|
-| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), álgebra lineal (`linalg.ts`, `matrixFunctions.ts`), números complejos (`complex.ts`, `complexFunctions.ts`), cónicas (`conics.ts`), sistemas por Rouché–Frobenius (`systems.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
+| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), álgebra lineal (`linalg.ts`, `matrixFunctions.ts`, descomposiciones en `decompositions.ts`, Gauss paso a paso en `gaussSteps.ts`, vectores y Aᵏx en `vectors.ts`), números complejos (`complex.ts`, `complexFunctions.ts`), cónicas (`conics.ts`), sistemas por Rouché–Frobenius (`systems.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
 | `src/examples` | Los ejemplos de la Guía, uno por archivo (ver su README) |
 | `src/state` | Cambios al libro (insertar, formatear, ordenar, pegar…) |
 | `src/io` | Abrir y guardar archivos de Excel |
 | `src/collab` | Documento compartido, deshacer por persona, presencia y conexión en vivo |
 | `src/storage` | Guardado en el navegador o en Supabase |
 | `src/equations` | Lectura de fórmulas, nombres de variables, diagrama de ecuaciones y revisión de defectos |
-| `src/canvas` | Lienzo de funciones: expresiones (`expr.ts`), el plano y el muestreo de curvas (`plane.ts`), capas listas para dibujar (`layers.ts`), raíces, extremos y cónicas (`analysis.ts`, `facts.ts`), transformaciones 2×2 (`transform.ts`), expresiones complejas (`complexExpr.ts`) transformaciones del plano: jacobiano, conformidad, inversa (`maps.ts`, `mapResults.ts`) y las herramientas de cálculo: la matemática (`calculus.ts`), sus parámetros (`calcTools.ts`) y lo que dibujan y dicen (`calcLayers.ts`) |
+| `src/canvas` | Lienzo de funciones: expresiones (`expr.ts`), el plano y el muestreo de curvas (`plane.ts`), capas listas para dibujar (`layers.ts`), raíces, extremos y cónicas (`analysis.ts`, `facts.ts`), transformaciones 2×2 (`transform.ts`), expresiones complejas (`complexExpr.ts`) transformaciones del plano: jacobiano, conformidad, inversa (`maps.ts`, `mapResults.ts`) las herramientas de cálculo: la matemática (`calculus.ts`), sus parámetros (`calcTools.ts`) y lo que dibujan y dicen (`calcLayers.ts`, `calcDraw.ts`), y las de álgebra lineal (`linalgTools.ts`, `linalgLayers.ts`) |
 | `src/notation` | La fórmula escrita como matemática: niveles, índices de fórmulas copiadas, nombres propuestos (ver su README) |
 | `public` | Ícono, manifiesto para instalar la app y el service worker que la deja abrir sin conexión |
 | `src/components` | Interfaz: menú lateral, paneles, cuadrícula y gráfico; `canvas/` dibuja el lienzo y lo ubica (flotante, carta, panel derecho, pestaña) |

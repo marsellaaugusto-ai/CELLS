@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { usePinchZoom } from './Zoom';
 import { afterRelease } from './afterRelease';
 import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/address';
-import type { Sheet, Value } from '../model/types';
+import type { CellFormat, Sheet, Value } from '../model/types';
 import { isError } from '../model/types';
-import { formatValue } from '../engine/format';
+import { fitGeneral, formatValue } from '../engine/format';
 import { openLink } from '../model/csv';
 import { ensureFont, fontStack } from '../model/fonts';
 import { cellLook, richRunLook, type ThemeName } from './cellStyle';
@@ -82,6 +82,8 @@ const HEAD_H = 26;
 export type Spacing = 'lines' | 'thin' | 'cards';
 // Pixels between cells for each spacing option (must match --gap in styles.css).
 const GAP: Record<Spacing, number> = { lines: 1, thin: 2, cards: 6 };
+// A cell's padding on each side (must match --cell-pad in styles.css).
+const PAD: Record<Spacing, number> = { lines: 5, thin: 6, cards: 10 };
 const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
@@ -122,6 +124,19 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   const colW = (c: number) =>
     hiddenCols.has(c) ? 0 : resizing?.c === c ? resizing.px : layout.colWidths?.[c] ?? DEFAULT_COL_W;
   const rowH = (r: number) => (hiddenRows.has(r) ? 0 : layout.rowHeights?.[r] ?? defaultRowH);
+  const spanWidth = (m: Rect) => {
+    let w = 0;
+    for (let c = m.c0; c <= m.c1; c++) w += colW(c) + (c > m.c0 ? gap : 0);
+    return w;
+  };
+  /** What a cell shows: a number in the General format is rounded to fit its width, as in Excel. */
+  const cellText = (v: Value, fmt: CellFormat | undefined, width: number) => {
+    if (typeof v !== 'number' || fmt?.numFmt || fmt?.numFmtCode) return formatValue(v, fmt);
+    const size = fmt?.fontSize ?? baseFont?.size ?? 11;
+    // Numbers are set in a monospaced font: each character is 0.6 em wide.
+    const charW = 0.6 * Math.round((size * 13) / 11);
+    return fitGeneral(v, Math.max(1, Math.floor((width - 2 * PAD[show.spacing] - 2) / charW)));
+  };
 
   // Merged blocks: the top-left cell spans the block, the others aren't drawn.
   const merges = layout.merges ?? [];
@@ -421,7 +436,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 const v = values[key] ?? null;
                 // A merged block is drawn as one cell, with the outline gathered from its edges.
                 const fmt = merge && cell ? { ...cell.fmt, border: mergedBorder(sheet, merge) } : cell?.fmt;
-                const text = show.formulas && cell?.raw.startsWith('=') ? cell.raw : formatValue(v, fmt);
+                const text = show.formulas && cell?.raw.startsWith('=') ? cell.raw : cellText(v, fmt, merge ? spanWidth(merge) : colW(c));
                 const cls = ['cell'];
                 if (fmt?.tint && fmt.tint !== 'none' && !fmt.fill) cls.push(`tint-${fmt.tint}`);
                 if (typeof v === 'number') cls.push('num');
