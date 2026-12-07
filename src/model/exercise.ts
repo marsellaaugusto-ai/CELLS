@@ -114,7 +114,7 @@ export async function hashPin(pin: string): Promise<string> {
 export function studentBlocks(wb: Workbook, edit: Edit): string | null {
   if (edit.type === 'exerciseMode') return null;
   const onSheet = (id: string) => wb.sheets.find((s) => s.id === id && s.exercise?.on);
-  if ((edit.type === 'layout' || edit.type === 'exercise' || edit.type === 'canvas') && onSheet(edit.sheetId))
+  if ((edit.type === 'layout' || edit.type === 'exercise' || edit.type === 'canvas' || edit.type === 'structure') && onSheet(edit.sheetId))
     return 'En modo alumno la hoja queda como la armó el docente.';
   for (const t of touched(edit)) {
     const sheet = onSheet(t.sheetId);

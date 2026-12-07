@@ -169,6 +169,11 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Zoom** en la hoja (10 % a 400 %, como Excel) y en el esquema: − / +, Ctrl + Alt + más/menos, Ctrl + rueda o
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
   propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho.
+- **Filas y columnas**: un clic en su número o su letra las selecciona (Mayús o arrastrando, varias). Con clic derecho
+  (o Ctrl + «+» / Ctrl + «−» con filas o columnas enteras elegidas) se insertan o eliminan: las fórmulas de todo el
+  libro, los nombres, los gráficos, los lienzos, los grupos y las combinaciones siguen, como en Excel, y lo que
+  apuntaba a algo eliminado queda #REF!. El menú de clic derecho también corta, copia, pega, borra, ordena, agrupa y
+  abre el formato.
 - **Finanzas, datos e interpolación**: PAGO, TASA, TIR, TIR.NO.PER, PAGOINT, PAGOPRIN, NPER, VNA.NO.PER,
   amortizaciones (SLN, DB, DDB, SYD), FILTRAR, ORDENAR y UNICOS (se desbordan), PRUEBA.T, ESTIMACION.LINEAL (con
   estadísticas), e INTERPOLAR / INTERPOLAR.DOBLE para tablas de normas. Todas con su nombre de Excel en español.

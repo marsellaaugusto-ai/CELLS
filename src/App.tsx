@@ -64,6 +64,7 @@ import { ContextMenu } from './components/ContextMenu';
 import { checkExercise, studentBlocks } from './model/exercise';
 import { activeOf, stepInBlock } from './components/selection';
 import { hasUnits, inferUnits } from './units/infer';
+import { CellMenu, structureEdit, type MenuOn } from './components/CellMenu';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -561,6 +562,7 @@ export default function App() {
   const active = activeOf(sel);
   const activeKey = toKey(active.r, active.c);
   const [groupMenu, setGroupMenu] = useState<{ group: CellGroup; x: number; y: number } | null>(null);
+  const [cellMenu, setCellMenu] = useState<{ x: number; y: number; on: MenuOn } | null>(null);
   const editedGroup = openGroup ? sheet.layout?.groups?.find((g) => g.id === openGroup) : undefined;
   // The group closes when the selection leaves it (or its sheet), as in a modeler.
   useEffect(() => {
@@ -673,6 +675,12 @@ export default function App() {
     addRows: () => edit({ type: 'addRows', sheetId: sheet.id, count: 50 }),
     addCols: () => edit({ type: 'addCols', sheetId: sheet.id, count: 10 }),
     groupMenu: (group, x, y) => setGroupMenu({ group, x, y }),
+    contextMenu: (x, y, on) => setCellMenu({ x, y, on }),
+    insertOrDelete: (kind) => {
+      const rowsWhole = rect.c0 === 0 && rect.c1 === sheet.cols - 1;
+      edit(structureEdit(sheet, rect, rowsWhole ? 'row' : 'col', kind));
+      if (kind === 'delete') setSel({ anchor: { r: rect.r0, c: rect.c0 }, focus: { r: rect.r0, c: rect.c0 } });
+    },
     closeGroup: () => setOpenGroup(null),
     switchSheet: (delta) => {
       const i = wb.sheets.findIndex((x) => x.id === sheet.id) + delta;
@@ -1371,6 +1379,32 @@ export default function App() {
       </main>
       <RightPanel env={canvasEnv} open={rightOpen} setOpen={setRightOpen} />
       <Notices />
+      {cellMenu && (
+        <CellMenu
+          {...cellMenu}
+          sheet={sheet}
+          rect={rect}
+          edit={edit}
+          onClose={() => setCellMenu(null)}
+          copy={(cut) => {
+            const text = onCopy(cut);
+            navigator.clipboard?.writeText(text).catch(() => notify('El navegador no dejó copiar desde el menú: usá Ctrl+C.'));
+          }}
+          paste={() => {
+            if (!navigator.clipboard?.readText) return notify('El navegador no deja pegar desde el menú: usá Ctrl+V.');
+            navigator.clipboard.readText().then(onPaste, () => notify('El navegador no dejó pegar desde el menú: usá Ctrl+V.'));
+          }}
+          clear={() => edit({ type: 'clear', sheetId: sheet.id, rect })}
+          group={() => {
+            const why = makeGroup(sheet, rect, edit);
+            if (why) notify(why);
+          }}
+          format={() => {
+            setMode('formato');
+            setPanelOpen(true);
+          }}
+        />
+      )}
       {groupMenu && (
         <ContextMenu x={groupMenu.x} y={groupMenu.y} onClose={() => setGroupMenu(null)}>
           <button

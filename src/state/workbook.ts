@@ -6,6 +6,7 @@ import { newSheet, SHEET_LIMITS } from '../model/types';
 import type { CanvasSpec } from '../canvas/types';
 import { switchMode, type Exercise } from '../model/exercise';
 import { valueWithUnit } from '../units/units';
+import { applyStructure, type StructureChange } from '../model/structure';
 
 export type Edit =
   | { type: 'setCell'; sheetId: string; key: string; raw: string }
@@ -36,7 +37,9 @@ export type Edit =
   /** The sheet's exercise: its answers and options (null removes it). */
   | { type: 'exercise'; sheetId: string; exercise: Exercise | null }
   /** Student mode on (answers kept apart and emptied) or off (solutions back in their cells). */
-  | { type: 'exerciseMode'; sheetId: string; on: boolean };
+  | { type: 'exerciseMode'; sheetId: string; on: boolean }
+  /** Insert or delete rows or columns; every reference in the book follows (see model/structure.ts). */
+  | ({ type: 'structure' } & StructureChange);
 
 /**
  * A cell with new text; mixed formats only make sense for the text they were made for. A value
@@ -200,6 +203,8 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
         const { cells, exercise } = switchMode(s.cells, s.exercise, edit.on);
         return { ...s, cells, exercise };
       });
+    case 'structure':
+      return applyStructure(wb, edit);
     case 'restore':
       return { ...edit.wb, id: wb.id, name: wb.name, updatedAt: wb.updatedAt };
     case 'unmerge':

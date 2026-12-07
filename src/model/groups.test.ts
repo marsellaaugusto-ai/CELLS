@@ -31,6 +31,11 @@ describe('groups of cells', () => {
     expect(blockedBy(wb, { type: 'format', sheetId, rect: { r0: 3, c0: 2, r1: 3, c1: 2 }, patch: { bold: true } }, null)).not.toBeNull();
     expect(blockedBy(wb, { type: 'sortRows', sheetId, rect: { r0: 0, c0: 1, r1: 9, c1: 1 }, byCol: 1, desc: false }, null)).not.toBeNull();
     expect(blockedBy(wb, { type: 'deleteSheet', sheetId }, null)).not.toBeNull();
+    // Rows: inserting before it moves it (fine); inside it would split it; deleting across it, no.
+    expect(blockedBy(wb, { type: 'structure', sheetId, axis: 'row', kind: 'insert', at: 1, count: 1 }, null)).toBeNull();
+    expect(blockedBy(wb, { type: 'structure', sheetId, axis: 'row', kind: 'insert', at: 2, count: 1 }, null)?.name).toBe('Cargas');
+    expect(blockedBy(wb, { type: 'structure', sheetId, axis: 'row', kind: 'delete', at: 3, count: 2 }, null)?.name).toBe('Cargas');
+    expect(blockedBy(wb, { type: 'structure', sheetId, axis: 'col', kind: 'delete', at: 4, count: 1 }, null)).toBeNull();
     // Changes that don't write its cells go through.
     expect(blockedBy(wb, { type: 'addRows', sheetId, count: 5 }, null)).toBeNull();
   });

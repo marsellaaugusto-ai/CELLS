@@ -40,6 +40,10 @@ export interface GridActions {
   groupMenu(group: CellGroup, x: number, y: number): void;
   /** Escape outside a cell editor: closes the group being edited. */
   closeGroup(): void;
+  /** Right click: the menu for the selected cells, rows or columns, at the pointer. */
+  contextMenu(x: number, y: number, on: 'cell' | 'row' | 'col'): void;
+  /** Ctrl + "+" / Ctrl + "-" with whole rows or columns selected: insert or delete them. */
+  insertOrDelete(kind: 'insert' | 'delete'): void;
   resizeColumn(c: number, px: number): void;
   /** Fills `dest` from `src` (the corner handle, Ctrl+D, Ctrl+R). */
   fill(src: Rect, dest: Rect): void;
@@ -341,6 +345,38 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
     active: ar >= r0 && ar <= r1 && ac >= c0 && ac <= c1 ? { r: ar, c: ac } : { r: r0, c: c0 },
   });
 
+  const wholeRowsSelected = () => rect.c0 === 0 && rect.c1 === sheet.cols - 1;
+  const wholeColsSelected = () => rect.r0 === 0 && rect.r1 === sheet.rows - 1;
+  // Whole rows and columns: a click on their number or letter selects them (Shift or a drag
+  // takes several), and a right click opens their menu.
+  const headerDrag = useRef<{ on: 'row' | 'col'; from: number } | null>(null);
+  const wholeLines = (on: 'row' | 'col', a: number, b: number) =>
+    on === 'col' ? block(0, Math.min(a, b), sheet.rows - 1, Math.max(a, b)) : block(Math.min(a, b), 0, Math.max(a, b), sheet.cols - 1);
+  function headerDown(e: ReactMouseEvent, on: 'row' | 'col', i: number) {
+    if (e.button !== 0 || (e.target as HTMLElement).classList.contains('col-resize')) return;
+    e.preventDefault();
+    const whole = on === 'col' ? rect.r0 === 0 && rect.r1 === sheet.rows - 1 : rect.c0 === 0 && rect.c1 === sheet.cols - 1;
+    const from = e.shiftKey && whole ? (on === 'col' ? rect.c0 : rect.r0) : i;
+    headerDrag.current = { on, from };
+    actions.select(wholeLines(on, from, i));
+    scrollRef.current?.focus({ preventScroll: true });
+  }
+  function headerEnter(on: 'row' | 'col', i: number) {
+    const d = headerDrag.current;
+    if (d && d.on === on) actions.select(wholeLines(on, d.from, i));
+  }
+  function headerMenu(e: ReactMouseEvent, on: 'row' | 'col', i: number) {
+    e.preventDefault();
+    const inside = on === 'col' ? i >= rect.c0 && i <= rect.c1 && rect.r0 === 0 && rect.r1 === sheet.rows - 1 : i >= rect.r0 && i <= rect.r1 && rect.c0 === 0 && rect.c1 === sheet.cols - 1;
+    if (!inside) actions.select(wholeLines(on, i, i));
+    actions.contextMenu(e.clientX, e.clientY, on);
+  }
+  useEffect(() => {
+    const up = () => (headerDrag.current = null);
+    window.addEventListener('mouseup', up);
+    return () => window.removeEventListener('mouseup', up);
+  }, []);
+
   /** Ctrl + Alt + plus / minus: the zoom one step in or out (as in Excel). */
   function zoomKey(e: KeyboardEvent<HTMLDivElement>): boolean {
     if (!setZoom || !e.altKey) return false;
@@ -385,6 +421,11 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); actions.switchSheet(e.key === 'PageDown' ? 1 : -1); }
       else if (e.key === ' ') { e.preventDefault(); if (e.shiftKey) selectAll(); else actions.select(block(0, rect.c0, sheet.rows - 1, rect.c1)); }
       else if (e.key === 'Backspace') { e.preventDefault(); reveal(); }
+      // Only with whole rows or columns selected; otherwise the browser's own zoom keys work.
+      else if ((e.key === '+' || (e.key === '=' && e.shiftKey) || e.key === '-') && (wholeRowsSelected() || wholeColsSelected())) {
+        e.preventDefault();
+        actions.insertOrDelete(e.key === '-' ? 'delete' : 'insert');
+      }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) actions.redo(); else actions.undo(); }
       else if (k === 'y') { e.preventDefault(); actions.redo(); }
       else if (k === 'b' || k === 'n') { e.preventDefault(); actions.toggleBold(); }
@@ -533,6 +574,9 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 <div
                   key={c}
                   role="columnheader"
+                  onMouseDown={(e) => headerDown(e, 'col', c)}
+                  onMouseEnter={() => headerEnter('col', c)}
+                  onContextMenu={(e) => headerMenu(e, 'col', c)}
                   className={`col-head${c >= rect.c0 && c <= rect.c1 ? ' on' : ''}`}
                   style={{ gridRow: 1, gridColumn: c + colOffset, ...(c < frozen.cols ? { left: stickLeft[c], zIndex: 4 } : {}) }}
                 >
@@ -549,6 +593,9 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
               {show.rowHeads && (
                 <div
                   role="rowheader"
+                  onMouseDown={(e) => headerDown(e, 'row', r)}
+                  onMouseEnter={() => headerEnter('row', r)}
+                  onContextMenu={(e) => headerMenu(e, 'row', r)}
                   className={`row-head${r >= rect.r0 && r <= rect.r1 ? ' on' : ''}`}
                   style={{ gridRow: r + rowOffset, gridColumn: 1, ...(r < frozen.rows ? { top: stickTop[r], zIndex: 4 } : {}) }}
                 >
@@ -625,6 +672,13 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                       ...(shadows.length && !active ? { boxShadow: shadows.join(', ') } : {}),
                     }}
                     title={title || undefined}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      if (editing) return;
+                      // A right click outside the selection selects that cell first, as in Excel.
+                      if (!inRect(rect, r, c)) actions.select({ anchor: { r, c }, focus: { r, c } });
+                      actions.contextMenu(e.clientX, e.clientY, 'cell');
+                    }}
                     onMouseDown={(e) => {
                       if (e.button !== 0) return;
                       if (cell?.link && (e.ctrlKey || e.metaKey)) {

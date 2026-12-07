@@ -1023,3 +1023,8 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
 .nt-units { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
 .nt-units b { color: var(--text); }
 .nt-units.bad span:last-child { color: #e9a126; }
+
+/* The sheet's right-click menu */
+.ctx-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.ctx-menu kbd { margin-left: auto; font: 11px var(--mono); color: var(--muted); padding-left: 16px; }
+.col-head, .row-head { cursor: pointer; user-select: none; }

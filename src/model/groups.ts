@@ -7,6 +7,7 @@
 import { inRect, parseKey, rectLabel, type Rect } from './address';
 import type { Workbook } from './types';
 import type { Edit } from '../state/workbook';
+import { SHEET_LIMITS } from './types';
 
 export interface CellGroup {
   id: string;
@@ -22,7 +23,7 @@ export function groupAt(groups: CellGroup[] | undefined, r: number, c: number): 
 const overlaps = (a: Rect, b: Rect) => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b.c1 && b.c0 <= a.c1;
 
 /** The cells an edit writes or changes the format of, by sheet; 'sheet' for a whole sheet (deleting it). */
-export function touched(edit: Edit): { sheetId: string; rect: Rect | 'sheet' }[] {
+export function touched(edit: Edit): { sheetId: string; rect: Rect | 'sheet'; insertAt?: { axis: 'row' | 'col'; at: number } }[] {
   switch (edit.type) {
     case 'setCell': {
       const { r, c } = parseKey(edit.key);
@@ -40,6 +41,14 @@ export function touched(edit: Edit): { sheetId: string; rect: Rect | 'sheet' }[]
     }
     case 'deleteSheet':
       return [{ sheetId: edit.sheetId, rect: 'sheet' }];
+    case 'structure': {
+      // Deleting: the rows/columns that go. Inserting: the row/column it goes before — a group
+      // that starts there just moves, one it falls inside would be split (see blockedBy).
+      const span = edit.kind === 'delete' ? [edit.at, edit.at + edit.count - 1] : [edit.at, edit.at];
+      const all = SHEET_LIMITS.rows + SHEET_LIMITS.cols;
+      const rect = edit.axis === 'row' ? { r0: span[0], r1: span[1], c0: 0, c1: all } : { c0: span[0], c1: span[1], r0: 0, r1: all };
+      return [{ sheetId: edit.sheetId, rect, ...(edit.kind === 'insert' ? { insertAt: { axis: edit.axis, at: edit.at } } : {}) }];
+    }
     default:
       return [];
   }
@@ -52,7 +61,16 @@ export function touched(edit: Edit): { sheetId: string; rect: Rect | 'sheet' }[]
 export function blockedBy(wb: Workbook, edit: Edit, open: string | null): CellGroup | null {
   for (const t of touched(edit)) {
     const groups = wb.sheets.find((s) => s.id === t.sheetId)?.layout?.groups ?? [];
-    const hit = groups.find((g) => g.id !== open && (t.rect === 'sheet' || overlaps(g.rect, t.rect)));
+    const hit = groups.find((g) => {
+      if (g.id === open) return false;
+      if (t.rect === 'sheet') return true;
+      // Inserting before a group's first row/column only moves it; inside it, it would split it.
+      if (t.insertAt) {
+        const [a, b] = t.insertAt.axis === 'row' ? [g.rect.r0, g.rect.r1] : [g.rect.c0, g.rect.c1];
+        return t.insertAt.at > a && t.insertAt.at <= b;
+      }
+      return overlaps(g.rect, t.rect);
+    });
     if (hit) return hit;
   }
   return null;
