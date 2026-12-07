@@ -8,6 +8,7 @@ import { numberTable } from './numbers';
 import { linearAlgebra } from './linear';
 import { functionCanvas } from './canvas';
 import { complexNumbers } from './complex';
+import { calculus } from './calculus';
 
 // The examples offered in the Guía panel. Each opens as a new workbook of its own.
 // They are kept small (a few hundred cells in a loop at most) so a modest computer runs them.
@@ -92,6 +93,13 @@ export const EXAMPLES: Example[] = [
     subject: 'Álgebra',
     about: 'Suma, producto, módulo, argumento, forma polar y CCR en el plano de Argand, y las raíces n-ésimas como un polígono regular.',
     build: complexNumbers,
+  },
+  {
+    id: 'calculo',
+    title: 'Cálculo',
+    subject: 'Cálculo',
+    about: 'La secante que se vuelve tangente, sumas de Riemann, polinomios de Taylor, el método de Euler y un área en polares, con sus parámetros en la hoja.',
+    build: calculus,
   },
   {
     id: 'inventario',

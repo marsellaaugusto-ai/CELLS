@@ -12,6 +12,8 @@ import type { Layer } from './types';
 import { tryCompileComplex } from './complexExpr';
 import { matrixMap, preimage, presetOf, type GridValues, type MapMode, type PlaneFn, type Pt } from './maps';
 import { complexLabel, parseComplex } from '../engine/complex';
+import { prepareCalc, type CalcReady } from './calcLayers';
+import { isCalc } from './calcTools';
 
 /** A point of the sheet carried by a map: where it starts (u, v) and where it lands (x, y). */
 export interface MapPoint {
@@ -37,6 +39,8 @@ export type Ready =
   | { kind: 'lines'; layer: Layer; rows: number[][]; info: SystemInfo }
   /** A map of the plane: its grid's image is drawn; `points` are the sheet's data it carries (or reads back). */
   | { kind: 'map'; layer: Layer; F: PlaneFn; mode: MapMode; grid: GridValues; matrix?: number[][]; points: MapPoint[]; dataError?: string }
+  /** A calculus tool: secant and tangent, Riemann sums, Taylor, Euler, polar areas. */
+  | CalcReady
   | { kind: 'error'; layer: Layer; message: string };
 
 export interface Context {
@@ -79,6 +83,10 @@ function sheetFunction(ctx: Context, layer: Layer): Ready {
 
 export function prepare(ctx: Context, layer: Layer): Ready {
   const cell = cellNumber(ctx.values);
+  if (isCalc(layer.kind)) {
+    const r = prepareCalc(layer as Layer & { kind: typeof layer.kind }, cell, ctx.values);
+    return 'error' in r ? { kind: 'error', layer, message: r.error } : r;
+  }
   const compiled = (src: string | undefined, vars: string[]) => tryCompile(src, vars, cell);
   switch (layer.kind) {
     case 'function': {

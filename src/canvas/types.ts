@@ -12,10 +12,11 @@ export const CANVAS_PLACES: { id: CanvasPlace; label: string }[] = [
 ];
 
 import { presetOf, type MapGrid, type MapMode } from './maps';
+import { CALC_TOOLS, isCalc, type CalcKind } from './calcTools';
 
 export type Axes = 'cartesian' | 'polar';
 
-export type LayerKind = 'function' | 'polar' | 'parametric' | 'implicit' | 'conic' | 'transform' | 'system' | 'complex' | 'map' | 'points' | 'vectors' | 'sheet';
+export type LayerKind = 'function' | 'polar' | 'parametric' | 'implicit' | 'conic' | 'transform' | 'system' | 'complex' | 'map' | 'points' | 'vectors' | 'sheet' | CalcKind;
 
 export interface Layer {
   id: string;
@@ -43,6 +44,8 @@ export interface Layer {
   /** map: the right triangle of each image (legs |Re w|, |Im w|, hypotenuse |w|) and the grid's nodes. */
   triangles?: boolean;
   nodes?: boolean;
+  /** Calculus tools: their parameters by name (x0, h, n…), as numbers, expressions or cells. */
+  params?: Record<string, string>;
   /** Index into the series colors. */
   color: number;
   hidden?: boolean;
@@ -73,6 +76,11 @@ export const LAYER_KINDS: { id: LayerKind; label: string; hint: string }[] = [
   { id: 'points', label: 'Puntos', hint: 'un rango de dos columnas (x, y)' },
   { id: 'vectors', label: 'Vectores', hint: 'las columnas de una matriz de dos filas' },
   { id: 'sheet', label: 'De la hoja', hint: 'una celda es x y otra da y' },
+  { id: 'secant', label: 'Cálculo · Secante y tangente', hint: 'la pendiente de la secante cuando h → 0' },
+  { id: 'riemann', label: 'Cálculo · Sumas de Riemann', hint: 'rectángulos o trapecios bajo f, y su error' },
+  { id: 'taylor', label: 'Cálculo · Polinomio de Taylor', hint: 'Pₙ alrededor de a, y dónde aproxima' },
+  { id: 'slope', label: 'Cálculo · Campo de pendientes y Euler', hint: "y' = F(x, y): pasos de Euler y la solución" },
+  { id: 'polarArea', label: 'Cálculo · Área en polares', hint: '½∫r² dθ con sectores circulares' },
 ];
 
 export const LAYER_COLORS = 8;
@@ -91,7 +99,12 @@ export function newLayer(kind: LayerKind, color: number, patch: Partial<Layer> =
       const p = presetOf(patch.preset) ?? presetOf('square')!;
       return { ...base, mode: p.mode, preset: p.id, expr: p.expr, expr2: p.expr2, grid: { ...p.grid }, nodes: true, ...patch };
     }
-    default: return { ...base, ...patch };
+    default:
+      if (isCalc(kind)) {
+        const tool = CALC_TOOLS[kind];
+        return { ...base, expr: tool.expr, params: Object.fromEntries(tool.params.map((p) => [p.key, p.def])), ...patch };
+      }
+      return { ...base, ...patch };
   }
 }
 

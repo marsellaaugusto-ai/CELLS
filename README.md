@@ -44,6 +44,9 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
   listas desplegables, filas fijas y rangos con nombre. Al abrir, un informe dice qué se trajo y
   qué no. Es también el camino desde y hacia Google Sheets.
 - Importar y exportar CSV, exportar JSON.
+- Los campos que guardan al salir (capas del lienzo, nombres de hoja y de libro, el editor de celda) guardan
+  cuando se suelta el clic, así el botón que se aprieta siempre recibe su clic. Los avisos y preguntas son
+  de la propia app: en la página publicada `alert()` y `confirm()` del navegador no funcionan.
 - Guardado automático: en el navegador, o en la nube con login por email si configurás Supabase.
 - **Edición en vivo**: varias personas en el mismo libro a la vez, viendo el cursor de cada una.
   Los cambios simultáneos se combinan sin pisarse y cada uno deshace solo lo suyo.
@@ -203,6 +206,18 @@ Una capa **Transformación del plano** del lienzo dibuja cómo una transformaci�
 
 Al lado se lee qué tipo de transformación es (holomorfa/conforme, ortogonal o no, con el peor ángulo), cuánto crecen las áreas (det J), dónde se pliega (f′(z) = 0) y, para cada punto de los **datos** de la hoja, dónde cae, su jacobiano (h_u, h_v, ángulo) o f′(z), y si su imagen forma una **terna pitagórica** (z² de un entero de Gauss). Con «los datos están en el plano de llegada» busca de dónde viene cada punto (por Newton) y dibuja las dos curvas coordenadas que pasan por él: así se leen las coordenadas parabólicas (σ, τ) de puntos (x, y). **Escribir los resultados en la hoja** los deja al lado de los datos, en un solo paso que se deshace con Ctrl+Z.
 
+## Cálculo en el lienzo
+
+Cinco capas del lienzo para ver el cálculo moverse. Cada parámetro es un campo (un número, una expresión como `pi/2` o una celda como `B5`) con un **deslizador**: muestra el cambio mientras se arrastra y lo guarda al soltar; si el parámetro es una celda, el deslizador escribe la celda y las fórmulas de la hoja la siguen. **▶** recorre el parámetro principal (h hacia 0, n hacia arriba).
+
+- **Secante y tangente**: la secante por P y Q = P + h, la tangente en x₀ (punteada) y una tabla de pendientes con h = 1; 0,1; 0,01; 0,001 que muestra el límite.
+- **Sumas de Riemann**: rectángulos por izquierda, derecha o punto medio, o trapecios, con la integral (Simpson adaptativo), el error y cuánto baja al duplicar n (÷2 o ÷4: el orden del método).
+- **Polinomio de Taylor**: Pₙ alrededor de a escrito como polinomio, dónde aproxima con error < 0,01 y el radio de convergencia. Los coeficientes salen de la integral de Cauchy con números complejos (exactos para sen, e^x, 1/(1+x²)…).
+- **Campo de pendientes y Euler**: y′ = F(x, y), los pasos de Euler desde (x₀, y₀), la solución con Runge–Kutta 4 y el error con h y con h/2.
+- **Área en polares**: ½∫r² dθ y su aproximación con n sectores circulares.
+
+El ejemplo **Cálculo** de la Guía tiene todo con sus parámetros en la hoja, y la hoja hace las mismas cuentas a su manera (la suma del punto medio en forma cerrada, Taylor término a término, la tabla de Euler, el área exacta).
+
 ## Usarla con un link de claude.ai
 
 `npm run build:artifact` genera `dist-artifact/cells.html`: la app entera en un solo archivo.
@@ -248,7 +263,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 | `src/collab` | Documento compartido, deshacer por persona, presencia y conexión en vivo |
 | `src/storage` | Guardado en el navegador o en Supabase |
 | `src/equations` | Lectura de fórmulas, nombres de variables, diagrama de ecuaciones y revisión de defectos |
-| `src/canvas` | Lienzo de funciones: expresiones (`expr.ts`), el plano y el muestreo de curvas (`plane.ts`), capas listas para dibujar (`layers.ts`), raíces, extremos y cónicas (`analysis.ts`, `facts.ts`), transformaciones 2×2 (`transform.ts`), expresiones complejas (`complexExpr.ts`) y transformaciones del plano: jacobiano, conformidad, inversa (`maps.ts`, `mapResults.ts`) |
+| `src/canvas` | Lienzo de funciones: expresiones (`expr.ts`), el plano y el muestreo de curvas (`plane.ts`), capas listas para dibujar (`layers.ts`), raíces, extremos y cónicas (`analysis.ts`, `facts.ts`), transformaciones 2×2 (`transform.ts`), expresiones complejas (`complexExpr.ts`) transformaciones del plano: jacobiano, conformidad, inversa (`maps.ts`, `mapResults.ts`) y las herramientas de cálculo: la matemática (`calculus.ts`), sus parámetros (`calcTools.ts`) y lo que dibujan y dicen (`calcLayers.ts`) |
 | `src/notation` | La fórmula escrita como matemática: niveles, índices de fórmulas copiadas, nombres propuestos (ver su README) |
 | `public` | Ícono, manifiesto para instalar la app y el service worker que la deja abrir sin conexión |
 | `src/components` | Interfaz: menú lateral, paneles, cuadrícula y gráfico; `canvas/` dibuja el lienzo y lo ubica (flotante, carta, panel derecho, pestaña) |

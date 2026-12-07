@@ -43,13 +43,14 @@ const FUNCS: Record<string, (...a: Complex[]) => Complex> = {
 type Env = { z: Complex };
 type Fn = (env: Env) => Complex;
 
-function toFunction(n: Node, cell: (ref: string) => Complex): Fn {
-  const at = (m: Node) => toFunction(m, cell);
+function toFunction(n: Node, cell: (ref: string) => Complex, variable: string): Fn {
+  const at = (m: Node) => toFunction(m, cell, variable);
   switch (n.k) {
     case 'num': { const v = real(n.v); return () => v; }
     case 'cell': { const v = cell(n.ref); return () => v; }
     case 'var':
       if (n.name === 'i') { const i = { re: 0, im: 1 }; return () => i; }
+      if (n.name === variable) return (env) => env.z;
       if (n.name === 'x') return (env) => real(env.z.re);
       if (n.name === 'y') return (env) => real(env.z.im);
       return (env) => env.z;
@@ -85,15 +86,19 @@ function toFunction(n: Node, cell: (ref: string) => Complex): Fn {
 /**
  * Compiles w = f(z). Cells are read once, through `cell`, as complex numbers (3+2i or plain
  * numbers). Throws ExprError with a message in Spanish.
+ *
+ * With `variable` 'x', a real function f(x) is read at complex x instead (for its Taylor
+ * coefficients): then x is the complex variable and there is no y.
  */
-export function compileComplex(src: string, cell: (ref: string) => Complex | null = () => null): ComplexFn {
-  const f = toFunction(parse(src, ['z', 'i', 'x', 'y']), (ref) => cell(ref) ?? NAN);
+export function compileComplex(src: string, cell: (ref: string) => Complex | null = () => null, variable: 'z' | 'x' = 'z'): ComplexFn {
+  const vars = variable === 'z' ? ['z', 'i', 'x', 'y'] : ['x', 'i'];
+  const f = toFunction(parse(src, vars), (ref) => cell(ref) ?? NAN, variable);
   return (z) => f({ z });
 }
 
-export function tryCompileComplex(src: string | undefined, cell?: (ref: string) => Complex | null): { f: ComplexFn } | { error: string } {
+export function tryCompileComplex(src: string | undefined, cell?: (ref: string) => Complex | null, variable: 'z' | 'x' = 'z'): { f: ComplexFn } | { error: string } {
   try {
-    return { f: compileComplex(src ?? '', cell) };
+    return { f: compileComplex(src ?? '', cell, variable) };
   } catch (e) {
     return { error: e instanceof ExprError ? e.message : 'No se pudo leer la expresión.' };
   }

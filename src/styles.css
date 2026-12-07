@@ -749,6 +749,12 @@ body.filling, body.filling * { cursor: crosshair !important; user-select: none; 
 .cv-axis { stroke: var(--muted); stroke-width: 1.25; opacity: 0.8; }
 .cv-labels text { fill: var(--muted); font-size: 10.5px; font-family: var(--sans); font-variant-numeric: tabular-nums; }
 .cv-curve { fill: none; stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.cv-curve.thin { stroke-width: 1.6; }
+.cv-field { fill: none; stroke-width: 1.2; opacity: 0.5; stroke-linecap: round; }
+.cv-row.cv-param .field { flex: 0 0 64px; min-width: 0; }
+.cv-param input[type=range] { flex: 1; min-width: 60px; }
+.cv-param-value { flex: 0 0 auto; min-width: 2.5em; font-variant-numeric: tabular-nums; color: var(--muted); }
+.cv-piece { fill-opacity: 0.22; stroke-opacity: 0.7; stroke-width: 1; }
 .cv-handle { cursor: move; }
 .cv-handle:hover { stroke: var(--text); }
 .cv-readout {

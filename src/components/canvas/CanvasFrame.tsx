@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { notify } from '../Notices';
-import { CANVAS_PLACES, type CanvasPlace, type CanvasSpec } from '../../canvas/types';
-import { prepare, type Context } from '../../canvas/layers';
+import { CANVAS_PLACES, type CanvasPlace, type CanvasSpec, type Layer } from '../../canvas/types';
+import { prepare, type Context, type Ready } from '../../canvas/layers';
+import { CALC_TOOLS, paramCell, sliderPos, sliderValue, type CalcKind } from '../../canvas/calcTools';
+import { constant } from '../../canvas/expr';
+import type { CalcControls } from './CalcEditor';
 import { canvasFacts, contentBounds } from '../../canvas/facts';
 import { bounds, DEFAULT_VIEW, fitView, type Box, type View } from '../../canvas/plane';
 import { ContextMenu } from '../ContextMenu';
@@ -24,6 +27,8 @@ interface Props {
   remove(): void;
   /** Write a dragged point's coordinates in its cells. */
   setCells(kx: string, ky: string, x: number, y: number): void;
+  /** Write a number in a cell (a calculus parameter that is a cell); false when it holds a formula. */
+  setCell(key: string, raw: string): boolean;
   /** Write results (a map's images) in the sheet, in one step. */
   writeCells(cells: CellWrite[]): void;
   selection: string;
@@ -50,7 +55,7 @@ function readView(id: string): View | null {
 
 export const canvasTitle = (spec: CanvasSpec, index: number) => spec.title || `Lienzo ${index + 1}`;
 
-export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeCells, selection, activeKey, sideAlways, onGrab, grow, index }: Props) {
+export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCell, writeCells, selection, activeKey, sideAlways, onGrab, grow, index }: Props) {
   const [view, setViewState] = useState<View>(() => readView(spec.id) ?? DEFAULT_VIEW);
   const saveTimer = useRef(0);
   const setView = (v: View) => {
@@ -90,7 +95,73 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
   };
   useEffect(() => () => cancelAnimationFrame(anim.current), []);
 
-  const ready = useMemo(() => spec.layers.map((l) => prepare(ctx, l)), [spec.layers, ctx]);
+  // Calculus parameters while their slider moves (or ▶ sweeps them): previewed here, saved when
+  // released. Keyed "layer id/parameter".
+  const [live, setLive] = useState<Record<string, string>>({});
+  const sweepAnim = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(sweepAnim.current), []);
+  const cellNumber = (ref: string) => {
+    const v = ctx.values[ref];
+    return typeof v === 'number' ? v : NaN;
+  };
+  const withLive = (l: Layer): Layer => {
+    const own = Object.entries(live).filter(([k]) => k.startsWith(`${l.id}/`));
+    return own.length ? { ...l, params: { ...l.params, ...Object.fromEntries(own.map(([k, v]) => [k.slice(l.id.length + 1), v])) } } : l;
+  };
+  const calc: CalcControls = {
+    value: (l, key) => live[`${l.id}/${key}`] ?? l.params?.[key] ?? CALC_TOOLS[l.kind as CalcKind].params.find((p) => p.key === key)?.def ?? '',
+    number: (src) => constant(src, NaN, cellNumber),
+    preview: (l, key, v) => {
+      cancelAnimationFrame(sweepAnim.current);
+      setLive((m) => ({ ...m, [`${l.id}/${key}`]: v }));
+    },
+    commit: (l, key, v) => {
+      const cell = paramCell(l.params?.[key]);
+      if (cell) {
+        if (!setCell(cell, v)) notify(`${cell} tiene una fórmula: el deslizador no la cambia. Escribí un número en ${cell} o en el campo.`);
+      } else change((s) => ({ ...s, layers: s.layers.map((x) => (x.id === l.id ? { ...x, params: { ...x.params, [key]: v } } : x)) }));
+      setLive((m) => {
+        const next = { ...m };
+        delete next[`${l.id}/${key}`];
+        return next;
+      });
+    },
+    sweep: (l) => {
+      const tool = CALC_TOOLS[l.kind as CalcKind];
+      const sw = tool.sweep;
+      const slider = tool.params.find((p) => p.key === sw?.key)?.slider;
+      if (!sw || !slider) return;
+      cancelAnimationFrame(sweepAnim.current);
+      const p0 = sliderPos(slider, sw.from), p1 = sliderPos(slider, sw.to);
+      const start = performance.now(), ms = 3500;
+      const step = (now: number) => {
+        const k = Math.min(1, (now - start) / ms);
+        const v = String(sliderValue(slider, p0 + (p1 - p0) * k));
+        if (k < 1) {
+          setLive((m) => ({ ...m, [`${l.id}/${sw.key}`]: v }));
+          sweepAnim.current = requestAnimationFrame(step);
+        } else calc.commit(l, sw.key, v);
+      };
+      sweepAnim.current = requestAnimationFrame(step);
+    },
+  };
+
+  // Each layer is prepared again only when it, the sheet or its live parameters change: a slider
+  // moving one layer doesn't redo the others.
+  const prepared = useRef(new Map<string, { layer: Layer; ctx: Context; key: string; r: Ready }>());
+  const ready = useMemo(
+    () =>
+      spec.layers.map((l) => {
+        const lv = withLive(l);
+        const key = lv === l ? '' : JSON.stringify(lv.params);
+        const hit = prepared.current.get(l.id);
+        if (hit && hit.layer === l && hit.ctx === ctx && hit.key === key) return hit.r;
+        const r = prepare(ctx, lv);
+        prepared.current.set(l.id, { layer: l, ctx, key, r });
+        return r;
+      }),
+    [spec.layers, ctx, live], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   // The data are read in the part of the plane in view, a moment after it stops moving.
   const [settled, setSettled] = useState(view);
   useEffect(() => {
@@ -181,7 +252,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
           onFit={() => fit()}
           svgRef={svg}
         />
-        {showSide && <CanvasSide spec={spec} ready={ready} facts={facts} change={change} selection={selection} activeKey={activeKey} morph={morph} setMorph={setMorph} animate={animate} writeCells={writeCells} />}
+        {showSide && <CanvasSide spec={spec} ready={ready} facts={facts} change={change} selection={selection} activeKey={activeKey} morph={morph} setMorph={setMorph} animate={animate} writeCells={writeCells} calc={calc} />}
       </div>
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>

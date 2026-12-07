@@ -118,3 +118,36 @@ describe('the complex numbers example', () => {
     expect(square.kind === 'map' && square.points.map((p) => p.img)).toEqual([[3, 4], [5, 12], [15, 8], [21, 20]]);
   });
 });
+
+describe('the calculus example', () => {
+  it('agrees with its canvases', async () => {
+    const { calculus } = await import('./calculus');
+    const { prepare } = await import('../canvas/layers');
+    const wb = calculus();
+    const ev = evaluateWorkbook(wb);
+    const sheet = wb.sheets[0];
+    const v = ev.values[sheet.id] as Record<string, number>;
+    const ctx = { wb, sheetId: sheet.id, values: v, computed: ev.values, spills: ev.spills };
+    const ready = sheet.layout!.canvases!.flatMap((c) => c.layers.map((l) => prepare(ctx, l)));
+    expect(ready.map((r) => r.kind)).toEqual(['calc', 'calc', 'calc', 'calc', 'calc']);
+    const fact = (i: number, start: string) => {
+      const r = ready[i];
+      return r.kind === 'calc' ? r.facts.find((f) => f.label.startsWith(start))?.value ?? '' : '';
+    };
+    const num = (s: string) => Number(s.split(/[=≈] /).pop()!.replace(',', '.'));
+    // Secant and tangent slopes, as the sheet computes them.
+    expect(num(fact(0, 'Pendiente de la secante'))).toBeCloseTo(v.B7, 4);
+    expect(num(fact(0, 'Pendiente de la tangente'))).toBeCloseTo(v.B8, 4);
+    // The midpoint sum's closed form and the exact integral.
+    expect(num(fact(1, 'Suma con n = 6'))).toBeCloseTo(v.B17, 3);
+    expect(num(fact(1, 'Integral'))).toBeCloseTo(v.B16, 3);
+    // Taylor term by term: P₃(1) = 1 − 1/6.
+    expect(v.B26).toBeCloseTo(5 / 6, 12);
+    // Euler's table reaches x = 3 in 10 steps of 0.5; RK4 agrees with the exact solution.
+    expect(v.I32).toBe(3);
+    expect(num(fact(3, 'Euler'))).toBeCloseTo(v.J32, 3);
+    expect(num(fact(3, 'Solución'))).toBeCloseTo(v.B34, 3);
+    // The polar area from 0 to β.
+    expect(num(fact(4, 'Área'))).toBeCloseTo(v.B38, 3);
+  });
+});

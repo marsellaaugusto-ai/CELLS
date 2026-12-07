@@ -5,7 +5,9 @@ import type { Fact, LayerFacts } from '../../canvas/facts';
 import { MAP_PRESETS, presetOf, type MapGrid } from '../../canvas/maps';
 import { mapResults, type CellWrite } from '../../canvas/mapResults';
 import type { CanvasUpdate } from './CanvasArea';
-import { afterRelease } from '../afterRelease';
+import { Field } from './Field';
+import { CalcEditor, type CalcControls } from './CalcEditor';
+import { isCalc } from '../../canvas/calcTools';
 
 // Beside the drawing: its layers, each editable in place, and what the canvas reads from them
 // (roots, extremes, crossings, the conic's type and axes…).
@@ -23,35 +25,12 @@ interface Props {
   setMorph(id: string, t: number): void;
   animate(id: string): void;
   writeCells(cells: CellWrite[]): void;
+  /** Calculus tools: their parameters' sliders. */
+  calc: CalcControls;
 }
 
-/** A text field that saves when it loses focus or on Enter, so typing doesn't recalc at each key. */
-function Field({ value, onSave, label, placeholder, mono = true }: { value: string; onSave(v: string): void; label: string; placeholder?: string; mono?: boolean }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <input
-      className={`field${mono ? ' mono' : ''}`}
-      aria-label={label}
-      placeholder={placeholder}
-      value={draft ?? value}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        // Saved when the press that took the focus is released, so the button pressed still gets its click.
-        if (draft !== null && draft !== value) afterRelease(() => onSave(draft));
-        setDraft(null);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-        if (e.key === 'Escape') {
-          setDraft(null);
-          (e.target as HTMLInputElement).blur();
-        }
-      }}
-    />
-  );
-}
-
-function LayerEditor({ layer, set, selection, activeKey, map }: { layer: Layer; set(patch: Partial<Layer>): void; selection: string; activeKey: string; map?: MapTools }) {
+function LayerEditor({ layer, set, selection, activeKey, map, calc }: { layer: Layer; set(patch: Partial<Layer>): void; selection: string; activeKey: string; map?: MapTools; calc: CalcControls }) {
+  if (isCalc(layer.kind)) return <CalcEditor layer={layer as Layer & { kind: typeof layer.kind }} set={set} controls={calc} />;
   const expr = (key: 'expr' | 'expr2', label: string, placeholder: string) => (
     <label className="cv-row">
       <span>{label}</span>
@@ -181,7 +160,7 @@ function MapEditor({ layer, set, range, tools }: { layer: Layer; set(patch: Part
   );
 }
 
-export function CanvasSide({ spec, ready, facts, change, selection, activeKey, morph, setMorph, animate, writeCells }: Props) {
+export function CanvasSide({ spec, ready, facts, change, selection, activeKey, morph, setMorph, animate, writeCells, calc }: Props) {
   const [adding, setAdding] = useState<LayerKind>('function');
   const setLayer = (id: string, patch: Partial<Layer>) => change((s) => ({ ...s, layers: s.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
   const used = new Set(spec.layers.map((l) => l.color));
@@ -219,6 +198,7 @@ export function CanvasSide({ spec, ready, facts, change, selection, activeKey, m
               set={(p) => setLayer(layer.id, p)}
               selection={selection}
               activeKey={activeKey}
+              calc={calc}
               map={{
                 t: morph[layer.id] ?? 1,
                 setT: (t) => setMorph(layer.id, t),

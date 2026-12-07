@@ -95,6 +95,11 @@ function Frame({ env, ctx, spec, place, sideAlways, onGrab, grow }: { env: Canva
         if (!raw(kx).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: kx, raw: String(x) });
         if (!raw(ky).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: ky, raw: String(y) });
       }}
+      setCell={(key, raw) => {
+        if ((env.sheet.cells[key]?.raw ?? '').startsWith('=')) return false;
+        env.edit({ type: 'setCell', sheetId: env.sheet.id, key, raw });
+        return true;
+      }}
       writeCells={(cells) => void writeCells(env, cells)}
       selection={env.selection}
       activeKey={env.activeKey}

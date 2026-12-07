@@ -7,6 +7,9 @@ import { transform2 } from './transform';
 import { systemText } from '../engine/systems';
 import { character, gridNodes, local, matrixKind, presetOf, pythagorean } from './maps';
 import { pointText } from './layers';
+import { show } from './format';
+
+export { show };
 
 export interface Mark {
   x: number;
@@ -26,8 +29,6 @@ export interface LayerFacts {
   facts: Fact[];
 }
 
-const num = new Intl.NumberFormat('es-AR', { maximumSignificantDigits: 5 });
-export const show = (v: number) => (Math.abs(v) < 1e-10 ? '0' : Math.abs(v) >= 1e7 || Math.abs(v) < 1e-4 ? v.toExponential(3).replace('.', ',') : num.format(v));
 const pt = (x: number, y: number) => `(${show(x)}; ${show(y)})`;
 const MAX_LISTED = 6;
 const list = (items: string[]) => (items.length > MAX_LISTED ? `${items.slice(0, MAX_LISTED).join(' · ')} … (${items.length})` : items.join(' · '));
@@ -101,6 +102,8 @@ export function canvasFacts(ready: Ready[], x0: number, x1: number): { marks: Ma
         facts.push({ label: 'Solución', value: `x = ${show(x)} · y = ${show(y)}` });
       } else if (info.kind === 'infinite') facts.push({ label: 'En el dibujo', value: 'las rectas coinciden: todos sus puntos son solución' });
       else if (info.kind === 'none') facts.push({ label: 'En el dibujo', value: r.rows.length === 2 ? 'las rectas son paralelas: no se cortan' : 'no hay un punto común a todas las rectas' });
+    } else if (r.kind === 'calc') {
+      facts.push(...r.facts);
     } else if (r.kind === 'map') {
       facts.push(...mapFacts(r));
     } else if (r.kind === 'curve') {
@@ -214,6 +217,9 @@ export function contentBounds(ready: Ready[]): { x0: number; x1: number; y0: num
       const w = Math.hypot(a, b), h = Math.hypot(c, d);
       add(-w, -h);
       add(w, h);
+    } else if (r.kind === 'calc') {
+      add(r.box[0], r.box[2]);
+      add(r.box[1], r.box[3]);
     } else if (r.kind === 'map') {
       // The image of the grid, without the far-flung part (1/z near 0): the middle 90% of the nodes.
       const nodes = gridNodes(r.F, { ...r.grid, du: (r.grid.u1 - r.grid.u0) / 16, dv: (r.grid.v1 - r.grid.v0) / 16 }).map((n) => n.img).filter((p) => p.every(Number.isFinite));

@@ -254,11 +254,67 @@ function MapLayer({ r, view, box, t, onDragStart }: { r: Extract<Ready, { kind: 
   );
 }
 
+/**
+ * A calculus tool: its shaded pieces (rectangles, trapezoids, sectors), the function and Taylor's
+ * polynomial across the view, the slope field, lines across the view, paths and labelled points.
+ */
+function CalcLayer({ r, view, box }: { r: Extract<Ready, { kind: 'calc' }>; view: View; box: Box }) {
+  const color = layerColor(r.layer.color), other = layerColor(r.layer.color + 1);
+  const d = r.draw;
+  const px = (p: Pt) => toPx(view, box, p[0], p[1]);
+  const poly = (pts: Pt[]) => pts.map((p) => px(p).map((v) => v.toFixed(1)).join(',')).join(' ');
+  // Many thin pieces become one shape, so 200 rectangles don't each draw an outline.
+  const many = d.fills.length > 60;
+  let field = '';
+  if (d.field) {
+    // A short segment every ~30 px with the slope F(x, y) there, all the same length on screen.
+    const gap = 30, half = 9;
+    for (let sx = gap / 2; sx < box.w; sx += gap)
+      for (let sy = gap / 2; sy < box.h; sy += gap) {
+        const [x, y] = toWorld(view, box, sx, sy);
+        const m = d.field(x, y);
+        if (!Number.isFinite(m)) continue;
+        const ang = Math.atan(m);
+        const dx = half * Math.cos(ang), dy = -half * Math.sin(ang);
+        field += `M${(sx - dx).toFixed(1)},${(sy - dy).toFixed(1)}L${(sx + dx).toFixed(1)},${(sy + dy).toFixed(1)}`;
+      }
+  }
+  return (
+    <g className="cv-calc">
+      {field && <path d={field} stroke={color} className="cv-field" />}
+      {d.fills.map((pts, i) => (
+        <polygon key={i} points={poly(pts)} fill={color} stroke={many ? 'none' : color} className="cv-piece" />
+      ))}
+      {d.graph && <path d={pathOf(functionLines(({ x }) => d.graph!(x), view, box))} stroke={d.approx ? 'var(--muted)' : color} strokeDasharray={d.graphDashed ? '6 4' : undefined} className="cv-curve" />}
+      {d.approx && <path d={pathOf(functionLines(({ x }) => d.approx!(x), view, box))} stroke={color} className="cv-curve" />}
+      {d.curve && <path d={pathOf(curveLines(d.curve.fx, d.curve.fy, d.curve.t0, d.curve.t1, view, box))} stroke={color} className="cv-curve" />}
+      {d.lines.map((l, i) => (
+        <path key={i} d={linePath(l.a, l.b, l.c, view, box)} stroke={l.dash ? other : color} strokeDasharray={l.dash ? '7 4' : undefined} className="cv-curve thin" />
+      ))}
+      {d.paths.map((p, i) => (
+        <path key={i} d={pathOf(projectLine(p.pts, view, box))} stroke={p.dash ? 'var(--muted)' : color} strokeDasharray={p.dash ? '5 4' : undefined} className="cv-curve thin" />
+      ))}
+      {d.dots.map((dot, i) => {
+        const [x, y] = px(dot.p);
+        if (x < -20 || y < -20 || x > box.w + 20 || y > box.h + 20) return null;
+        return (
+          <g key={i}>
+            <circle cx={x} cy={y} r={dot.label ? 5 : 3.5} fill={dot.hollow ? 'var(--well)' : color} stroke={color} strokeWidth={2} />
+            {dot.label && <Tag at={[x, y]} box={box} color={color} text={dot.label} />}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 function Layer({ r, view, box, morph, onDragStart }: { r: Ready; view: View; box: Box; morph?: Record<string, number>; onDragStart(e: React.PointerEvent, kx: string, ky: string): void }) {
   const color = layerColor(r.layer.color);
   switch (r.kind) {
     case 'map':
       return <MapLayer r={r} view={view} box={box} t={morph?.[r.layer.id] ?? 1} onDragStart={onDragStart} />;
+    case 'calc':
+      return <CalcLayer r={r} view={view} box={box} />;
     case 'graph': {
       if (r.costly) {
         // Each value recalculates part of the sheet: 160 samples across the view are enough.
