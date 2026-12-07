@@ -16,6 +16,7 @@ import { mergedBorder } from '../model/merge';
 import { dataBars } from '../model/databars';
 import { colorScales } from '../model/colorScales';
 import { offsets, scrollToShow, windowOf } from './gridWindow';
+import { css } from '../uiScale';
 
 export interface Selection {
   anchor: Pos;
@@ -427,7 +428,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
     let px = w0;
     const onMove = (ev: MouseEvent) => {
       // The pointer moves in screen pixels; widths are kept at 100 %.
-      px = Math.max(24, Math.round(w0 + (ev.clientX - x0) / zoom));
+      px = Math.max(24, Math.round(w0 + css(ev.clientX - x0) / zoom));
       setResizing({ c, px });
     };
     const onUp = () => {

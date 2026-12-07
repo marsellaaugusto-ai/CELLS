@@ -38,6 +38,8 @@
   --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
   --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
   color-scheme: dark;
+  --scroll-thumb: #46525f;
+  --scroll-thumb-hover: #5b6876;
 }
 
 /* Light mode: a soft grey workspace with white cards and white cells. */
@@ -74,6 +76,9 @@
   --tint-purple: #ece2f8;
   --shadow: 0 1px 2px rgba(27, 35, 45, 0.08);
   color-scheme: light;
+  /* Scroll bars: light grey, not the system's dark ones. */
+  --scroll-thumb: #c9d0d9;
+  --scroll-thumb-hover: #aab3bf;
   --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
   --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
 }
@@ -93,6 +98,8 @@ button { cursor: pointer; }
 
 /* ---------- layout ---------- */
 .app {
+  /* The size of the whole app (Vista → Tamaño de la app). With zoom, 100 % still fills the window. */
+  zoom: var(--ui-scale, 1);
   height: 100%;
   padding: 8px;
   display: flex;
@@ -108,10 +115,6 @@ button { cursor: pointer; }
   flex-direction: column;
   gap: 6px;
   overflow-y: auto;
-}
-.brand {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
-  font-weight: 700; font-size: 13px; padding: 4px 0 10px;
 }
 .rail-btn {
   min-height: 64px; border: 0; border-radius: 10px; background: transparent;
@@ -141,7 +144,6 @@ button { cursor: pointer; }
 @media (max-width: 900px) {
   .app { flex-wrap: wrap; height: auto; min-height: 100%; }
   .rail { flex: 1 1 100%; flex-direction: row; overflow-x: auto; padding: 6px; }
-  .brand { display: none; }
   .rail-btn { min-width: 72px; min-height: 56px; }
   .panel { flex: 1 1 100%; overflow: visible; order: 3; }
   .main { flex: 1 1 100%; height: 80vh; order: 2; }
@@ -892,3 +894,40 @@ body.moving { user-select: none; cursor: move; }
 .zoom .zoom-menu .zoom-menu-fit { border-top: 1px solid var(--line, rgba(127, 127, 127, 0.3)); margin-top: 4px; padding-top: 8px; }
 .zoom-menu-own { display: flex; align-items: center; gap: 6px; padding: 6px 10px 4px; font-size: 12px; color: var(--muted, inherit); }
 .zoom-menu-own input { width: 64px; }
+
+/* Scroll bars in the theme's colors (Firefox and Chrome 121+, and the older WebKit way). */
+* { scrollbar-color: var(--scroll-thumb) transparent; }
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* ---------- the header on top, and the version at the bottom ---------- */
+.app-head {
+  display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 12px;
+  background: var(--well); border-radius: 12px; box-shadow: var(--shadow); font-size: 13px;
+}
+.app-head-brand { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14px; }
+.app-head-sep { width: 1px; align-self: stretch; margin: 8px 0; background: var(--line); }
+.app-head-file {
+  font: inherit; font-weight: 600; color: var(--text); background: transparent; border: 1px solid transparent;
+  border-radius: 6px; padding: 3px 6px; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text;
+}
+button.app-head-file:hover { border-color: var(--line); }
+input.app-head-file { border-color: var(--mode); outline: none; background: var(--tile); }
+.app-head-time { margin-left: auto; display: inline-flex; gap: 8px; align-items: baseline; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app-head-time b { color: var(--text); font-weight: 600; }
+@media (max-width: 900px) { .app-head-day { display: none; } }
+
+.version { position: relative; }
+.version-btn { font: inherit; font-size: 12px; color: var(--muted); background: none; border: 0; padding: 2px 4px; cursor: pointer; border-radius: 5px; }
+.version-btn:hover { color: var(--text); background: var(--hover); }
+.version-notes {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 41; width: min(420px, 80vw);
+  display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  font-size: 12.5px; line-height: 1.45;
+}
+.version-note { display: grid; grid-template-columns: 38px 1fr; gap: 8px; }
+.version-num { font-weight: 700; color: var(--mode); font-variant-numeric: tabular-nums; }

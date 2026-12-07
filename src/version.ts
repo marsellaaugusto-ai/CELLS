@@ -1,0 +1,21 @@
+// The app's version, shown at the bottom of the screen. It goes up with each important change
+// (a new feature), not with bug fixes: the newest entry of CHANGES is the version running now.
+// package.json carries the same number (checked by version.test.ts).
+
+export interface Release {
+  version: string;
+  date: string;
+  /** What it brought, in a line or two. */
+  what: string;
+}
+
+export const CHANGES: Release[] = [
+  { version: '1.5', date: '2026-12-07', what: 'Tamaño de toda la app (Vista), encabezado con el archivo, la fecha y la hora, y número de versión con sus novedades.' },
+  { version: '1.4', date: '2026-12-07', what: 'Zoom y teclado como Excel y Google Sheets (10 % a 400 %, RePág por pantalla, Ctrl+A por bloque); hojas de hasta 1.048.576 filas y 16.384 columnas.' },
+  { version: '1.3', date: '2026-12-07', what: 'Buscador con Ctrl+K: acciones, paneles, hojas, lienzos, ejemplos, funciones y celdas.' },
+  { version: '1.2', date: '2026-12-07', what: 'Autocompletar fórmulas, con los argumentos de cada función en español.' },
+  { version: '1.1', date: '2026-12-07', what: 'Álgebra lineal II: Gauss paso a paso, LU, QR, Cholesky, SVD, mínimos cuadrados, vectores y Aᵏx.' },
+  { version: '1.0', date: '2026-12-07', what: 'Hoja con fórmulas en español, notación matemática, esquema de ecuaciones, lienzos de funciones, cálculo, complejos, Excel, nube y edición en vivo.' },
+];
+
+export const APP_VERSION = CHANGES[0].version;

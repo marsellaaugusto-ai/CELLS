@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { css } from '../../uiScale';
 
 // A canvas floating over the sheet, like a chart in Excel: moved by its title bar, resized from
 // its corner. Where it sits is each person's own and is remembered in this browser.
@@ -70,7 +71,7 @@ export function FloatingCanvas({ id, index, children }: { id: string; index: num
     const head = e.currentTarget as HTMLElement;
     head.setPointerCapture(e.pointerId);
     document.body.classList.add('moving');
-    const move = (ev: PointerEvent) => setRect(clamp({ ...start.r, x: start.r.x + ev.clientX - start.x, y: start.r.y + ev.clientY - start.y }));
+    const move = (ev: PointerEvent) => setRect(clamp({ ...start.r, x: start.r.x + css(ev.clientX - start.x), y: start.r.y + css(ev.clientY - start.y) }));
     const up = () => {
       head.removeEventListener('pointermove', move);
       head.removeEventListener('pointerup', up);

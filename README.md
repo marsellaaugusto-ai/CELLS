@@ -166,6 +166,10 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Zoom** en la hoja (10 % a 400 %, como Excel) y en el esquema: − / +, Ctrl + Alt + más/menos, Ctrl + rueda o
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
   propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho.
+- **Tamaño de la app** (Vista): 75 % a 125 %, o Automático, que la achica en pantallas angostas para que entren los
+  paneles; se suma al zoom de la hoja.
+- **Encabezado** con el nombre del archivo (clic para cambiarlo), la fecha y la hora; abajo a la derecha, la
+  **versión** de Cells (clic: qué trajo cada una). Sube con cada cambio importante, no con arreglos (`src/version.ts`).
 - **Paneles**: « en el título del panel lo oculta (› o la barra de la izquierda lo vuelven a abrir); la línea entre
   el panel y la hoja se arrastra para cambiar su ancho, y la de entre la hoja y el esquema, su alto. Doble clic las
   devuelve a su tamaño.

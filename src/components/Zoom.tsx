@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { scrollForZoom } from './gridNav';
+import { css } from '../uiScale';
 
 // Zoom for the sheet and the equation diagram, as in Excel and Google Sheets: − / + buttons, the
 // percentage (it opens the usual sizes, a size of your own and "fit"), Ctrl + wheel (or a trackpad
@@ -130,7 +131,7 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, s
       e.preventDefault();
       const next = clampZoom(current.current * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), min, max);
       const box = el.getBoundingClientRect();
-      if (next !== current.current) set.current(next, e.clientX - box.left, e.clientY - box.top);
+      if (next !== current.current) set.current(next, css(e.clientX - box.left), css(e.clientY - box.top));
     };
     let pinch: { d: number; z: number } | null = null;
     const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -143,7 +144,7 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, s
       const next = clampZoom((pinch.z * dist(e.touches)) / pinch.d, min, max);
       const box = el.getBoundingClientRect();
       const mid = (i: 'clientX' | 'clientY') => (e.touches[0][i] + e.touches[1][i]) / 2;
-      if (next !== current.current) set.current(next, mid('clientX') - box.left, mid('clientY') - box.top);
+      if (next !== current.current) set.current(next, css(mid('clientX') - box.left), css(mid('clientY') - box.top));
     };
     const onEnd = (e: TouchEvent) => {
       if (e.touches.length < 2) pinch = null;

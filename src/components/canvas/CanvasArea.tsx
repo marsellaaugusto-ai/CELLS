@@ -11,6 +11,7 @@ import { complexValue } from '../../engine/complex';
 import { parseKey, toKey } from '../../model/address';
 import type { CellWrite } from '../../canvas/mapResults';
 import { ask } from '../Notices';
+import { css } from '../../uiScale';
 
 // Where canvases show around the sheet: floating over it, as cards to its right, in the right
 // panel, or in a tab of their own. Each canvas says where it goes (spec.place); a right click on
@@ -173,7 +174,7 @@ export function SheetCanvases({ env, children }: { env: CanvasEnv; children: Rea
             onPointerDown={(e) => {
               const right = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().right;
               let w = cardW;
-              dragX(e, (x) => setCardW((w = Math.round(Math.min(CARD_W.max, Math.max(CARD_W.min, right - x))))), () => writeNumber('cells:canvasCardW', w));
+              dragX(e, (x) => setCardW((w = Math.round(Math.min(CARD_W.max, Math.max(CARD_W.min, css(right - x)))))), () => writeNumber('cells:canvasCardW', w));
             }}
             onDoubleClick={() => {
               setCardW(CARD_W.normal);
@@ -240,7 +241,7 @@ export function RightPanel({ env, open, setOpen }: { env: CanvasEnv; open: boole
         onPointerDown={(e) => {
           const right = (e.currentTarget.nextElementSibling as HTMLElement).getBoundingClientRect().right;
           let next = w;
-          dragX(e, (x) => setW((next = Math.round(Math.min(RIGHT_W.max, Math.max(RIGHT_W.min, right - x))))), () => writeNumber('cells:rightPanelW', next));
+          dragX(e, (x) => setW((next = Math.round(Math.min(RIGHT_W.max, Math.max(RIGHT_W.min, css(right - x)))))), () => writeNumber('cells:rightPanelW', next));
         }}
         onDoubleClick={() => {
           setW(RIGHT_W.normal);

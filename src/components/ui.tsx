@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import ICON from '../assets/icon.svg';
 import type { Peer } from '../collab/presence';
 
 export type ModeId = 'guia' | 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'ecuacion' | 'conectar' | 'vista';
@@ -54,10 +53,6 @@ export function Rail({
 }) {
   return (
     <nav className="rail" aria-label="Modos">
-      <div className="brand">
-        <img src={ICON} width="28" height="28" alt="" />
-        Cells
-      </div>
       {MODES.map((m) => (
         <button
           key={m.id}

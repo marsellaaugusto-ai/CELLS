@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 /** A small menu at the pointer; closes on a click outside, Escape, or after a choice. */
 export function ContextMenu({ x, y, onClose, children }: { x: number; y: number; onClose(): void; children: ReactNode }) {
@@ -22,9 +23,11 @@ export function ContextMenu({ x, y, onClose, children }: { x: number; y: number;
       window.removeEventListener('resize', onClose);
     };
   }, [x, y, onClose]);
-  return (
+  // Over everything, in screen pixels (outside the app's size, see uiScale.ts).
+  return createPortal(
     <div ref={ref} className="ctx-menu" role="menu" style={pos} onClick={(e) => (e.target as HTMLElement).closest('button') && onClose()}>
       {children}
-    </div>
+    </div>,
+    document.body,
   );
 }

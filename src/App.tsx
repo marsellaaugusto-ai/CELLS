@@ -55,6 +55,8 @@ import {
   type ShowOptions,
 } from './components/Panels';
 import { MODES, ModeHead, People, Rail, type ModeId, type Theme } from './components/ui';
+import { autoScale, css, setUiScale, type UiScalePref } from './uiScale';
+import { AppHeader, VersionBadge } from './components/AppHeader';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -220,6 +222,18 @@ export default function App() {
     writePref('cells:theme', t);
   };
   const theme = useResolvedTheme(themePref);
+  const [uiScalePref, setUiScalePrefState] = useState<UiScalePref>(() => readPref<UiScalePref>('cells:uiScale', 'auto'));
+  const setUiScalePref = (s: UiScalePref) => {
+    setUiScalePrefState(s);
+    writePref('cells:uiScale', s);
+  };
+  useEffect(() => {
+    const apply = () => setUiScale(uiScalePref === 'auto' ? autoScale(window.innerWidth) : uiScalePref);
+    apply();
+    if (uiScalePref !== 'auto') return;
+    window.addEventListener('resize', apply);
+    return () => window.removeEventListener('resize', apply);
+  }, [uiScalePref]);
   const [panelOpen, setPanelOpenState] = useState(() => readPref('cells:panelOpen', true));
   const setPanelOpen = (v: boolean) => {
     setPanelOpenState(v);
@@ -638,6 +652,8 @@ export default function App() {
     setShow,
     themePref,
     setThemePref,
+    uiScale: uiScalePref,
+    setUiScale: setUiScalePref,
     theme,
     chartOn,
     setChartOn,
@@ -814,7 +830,7 @@ export default function App() {
             dragSeparator(
               e,
               (x) => {
-                w = Math.round(Math.min(PANEL_W.max, Math.max(PANEL_W.min, x - panel.left)));
+                w = Math.round(Math.min(PANEL_W.max, Math.max(PANEL_W.min, css(x - panel.left))));
                 setPanelW(w);
               },
               () => writePref('cells:panelW', w),
@@ -840,6 +856,7 @@ export default function App() {
       )}
 
       <main className="main">
+        <AppHeader fileName={wb.name} onRename={(name) => edit({ type: 'renameBook', name })} />
         {show.toolbar && (
           <Toolbar
             sheet={sheet}
@@ -918,7 +935,7 @@ export default function App() {
         <section className="display" style={{ flex: 1 }} aria-label="Hoja">
           <div className="display-strip">
             <span>
-              {wb.name} · {sheet.name}
+              {sheet.name}
             </span>
             <span className="strip-right">
               {ready ? <People me={me} peers={peers} /> : <span>Cargando…</span>}
@@ -979,7 +996,7 @@ export default function App() {
               dragSeparator(
                 e,
                 (_x, y) => {
-                  h = Math.round(Math.min(main.height - 160, Math.max(140, main.bottom - y)));
+                  h = Math.round(Math.min(css(main.height) - 160, Math.max(140, css(main.bottom - y))));
                   setEqH(h);
                 },
                 () => writePref('cells:eqH', h),
@@ -1202,6 +1219,7 @@ export default function App() {
           <span className="status" role="status">
             {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : store.kind === 'shared' ? 'Guardado en la página' : 'Guardado en este navegador'}
           </span>
+          <VersionBadge />
         </div>
       </main>
       <RightPanel env={canvasEnv} open={rightOpen} setOpen={setRightOpen} />

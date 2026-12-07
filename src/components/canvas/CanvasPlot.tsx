@@ -7,6 +7,7 @@ import { gridLines, gridNodes, type PlaneFn, type Pt } from '../../canvas/maps';
 import { pointText } from '../../canvas/layers';
 import { smallestStretch, transform2 } from '../../canvas/transform';
 import type { Mark } from '../../canvas/facts';
+import { css } from '../../uiScale';
 
 // The canvas's drawing: a grid (cartesian or polar), the layers, and the marks (roots, highs and
 // lows, crossings). Drag the background to move, the wheel or the buttons to zoom, and drag a
@@ -433,7 +434,7 @@ export function CanvasPlot({ ready, axes, view, setView, marks, morph, onMovePoi
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      setView(zoomAt(viewRef.current, boxRef.current, e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))));
+      setView(zoomAt(viewRef.current, boxRef.current, css(e.clientX - r.left), css(e.clientY - r.top), Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))));
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => {
@@ -449,7 +450,7 @@ export function CanvasPlot({ ready, axes, view, setView, marks, morph, onMovePoi
 
   function local(e: { clientX: number; clientY: number }): [number, number] {
     const r = host.current!.getBoundingClientRect();
-    return [e.clientX - r.left, e.clientY - r.top];
+    return [css(e.clientX - r.left), css(e.clientY - r.top)];
   }
 
   function drag(e: React.PointerEvent, onMove: (px: number, py: number) => void) {
