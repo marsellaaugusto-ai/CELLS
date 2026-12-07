@@ -158,6 +158,15 @@ export class Book {
     }, this);
   }
 
+  /**
+   * Starts a new undo step: what is edited from here on is undone apart from what came before.
+   * Called at each new press or key, so two quick actions (a fill, then Ctrl+D) are two steps,
+   * while everything one drag does stays one.
+   */
+  newStep() {
+    this.undoManager.stopCapturing();
+  }
+
   undo() {
     this.undoManager.undo();
   }

@@ -61,6 +61,7 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
 npm install
 npm run dev        # abre http://localhost:5173
 npm test           # pruebas del motor de fórmulas
+npm run e2e        # pruebas en el navegador: escribir, hacer clic, arrastrar, cada ejemplo (Playwright)
 npm run build      # genera la versión publicable en dist/
 ```
 

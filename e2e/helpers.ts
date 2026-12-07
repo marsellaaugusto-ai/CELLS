@@ -1,0 +1,64 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
+// What the end-to-end tests share: opening the app, a new book or an example, reaching cells,
+// and pressing a button the slow way a person does (press, a moment, release).
+
+/** Opens the app and collects what goes wrong in the page (errors, alert/confirm dialogs). */
+export async function openApp(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(`error: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text().slice(0, 200)}`));
+  // The published page can't show the browser's dialogs: the app must use its own.
+  page.on('dialog', (d) => {
+    problems.push(`dialog: ${d.message()}`);
+    void d.dismiss();
+  });
+  await page.goto('/');
+  await expect(page.locator('button.rail-btn').first()).toBeVisible();
+  return problems;
+}
+
+export async function rail(page: Page, name: string) {
+  await page.locator('button.rail-btn', { hasText: name }).first().click();
+}
+
+/** Starts an empty book (from the Archivo panel), and closes the panel. */
+export async function newBook(page: Page) {
+  await rail(page, 'Archivo');
+  const before = await page.locator('.tabs .tab').first().elementHandle();
+  await page.getByRole('button', { name: /Libro nuevo/ }).click();
+  await before?.waitForElementState('hidden');
+  await expect(page.locator('[data-key="A1"]')).toBeVisible();
+}
+
+/** Opens an example of the Guía by a piece of its description, and closes the panel. */
+export async function openExample(page: Page, about: string) {
+  await rail(page, 'Guía');
+  const before = await page.locator('.tabs .tab').first().elementHandle();
+  await page.locator('.guide-example', { hasText: about }).getByRole('button', { name: 'Abrir' }).click();
+  await before?.waitForElementState('hidden');
+  await expect(page.locator('.tabs .tab').first()).toBeVisible();
+  await rail(page, 'Guía');
+}
+
+export const cell = (page: Page, key: string) => page.locator(`[data-key="${key}"]`);
+
+/** The text a cell shows. */
+export const shown = async (page: Page, key: string) => (await cell(page, key).innerText()).trim();
+
+/** Writes in a cell by typing over it, as a person does. */
+export async function type(page: Page, key: string, text: string) {
+  await cell(page, key).click();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+
+/** Presses and releases a button at the place it was when the press began. */
+export async function press(page: Page, target: Locator) {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(60);
+  await page.mouse.up();
+}

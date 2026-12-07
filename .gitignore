@@ -8,3 +8,5 @@ dist
 *.local.test.ts
 dist-artifact
 out/
+test-results/
+playwright-report/

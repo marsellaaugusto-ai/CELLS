@@ -189,6 +189,14 @@ export default function App() {
   const [book, setBook] = useState(() => Book.fromWorkbook(newWorkbook()));
   const wb = useSyncExternalStore(book.subscribe, () => book.snapshot);
   const edit = useCallback((e: Edit) => book.edit(e), [book]);
+  // Each press, release or key starts a new undo step (see Book.newStep): two quick actions are
+  // undone one at a time, and a field saved on release is undone apart from the button pressed.
+  useEffect(() => {
+    const step = () => book.newStep();
+    const events = ['pointerdown', 'pointerup', 'keydown'] as const;
+    events.forEach((t) => window.addEventListener(t, step, true));
+    return () => events.forEach((t) => window.removeEventListener(t, step, true));
+  }, [book]);
   const [owner, setOwner] = useState<string | undefined>();
 
   const [sheetId, setSheetId] = useState(wb.sheets[0].id);
