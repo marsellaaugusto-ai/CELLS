@@ -6,8 +6,14 @@ const fmt = (x: number) => (x === Infinity ? '∞' : x < 0.001 ? x.toExponential
  * Status-bar note for formulas that depend on themselves: how many cells are iterated and whether
  * they settled. When they didn't, a click goes on iterating from where they stopped (Excel's F9).
  */
-export function IterationStatus({ report, recalc }: { report: IterationReport; recalc(): void }) {
+export function IterationStatus({ report, running = false, recalc }: { report: IterationReport; running?: boolean; recalc(): void }) {
   const cells = `${report.cells} ${report.cells === 1 ? 'celda' : 'celdas'}`;
+  if (running && !report.converged)
+    return (
+      <span className="iter-status" role="status" title="Sigue iterando sola hasta converger">
+        ⟳ {cells} en bucle · iterando… (cambio {fmt(report.change)})
+      </span>
+    );
   if (report.converged)
     return (
       <span className="iter-status ok" title="Fórmulas que dependen de sí mismas, resueltas iterando (Datos → Calcular)">

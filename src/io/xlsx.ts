@@ -5,6 +5,7 @@ import { mergedBorder } from '../model/merge';
 import type { BorderSide, BorderStyle, Cell, CellFormat, Range, RichRun, Sheet, SheetLayout, Tint, Value, Workbook } from '../model/types';
 import { isError, newId, SHEET_LIMITS } from '../model/types';
 import { parseLiteral } from '../engine/evaluate';
+import { DEFAULT_ITERATION } from '../engine/iterate';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
 import { maxOf } from '../model/extremes';
 
@@ -271,6 +272,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   const theme = themePalette(themeXml);
   const { xfBorder, defaultFont } = await rawStyles(zip, theme);
   const styleIndexes = await cellStyleIndexes(zip);
+  const calc = calcSettings((await zip.file('xl/workbook.xml')?.async('string')) ?? '');
 
   const x = new ExcelJS.Workbook();
   await x.xlsx.load(await zip.generateAsync({ type: 'arraybuffer' }));
@@ -435,6 +437,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
     sheets: sheets.length ? sheets : [{ id: newId(), name: 'Hoja 1', cells: {}, rows: 100, cols: 26 }],
     updatedAt: new Date().toISOString(),
     ...(counts.names ? { names } : {}),
+    ...(calc ? { calc } : {}),
   };
 
   const kept = [
@@ -577,7 +580,39 @@ function toExcelValue(v: Value): unknown {
   return v;
 }
 
-export async function writeXlsx(wb: Workbook, values: Record<string, Record<string, Value>>): Promise<ArrayBuffer> {
+/**
+ * Excel's iterative calculation settings (File → Options → Formulas), from workbook.xml's calcPr;
+ * undefined when the file doesn't say (Cells then uses its own).
+ */
+export function calcSettings(workbookXml: string): Workbook['calc'] | undefined {
+  const tag = /<calcPr\b[^>]*>/.exec(workbookXml)?.[0];
+  if (!tag) return undefined;
+  const attr = (n: string) => new RegExp(`\\b${n}="([^"]*)"`).exec(tag)?.[1];
+  const on = attr('iterate');
+  if (on === undefined) return undefined;
+  const count = Number(attr('iterateCount') ?? 100), delta = Number(attr('iterateDelta') ?? 0.001);
+  return { on: on === '1' || on === 'true', maxIterations: Number.isFinite(count) ? count : 100, maxChange: Number.isFinite(delta) ? delta : 0.001 };
+}
+
+/**
+ * Writes the iterative calculation settings into workbook.xml, so the file keeps working in Excel
+ * when its formulas depend on themselves (Excel otherwise shows a circular reference warning).
+ */
+async function withCalcSettings(data: ArrayBuffer, calc: NonNullable<Workbook['calc']>): Promise<ArrayBuffer> {
+  const { JSZip } = await load();
+  const zip = await JSZip.loadAsync(data);
+  const xml = (await zip.file('xl/workbook.xml')?.async('string')) ?? '';
+  const settings = { ...DEFAULT_ITERATION, ...calc };
+  const attrs = `iterate="${settings.on ? 1 : 0}" iterateCount="${settings.maxIterations}" iterateDelta="${settings.maxChange}"`;
+  const fixed = /<calcPr\b/.test(xml)
+    ? xml.replace(/<calcPr\b([^>]*?)(\/?)>/, (_, rest: string, close: string) => `<calcPr${rest.replace(/\s(iterate|iterateCount|iterateDelta)="[^"]*"/g, '')} ${attrs}${close}>`)
+    : xml.replace(/<\/workbook>/, `<calcPr ${attrs}/></workbook>`);
+  zip.file('xl/workbook.xml', fixed);
+  return zip.generateAsync({ type: 'arraybuffer' });
+}
+
+/** `iterative`: the book has formulas that depend on themselves (its settings then go into the file). */
+export async function writeXlsx(wb: Workbook, values: Record<string, Record<string, Value>>, iterative = false): Promise<ArrayBuffer> {
   const { ExcelJS } = await load();
   const x = new ExcelJS.Workbook();
   x.creator = 'Cells';
@@ -663,8 +698,10 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
       // ignore names ExcelJS rejects
     }
   }
-  const out = (await x.xlsx.writeBuffer()) as ArrayBuffer;
-  return wb.defaultFont ? withBaseFont(out, wb.defaultFont) : out;
+  let out = (await x.xlsx.writeBuffer()) as ArrayBuffer;
+  if (wb.defaultFont) out = await withBaseFont(out, wb.defaultFont);
+  if (wb.calc || iterative) out = await withCalcSettings(out, wb.calc ?? {});
+  return out;
 }
 
 /** ExcelJS always writes Calibri 11 as the base font; put back the file's own. */

@@ -116,6 +116,35 @@ describe('iterative calculation', () => {
     expect(ev.iteration?.converged).toBe(false);
   });
 
+  it('sweeps only the real loop; what reads it is worked out once, after it settles', () => {
+    const wb = plate(7);
+    wb.sheets[0].cells.Y1 = { raw: '=SI.ERROR(D4;-1)' }; // reads the loop, and would hide a #CIRC!
+    const ev = evaluateWorkbook(wb);
+    expect(ev.iteration?.cells).toBe(25); // the 5×5 inside of the plate, not Z1 nor Y1
+    expect(ev.values.s0.Y1 as number).toBeCloseTo(25, 1);
+    expect(ev.values.s0.Z1 as number).toBeGreaterThan(0);
+  });
+
+  it('stops when the values are within the tolerance, not when one sweep changes little', () => {
+    // A chain held at 1 and 0: each cell is the mean of its neighbours, so the answer is a straight
+    // line. Gauss-Seidel creeps towards it: a sweep can change less than 0.001 while the values
+    // are still far off.
+    const n = 60;
+    const cells: Record<string, string> = { A1: '1', [`A${n + 2}`]: '0' };
+    for (let r = 2; r <= n + 1; r++) cells[`A${r}`] = `=(A${r - 1}+A${r + 1})/2`;
+    const wb = book(['Hoja 1', cells]);
+    let prev, ev;
+    for (let round = 0; round < 40; round++) {
+      ev = evaluateWorkbook(wb, prev);
+      prev = ev.values;
+      if (ev.iteration?.converged) break;
+    }
+    expect(ev!.iteration?.converged).toBe(true);
+    let err = 0;
+    for (let r = 2; r <= n + 1; r++) err = Math.max(err, Math.abs((ev!.values.s0[`A${r}`] as number) - (1 - (r - 1) / (n + 1))));
+    expect(err).toBeLessThan(3e-3);
+  });
+
   it('iterates formulas the compiler does not know with the full engine', () => {
     const ev = evaluateWorkbook(book(['Hoja 1', { A1: '=REDONDEAR((B1+10)/2;4)', B1: '=A1' }]));
     expect(ev.values.s0.A1 as number).toBeCloseTo(10, 2);

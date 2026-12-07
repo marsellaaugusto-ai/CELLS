@@ -4,7 +4,7 @@ import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { translateFormula } from './translate';
 import { EXTRA_FUNCTIONS } from './functions';
-import { compileCell, DEFAULT_ITERATION, iterate, type IterationReport, type LoopCell } from './iterate';
+import { compileCell, DEFAULT_ITERATION, iterate, splitLoops, type IterationReport, type LoopCell } from './iterate';
 import { enableArrayOperators, keepReferencedErrors } from './arrayOps';
 import { asMatrix, MAX_SPILL_CELLS, sameSpills, spillKeys, spillTargets, spillTouches, type SpillArea, type Spills } from './spill';
 
@@ -285,7 +285,13 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
       }
       stack.pop();
       onStack.delete(top.id);
-      cache.set(top.id, circular.has(top.id) ? { error: '#CIRC!' } : evalOne(top.sheet, top.key));
+      // A formula that reads a loop waits for it: it is worked out after the loop settles
+      // (settleLoops), so it isn't calculated now only to give #CIRC!.
+      const readsLoop = top.deps.some(([ds, dk]) => {
+        const v = cache.get(nodeId(ds, dk));
+        return v != null && typeof v === 'object' && isError(v) && v.error === '#CIRC!';
+      });
+      cache.set(top.id, circular.has(top.id) || readsLoop ? { error: '#CIRC!' } : evalOne(top.sheet, top.key));
     }
   }
 
@@ -332,7 +338,8 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
   function settleLoops(): IterationReport | undefined {
     const settings = { ...DEFAULT_ITERATION, ...wb.calc };
     if (!settings.on || !circular.size) return undefined;
-    const loop: LoopCell[] = [];
+    // Every formula that came out #CIRC!: those in a loop and those that only read one.
+    const cells: (LoopCell & { deps: string[] | null })[] = [];
     for (const sheet of wb.sheets) {
       const keys = Object.keys(sheet.cells)
         .filter((k) => {
@@ -345,6 +352,8 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
         const id = nodeId(sheet, k);
         const last = previous?.[sheet.id]?.[k];
         cache.set(id, typeof last === 'number' ? last : 0);
+        // The formulas it reads, noted as it compiles.
+        const deps: string[] = [];
         const read = (name: string | undefined, key: string): (() => Value) => {
           const s = name ? sheetNamed(name) : sheet;
           if (!s) return () => ({ error: '#REF!' });
@@ -354,11 +363,19 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
             return () => v;
           }
           const ref = nodeId(s, key);
+          deps.push(ref);
           return () => cache.get(ref) ?? valueOf(s, key);
         };
-        loop.push({ id, run: compileCell(sheet.cells[k].raw, read) ?? (() => evalOne(sheet, k)) });
+        const compiled = compileCell(sheet.cells[k].raw, read);
+        // A cell the compiler doesn't know: its references are unknown, so it is iterated.
+        cells.push({ id, run: compiled ?? (() => evalOne(sheet, k)), deps: compiled ? deps : null });
       }
     }
-    return iterate(loop, cache, settings);
+    // Only the cells of a real loop are swept; those that just read one are worked out once,
+    // after it settles (a residual column, a copy of the field on another sheet).
+    const { loop, after } = splitLoops(cells);
+    const report = iterate(loop, cache, settings);
+    for (const c of after) cache.set(c.id, c.run());
+    return { ...report, cells: loop.length };
   }
 }

@@ -203,6 +203,38 @@ function call(f: string, args: Node[], read: Resolve): Fn {
     case 'AND': return () => v.every((x) => truthy(x()));
     case 'OR': return () => v.some((x) => truthy(x()));
     case 'NOT': return () => !truthy(v[0]());
+    case 'NA': return () => ({ error: '#N/A' });
+    case 'TRUE': return () => true;
+    case 'FALSE': return () => false;
+    case 'ROUND': return () => {
+      const x = toNum(v[0]()), d = v[1] ? toNum(v[1]()) : 0, k = 10 ** d;
+      return Math.sign(x) * Math.round(Math.abs(x) * k) / k;
+    };
+    case 'IFERROR': return () => {
+      try {
+        const x = v[0]();
+        return isError(x) ? v[1]() : x;
+      } catch (e) {
+        if (e instanceof Fail) return v[1]();
+        throw e;
+      }
+    };
+    case 'ISERROR': return () => {
+      try {
+        return isError(v[0]());
+      } catch (e) {
+        if (e instanceof Fail) return true;
+        throw e;
+      }
+    };
+    case 'ISNUMBER': return () => {
+      try {
+        return typeof v[0]() === 'number';
+      } catch (e) {
+        if (e instanceof Fail) return false;
+        throw e;
+      }
+    };
     default: throw new Unsupported();
   }
 }
@@ -213,10 +245,25 @@ export interface LoopCell {
   run: () => Value;
 }
 
+/**
+ * Formulas already read, by their text: a recalculation reads the same ones again (thousands in
+ * a field), so each is parsed once. Kept small enough not to grow without end.
+ */
+const trees = new Map<string, Node>();
+function treeOf(raw: string): Node {
+  let t = trees.get(raw);
+  if (!t) {
+    if (trees.size > 50_000) trees.clear();
+    t = parseFormula(raw);
+    trees.set(raw, t);
+  }
+  return t;
+}
+
 /** Compiles a cell's formula for iteration; null if the full engine has to calculate it. */
 export function compileCell(raw: string, read: Resolve): Fn | null {
   try {
-    const fn = compile(parseFormula(raw), read);
+    const fn = compile(treeOf(raw), read);
     if (!fn) return null;
     return () => {
       try {
@@ -235,23 +282,142 @@ export function compileCell(raw: string, read: Resolve): Fn | null {
 /**
  * Sweeps the loop cells until they settle. `cache` holds every cell's value and is updated in
  * place; loop cells must already hold a starting value (the last result, or 0).
+ *
+ * When to stop: a field that converges slowly changes little from one sweep to the next while
+ * still being far from its solution, so "nothing changed more than maxChange" is not enough. The
+ * rate at which the changes shrink (ρ) tells how far the values still are from where they are
+ * going: about change·ρ/(1−ρ). The sweeps stop when that is below maxChange.
+ *
+ * To get there sooner, once the changes shrink steadily the sweeps over-relax (SOR): each cell
+ * moves ω times as far as Gauss-Seidel would, with ω worked out from ρ. The solution is the
+ * same; it takes several times fewer sweeps. If the changes start growing, ω goes back to 1.
  */
 export function iterate(cells: LoopCell[], cache: Map<string, Value>, settings: IterationSettings): IterationReport {
   const start = performance.now();
   let iterations = 0;
   let change = Infinity;
+  let omega = 1;
+  let growing = 0;
+  const ratios: number[] = [];
+  let estimate = Infinity;
   while (iterations < settings.maxIterations) {
+    const last = change;
     change = 0;
     for (const c of cells) {
       const before = cache.get(c.id);
-      const after = c.run();
+      let after = c.run();
+      if (typeof after === 'number' && typeof before === 'number') {
+        if (omega !== 1) after = before + omega * (after - before);
+        change = Math.max(change, Math.abs(after - before));
+      } else if (after !== before && !(before != null && isError(after) && isError(before) && after.error === before.error)) change = Infinity;
       cache.set(c.id, after);
-      if (typeof after === 'number' && typeof before === 'number') change = Math.max(change, Math.abs(after - before));
-      else if (after !== before && !(before != null && isError(after) && isError(before) && after.error === before.error)) change = Infinity;
     }
     iterations++;
-    if (change <= settings.maxChange) break;
+    if (change === 0) break;
+    // How fast the changes shrink, from the last sweeps.
+    if (Number.isFinite(change) && Number.isFinite(last) && last > 0) {
+      ratios.push(change / last);
+      if (ratios.length > 5) ratios.shift();
+    } else ratios.length = 0;
+    const rho = ratios.length >= 3 ? Math.max(...ratios.slice(-3)) : NaN;
+    estimate = rho < 1 ? (change * rho) / (1 - rho) : Infinity;
+    if (change <= settings.maxChange && estimate <= settings.maxChange) break;
+    if (omega === 1 && ratios.length === 5 && iterations >= 20) {
+      // Shrinking steadily and slowly: over-relax.
+      const lo = Math.min(...ratios), hi = Math.max(...ratios);
+      if (lo > 0.5 && hi < 0.9999 && hi - lo < 0.02) omega = Math.min(1.9, 2 / (1 + Math.sqrt(1 - hi)));
+      if (omega !== 1) ratios.length = 0;
+    } else if (omega !== 1) {
+      growing = change > last ? growing + 1 : 0;
+      if (growing >= 4) {
+        omega = 1;
+        growing = 0;
+        ratios.length = 0;
+      }
+    }
     if (performance.now() - start > TIME_BUDGET_MS) break;
   }
-  return { cells: cells.length, iterations, change, converged: change <= settings.maxChange };
+  return { cells: cells.length, iterations, change, converged: change === 0 || (change <= settings.maxChange && estimate <= settings.maxChange) };
+}
+
+/**
+ * Splits the cells that came out circular into the real loops (cells that, through others, read
+ * themselves) and those that only read a loop. The loops are iterated; the rest is worked out
+ * once afterwards, in the order its cells read one another. `deps` null: unknown references
+ * (a formula the compiler doesn't know), so the cell is iterated with the loops to be safe.
+ */
+export function splitLoops<T extends LoopCell & { deps: string[] | null }>(cells: T[]): { loop: T[]; after: T[] } {
+  const byId = new Map(cells.map((c) => [c.id, c]));
+  // Each cell's references among these cells, worked out once.
+  const out = new Map(cells.map((c) => [c.id, (c.deps ?? []).filter((d) => byId.has(d))]));
+  const edges = (c: T) => out.get(c.id)!;
+  // Tarjan's strongly connected components, without recursion (fields have thousands of cells).
+  const index = new Map<string, number>(), low = new Map<string, number>(), onStack = new Set<string>();
+  const stack: string[] = [];
+  const cyclic = new Set<string>();
+  let next = 0;
+  for (const root of cells) {
+    if (index.has(root.id)) continue;
+    const work: { id: string; i: number }[] = [{ id: root.id, i: 0 }];
+    index.set(root.id, next);
+    low.set(root.id, next++);
+    stack.push(root.id);
+    onStack.add(root.id);
+    while (work.length) {
+      const top = work[work.length - 1];
+      const adj = edges(byId.get(top.id)!);
+      if (top.i < adj.length) {
+        const w = adj[top.i++];
+        if (!index.has(w)) {
+          index.set(w, next);
+          low.set(w, next++);
+          stack.push(w);
+          onStack.add(w);
+          work.push({ id: w, i: 0 });
+        } else if (onStack.has(w)) low.set(top.id, Math.min(low.get(top.id)!, index.get(w)!));
+        continue;
+      }
+      work.pop();
+      if (work.length) low.set(work[work.length - 1].id, Math.min(low.get(work[work.length - 1].id)!, low.get(top.id)!));
+      if (low.get(top.id) === index.get(top.id)) {
+        const comp: string[] = [];
+        let w: string;
+        do {
+          w = stack.pop()!;
+          onStack.delete(w);
+          comp.push(w);
+        } while (w !== top.id);
+        const self = edges(byId.get(top.id)!).includes(top.id);
+        if (comp.length > 1 || self) comp.forEach((id) => cyclic.add(id));
+      }
+    }
+  }
+  for (const c of cells) if (c.deps === null) cyclic.add(c.id);
+  const loop = cells.filter((c) => cyclic.has(c.id));
+  // The rest, each after the cells it reads (they don't form loops, so this order exists).
+  const rest = cells.filter((c) => !cyclic.has(c.id));
+  const restIds = new Set(rest.map((c) => c.id));
+  const done = new Set<string>();
+  const after: T[] = [];
+  const visit = (root: T) => {
+    const work: { c: T; i: number }[] = [{ c: root, i: 0 }];
+    done.add(root.id);
+    while (work.length) {
+      const top = work[work.length - 1];
+      const reads = edges(top.c);
+      if (top.i < reads.length) {
+        const d = reads[top.i++];
+        if (!restIds.has(d)) continue;
+        if (!done.has(d)) {
+          done.add(d);
+          work.push({ c: byId.get(d)!, i: 0 });
+        }
+        continue;
+      }
+      work.pop();
+      after.push(top.c);
+    }
+  };
+  for (const c of rest) if (!done.has(c.id)) visit(c);
+  return { loop, after };
 }

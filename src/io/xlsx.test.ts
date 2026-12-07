@@ -3,7 +3,8 @@ import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import { evaluateWorkbook } from '../engine/evaluate';
 import { formatValue } from '../engine/format';
-import { readXlsx, writeXlsx } from './xlsx';
+import { calcSettings, readXlsx, writeXlsx } from './xlsx';
+import JSZip from 'jszip';
 
 const fixture = async (name: string) => {
   const buf = await readFile(new URL(`../../test/fixtures/${name}`, import.meta.url));
@@ -110,5 +111,16 @@ describe('writeXlsx', () => {
     expect(h1.result).toBe(2741);
     expect(h1.numFmt).toBe('"$ "#,##0.00');
     expect((h1.fill as { fgColor?: { argb?: string } }).fgColor?.argb).toBe('FFE2EFDA');
+  });
+
+  it("keeps Excel's iterative calculation settings, both ways", async () => {
+    expect(calcSettings('<workbook><calcPr calcId="191029" iterate="1" iterateCount="10000" iterateDelta="1E-10"/></workbook>')).toEqual({ on: true, maxIterations: 10000, maxChange: 1e-10 });
+    expect(calcSettings('<workbook><calcPr calcId="191029"/></workbook>')).toBeUndefined();
+    const { wb } = await readXlsx(await fixture('completo.xlsx'), 'x.xlsx');
+    wb.calc = { on: true, maxIterations: 500, maxChange: 1e-6 };
+    const buf = await writeXlsx(wb, evaluateWorkbook(wb).values);
+    const xml = await (await JSZip.loadAsync(buf)).file('xl/workbook.xml')!.async('string');
+    expect(calcSettings(xml)).toEqual({ on: true, maxIterations: 500, maxChange: 1e-6 });
+    expect((await readXlsx(buf, 'y.xlsx')).wb.calc).toEqual({ on: true, maxIterations: 500, maxChange: 1e-6 });
   });
 });

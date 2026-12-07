@@ -110,6 +110,9 @@ function dragSeparator(e: ReactPointerEvent, onMove: (x: number, y: number) => v
   el.addEventListener('pointercancel', up);
 }
 
+/** How many recalculations a loop may go on by itself after a change before waiting for a click. */
+const MAX_AUTO_ROUNDS = 40;
+
 const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'thin', cellFont: 'IBM Plex Sans', toolbar: true, matrices: true };
 
 // View preferences are per person and per browser: they live in localStorage.
@@ -478,6 +481,23 @@ export default function App() {
     lastValues.current = ev.values;
     return ev;
   }, [wb, recalcTick]);
+  // A loop that didn't settle within one recalculation goes on by itself (a few rounds after each
+  // change), as Excel does while you let it finish; the status bar says it's still iterating.
+  const autoRounds = useRef(0);
+  const lastWb = useRef(wb);
+  if (lastWb.current !== wb) {
+    lastWb.current = wb;
+    autoRounds.current = 0;
+  }
+  const iterating = !!evaluation.iteration && !evaluation.iteration.converged && autoRounds.current < MAX_AUTO_ROUNDS;
+  useEffect(() => {
+    if (!iterating) return;
+    const t = window.setTimeout(() => {
+      autoRounds.current++;
+      setRecalcTick((n) => n + 1);
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [evaluation, iterating]);
   const values = evaluation.values[sheet.id] ?? {};
   // A matrix that spilled from a formula: the cell that holds it and the area it covers.
   const spilled = useMemo(() => spillTargets(evaluation.spills[sheet.id]), [evaluation, sheet.id]);
@@ -517,7 +537,7 @@ export default function App() {
     setBusy('Preparando el .xlsx…');
     try {
       const { writeXlsx } = await import('./io/xlsx');
-      const data = await writeXlsx(wb, evaluation.values);
+      const data = await writeXlsx(wb, evaluation.values, !!evaluation.iteration);
       download(`${wb.name}.xlsx`, data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     } finally {
       setBusy(null);
@@ -1318,7 +1338,7 @@ export default function App() {
               )}
             </button>
           )}
-          {evaluation.iteration && <IterationStatus report={evaluation.iteration} recalc={() => setRecalcTick((t) => t + 1)} />}
+          {evaluation.iteration && <IterationStatus report={evaluation.iteration} running={iterating} recalc={() => setRecalcTick((t) => t + 1)} />}
           <span className="status" role="status">
             {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : store.kind === 'shared' ? 'Guardado en la página' : 'Guardado en este navegador'}
           </span>
