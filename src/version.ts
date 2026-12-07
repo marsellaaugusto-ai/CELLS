@@ -10,6 +10,7 @@ export interface Release {
 }
 
 export const CHANGES: Release[] = [
+  { version: '2.0', date: '2026-12-07', what: 'Unidades: los datos se escriben con su unidad («12 kN»), las fórmulas deducen la suya (kN·m) y se marcan los errores de dimensión o de escala; CONVERTIR entre unidades; viajan a Excel como formato de número.' },
   { version: '1.9', date: '2026-12-07', what: 'Celda activa como en Excel: queda donde empezó la selección, y Enter y Tab recorren el bloque seleccionado para cargar datos seguidos.' },
   { version: '1.8', date: '2026-12-07', what: 'Modo ejercicio (Guía): el docente marca las celdas de respuesta con tolerancia y pista; el alumno las completa y las comprueba sin ver la solución.' },
   { version: '1.7', date: '2026-12-07', what: 'Grupos: bloques de celdas protegidos de cambios sin querer que siguen calculando; se abren con doble clic → Editar grupo.' },

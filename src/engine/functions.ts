@@ -7,6 +7,7 @@ import { NUMBER_THEORY_FUNCTIONS } from './numberTheory';
 import { MATRIX_FUNCTIONS } from './matrixFunctions';
 import { COMPLEX_FUNCTIONS } from './complexFunctions';
 import { maxOf, minOf } from '../model/extremes';
+import { convert, parseUnit } from '../units/units';
 
 const { FormulaError } = FormulaParser;
 
@@ -502,6 +503,13 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     const r = num(rows), c = num(cols, 1), a = num(start, 1), d = num(step, 1);
     if (!Number.isInteger(r) || !Number.isInteger(c) || r < 1 || c < 1 || r * c > 10_000) throw new FormulaError('#VALUE!');
     return Array.from({ length: r }, (_, i) => Array.from({ length: c }, (_, j) => a + (i * c + j) * d));
+  },
+  /** CONVERT(number; "from"; "to"): between units of one quantity (km/h → m/s, °C → K, kgf → N); #N/A otherwise, as Excel. */
+  CONVERT: (x, from, to) => {
+    const a = parseUnit(String(scalar(from) ?? '')), b = parseUnit(String(scalar(to) ?? ''));
+    const v = a && b ? convert(num(x), a, b) : null;
+    if (v === null) throw new FormulaError('#N/A');
+    return v;
   },
   ...NUMBER_THEORY_FUNCTIONS,
   ...MATRIX_FUNCTIONS,

@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import { evaluateWorkbook } from '../engine/evaluate';
 import { formatValue } from '../engine/format';
-import { calcSettings, readXlsx, writeXlsx } from './xlsx';
+import { calcSettings, formatWithUnit, readXlsx, unitFromFormat, writeXlsx } from './xlsx';
 import JSZip from 'jszip';
 
 const fixture = async (name: string) => {
@@ -122,5 +122,22 @@ describe('writeXlsx', () => {
     const xml = await (await JSZip.loadAsync(buf)).file('xl/workbook.xml')!.async('string');
     expect(calcSettings(xml)).toEqual({ on: true, maxIterations: 500, maxChange: 1e-6 });
     expect((await readXlsx(buf, 'y.xlsx')).wb.calc).toEqual({ on: true, maxIterations: 500, maxChange: 1e-6 });
+  });
+
+  it('carries units as the number format suffix, both ways', async () => {
+    expect(formatWithUnit('0.00', 'kN')).toBe('0.00 "kN"');
+    expect(unitFromFormat('#,##0.00 "kN·m"')).toEqual({ unit: 'kN·m', rest: '#,##0.00' });
+    expect(unitFromFormat('0 "manzanas"')).toBeNull();
+    const { wb } = await readXlsx(await fixture('completo.xlsx'), 'x.xlsx');
+    wb.sheets[0].cells.H1 = { raw: '12', fmt: { unit: 'kN' } };
+    wb.sheets[0].cells.H2 = { raw: '2.5', fmt: { unit: 'm', numFmtCode: '0.00' } };
+    const buf = await writeXlsx(wb, evaluateWorkbook(wb).values);
+    const x = new ExcelJS.Workbook();
+    await x.xlsx.load(buf);
+    expect(x.worksheets[0].getCell('H1').numFmt).toBe('General "kN"');
+    const back = (await readXlsx(buf, 'y.xlsx')).wb.sheets[0].cells;
+    expect(back.H1.fmt?.unit).toBe('kN');
+    expect(back.H1.fmt?.numFmtCode).toBeUndefined();
+    expect(back.H2.fmt).toMatchObject({ unit: 'm', numFmtCode: '0.00' });
   });
 });

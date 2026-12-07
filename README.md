@@ -169,6 +169,12 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Zoom** en la hoja (10 % a 400 %, como Excel) y en el esquema: − / +, Ctrl + Alt + más/menos, Ctrl + rueda o
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
   propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho.
+- **Unidades** (Formato → Unidad, o escribiendo «12 kN»): el número queda igual y la unidad se muestra después.
+  Las fórmulas deducen la suya (kN · m = kN·m, m / s = m/s) y Cells marca con ▲ naranja los errores: sumar magnitudes
+  distintas (kN + m), la misma magnitud en otra escala (m + cm, cuyo número saldría mal) o el seno de una longitud.
+  `=CONVERTIR(72;"km/h";"m/s")` pasa de una a otra (también °C, kgf, psi, kWh…), y una unidad compuesta se lee en la de
+  su magnitud al pasar el mouse (0,054 kN·m/cm³ = 54 MPa). En Excel viajan como formato de número (`0.00 "kN"`).
+  Un libro sin unidades no cambia en nada.
 - **Modo ejercicio** (Guía): el docente resuelve la hoja, marca las celdas de respuesta (cada una con su tolerancia y
   una pista) y pasa a modo alumno: esas celdas quedan vacías y amarillas, el resto de la hoja protegido, y «Comprobar»
   marca ✓/✗ y el puntaje sin mostrar la solución (o corrige mientras se escribe). Cada respuesta se compara con lo

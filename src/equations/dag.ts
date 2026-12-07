@@ -13,6 +13,7 @@ import { formulaRows, orderAndRoute } from './layout';
 import { PRODUCER_COLORS } from './lines';
 import { nameOf } from './names';
 import { parseFormula, walk, type Node } from './parse';
+import { hasUnits, inferUnits } from '../units/infer';
 
 // Turns one cell and the formulas that feed it into a FormulaDAG state: each formula as an
 // equation, each data cell as a draggable symbol, arrows from where a value is made to where
@@ -202,14 +203,20 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
   }
   const inDiagram = new Set(formulaIds);
 
-  // 2. Names, with an address added where two different cells would read the same.
+  // 2. Names, with an address added where two different cells would read the same, and the
+  // unit of the cell when the book uses units.
+  const unitInfo = hasUnits(wb) ? inferUnits(wb) : null;
+  const unitOf = (c: DagCell) => {
+    const u = unitInfo?.units[c.sheetId]?.[c.key]?.label;
+    return u ? ` · ${u}` : '';
+  };
   const names = new Map<string, { symbol: string; label: string }>();
   for (const [cid, c] of cells) {
     if (inner.has(cid) || alias.has(cid)) continue;
     const sheet = sheetOf(c);
     const n = nameOf(wb, sheet, computed[sheet.id] ?? {}, c.key);
     const where = sheet.id === root.sheetId ? c.key : `${sheet.name}!${c.key}`;
-    names.set(cid, { symbol: n.symbol, label: `${n.label} · ${where}` });
+    names.set(cid, { symbol: n.symbol, label: `${n.label} · ${where}${unitOf(c)}` });
     const area = spillOf(c);
     // A formula that spills a matrix stands for the whole matrix.
     if (area && inDiagram.has(cid)) names.set(cid, { symbol: matrixSymbol(c), label: `${n.label} · matriz ${rectLabel(spillRect(c.key, area))}` });

@@ -32,6 +32,7 @@ import { download } from '../model/csv';
 import { UI_SCALES, type UiScalePref } from '../uiScale';
 import { HistoryCard } from './History';
 import { GroupsCard } from './GroupsCard';
+import { UnitCard } from './UnitCard';
 
 export interface ShowOptions {
   colHeads: boolean;
@@ -358,6 +359,7 @@ export function FormatoPanel(p: PanelProps) {
   const apply = (patch: CellFormat) => p.edit({ type: 'format', sheetId: p.sheet.id, rect: p.rect, patch });
   return (
     <>
+      <UnitCard rect={p.rect} unit={first.unit} apply={apply} />
       <Card title={`Barras de datos · ${rectLabel(p.rect)}`}>
         <p>Una barra dentro de cada celda, del largo de su número, como el formato condicional de Excel y Sheets.</p>
         <div className="row" role="group" aria-label="Color de las barras">

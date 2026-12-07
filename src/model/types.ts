@@ -26,6 +26,8 @@ export interface CellFormat {
   numFmt?: NumFmt;
   /** Excel number format code, e.g. 'dd/mm/yyyy' or '#,##0.00 "kg"'. Wins over numFmt. */
   numFmtCode?: string;
+  /** Unit of measure of the value ("kN", "m/s²"): shown after the number and checked in formulas (see units/). */
+  unit?: string;
   /** Preset tile colors offered in the Formato panel. */
   tint?: Tint;
   /** Exact background color ('#rrggbb'), e.g. from an imported file. Wins over tint. */

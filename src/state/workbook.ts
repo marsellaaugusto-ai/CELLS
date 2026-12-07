@@ -5,6 +5,7 @@ import type { Cell, CellFormat, Sheet, SheetLayout, Workbook } from '../model/ty
 import { newSheet, SHEET_LIMITS } from '../model/types';
 import type { CanvasSpec } from '../canvas/types';
 import { switchMode, type Exercise } from '../model/exercise';
+import { valueWithUnit } from '../units/units';
 
 export type Edit =
   | { type: 'setCell'; sheetId: string; key: string; raw: string }
@@ -37,8 +38,13 @@ export type Edit =
   /** Student mode on (answers kept apart and emptied) or off (solutions back in their cells). */
   | { type: 'exerciseMode'; sheetId: string; on: boolean };
 
-/** A cell with new text; mixed formats only make sense for the text they were made for. */
+/**
+ * A cell with new text; mixed formats only make sense for the text they were made for. A value
+ * typed with its unit ("12 kN", "2,5 m/s²") keeps the number and takes the unit as its format.
+ */
 function withRaw(prev: Cell | undefined, raw: string): Cell {
+  const typed = raw.startsWith('=') || raw.startsWith("'") ? null : valueWithUnit(raw);
+  if (typed) return withRaw({ ...prev, raw: '', fmt: { ...prev?.fmt, unit: typed.unit.label } }, String(typed.value));
   const cell: Cell = { ...prev, raw };
   if (cell.rich && prev?.raw !== raw) delete cell.rich;
   return cell;
@@ -73,7 +79,10 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
         let cells = s.cells;
         for (const key of rectKeys(edit.rect)) {
           const prev = cells[key] ?? { raw: '' };
-          cells = withCell(cells, key, { ...prev, fmt: { ...prev.fmt, ...edit.patch } });
+          const fmt: CellFormat = { ...prev.fmt, ...edit.patch };
+          // A setting given as undefined is taken off (a unit removed).
+          for (const k of Object.keys(fmt) as (keyof CellFormat)[]) if (fmt[k] === undefined) delete fmt[k];
+          cells = withCell(cells, key, { ...prev, fmt });
         }
         return { ...s, cells };
       });

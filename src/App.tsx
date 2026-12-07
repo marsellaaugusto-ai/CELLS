@@ -63,6 +63,7 @@ import { lockedText, makeGroup, ungroup } from './components/groupOps';
 import { ContextMenu } from './components/ContextMenu';
 import { checkExercise, studentBlocks } from './model/exercise';
 import { activeOf, stepInBlock } from './components/selection';
+import { hasUnits, inferUnits } from './units/infer';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -559,6 +560,12 @@ export default function App() {
   useEffect(() => {
     if (openGroup && (!editedGroup || !inRect(editedGroup.rect, active.r, active.c))) setOpenGroup(null);
   }, [openGroup, editedGroup, active.r, active.c]);
+  // Units: worked out only when the book has any (a book without units costs nothing).
+  const unitResult = useMemo(() => (hasUnits(wb) ? inferUnits(wb) : null), [wb]);
+  const sheetUnits = useMemo(
+    () => (unitResult ? { units: unitResult.units[sheet.id] ?? {}, issues: unitResult.issues[sheet.id] ?? {} } : undefined),
+    [unitResult, sheet.id],
+  );
   // Exercise mode: the answer cells, the check, and what a student can't write.
   const ex = sheet.exercise;
   const studentLocked = !!ex?.on && !ex.answers[activeKey];
@@ -581,7 +588,12 @@ export default function App() {
     const g = groupAt(sheet.layout?.groups, active.r, active.c);
     return g && g.id !== openGroup ? g : undefined;
   })();
-  const activeRaw = sheet.cells[activeKey]?.raw ?? '';
+  // A value with a unit is edited as it reads, "12 kN" (a formula's unit is its cell's format).
+  const activeRaw = (() => {
+    const c = sheet.cells[activeKey];
+    const raw = c?.raw ?? '';
+    return c?.fmt?.unit && raw && !raw.startsWith('=') ? `${raw} ${c.fmt.unit}` : raw;
+  })();
   // Like Excel's status bar: totals of the selected numbers, when more than one cell is selected.
   const selStats = useMemo(() => {
     if (rect.r0 === rect.r1 && rect.c0 === rect.c1) return null;
@@ -1082,6 +1094,7 @@ export default function App() {
             zoomApi={gridZoom}
             openGroup={openGroup}
             exercise={exMarks}
+            units={sheetUnits}
             sheet={sheet}
             values={values}
             sel={sel}

@@ -8,6 +8,7 @@ import { parseLiteral } from '../engine/evaluate';
 import { DEFAULT_ITERATION } from '../engine/iterate';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
 import { maxOf } from '../model/extremes';
+import { parseUnit } from '../units/units';
 
 // Opening and saving Excel files (.xlsx). Google Sheets reads and writes .xlsx too, so this
 // is also the bridge to Google Sheets. The libraries are loaded only when a file is used.
@@ -523,7 +524,14 @@ function formatFrom(xc: ExcelJSNs.Cell, theme: string[], base?: { name: string; 
   }
   if (Object.keys(border).length) f.border = border;
 
-  if (xc.numFmt && xc.numFmt !== 'General') f.numFmtCode = xc.numFmt;
+  if (xc.numFmt && xc.numFmt !== 'General') {
+    // A unit written as the format's suffix (0.00 "kN") becomes the cell's unit.
+    const withUnit = unitFromFormat(xc.numFmt);
+    if (withUnit) {
+      f.unit = withUnit.unit;
+      if (withUnit.rest !== 'General') f.numFmtCode = withUnit.rest;
+    } else f.numFmtCode = xc.numFmt;
+  }
   return Object.keys(f).length ? f : undefined;
 }
 
@@ -578,6 +586,22 @@ function toExcelValue(v: Value): unknown {
   if (v === null) return null;
   if (isError(v)) return { error: v.error };
   return v;
+}
+
+/** A number format with the unit as a quoted suffix, the way Excel shows it after the number: 0.00 "kN". */
+export function formatWithUnit(code: string, unit: string): string {
+  return code
+    .split(';')
+    .map((part) => `${part} "${unit.replace(/"/g, '')}"`)
+    .join(';');
+}
+
+/** The unit at the end of a number format ("kN" in 0.00 "kN"), if it is one Cells knows. */
+export function unitFromFormat(code: string): { unit: string; rest: string } | null {
+  const m = /^(.*?)\s*"([^"]+)"$/.exec(code.split(';')[0]);
+  if (!m || !m[1]) return null;
+  const unit = parseUnit(m[2]);
+  return unit && unit.label !== '%' ? { unit: unit.label, rest: m[1] } : null;
 }
 
 /**
@@ -675,7 +699,7 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
       if (Object.keys(alignment).length) xc.alignment = alignment;
       if (f.border) xc.border = bordersTo(f.border);
       const code = f.numFmtCode ?? (f.numFmt && f.numFmt !== 'general' ? PRESET_CODES[f.numFmt] : undefined);
-      if (code) xc.numFmt = code;
+      if (code || f.unit) xc.numFmt = f.unit ? formatWithUnit(code ?? 'General', f.unit) : code!;
     }
     for (const m of layout.merges ?? []) {
       // ExcelJS gives the whole block the top-left cell's style, so that cell carries the outline.

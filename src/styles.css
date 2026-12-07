@@ -989,3 +989,13 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
 .ex-row .field { min-width: 0; }
 .ex-banner { color: var(--answer); background: color-mix(in srgb, var(--answer) 16%, transparent); }
 .ex-banner b { color: var(--text); }
+
+/* ---------- units ---------- */
+.cell-unit { margin-left: 0.35em; color: var(--muted); font-family: var(--sans); font-size: 0.86em; white-space: nowrap; }
+.cell.unit-issue::before {
+  content: ''; position: absolute; top: 0; left: 0; border-style: solid; border-width: 7px 7px 0 0;
+  border-color: #e9a126 transparent transparent transparent;
+}
+.unit-chips { flex-wrap: wrap; gap: 4px; }
+.unit-chips .pill { min-height: 26px; padding: 2px 9px; font-size: 12px; }
+.unit-chips .pill[aria-pressed='true'] { border-color: var(--mode); color: var(--mode); }

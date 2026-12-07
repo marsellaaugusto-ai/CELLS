@@ -7,6 +7,7 @@ import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/ad
 import type { CellFormat, Sheet, Value } from '../model/types';
 import { SHEET_LIMITS } from '../model/types';
 import { groupAt, type CellGroup } from '../model/groups';
+import { plainer, type Unit } from '../units/units';
 import { isError } from '../model/types';
 import { fitGeneral, formatValue } from '../engine/format';
 import { useFormulaAssist } from './FormulaAssist';
@@ -87,6 +88,8 @@ interface Props {
   matrices?: MatrixMark[];
   /** The group being edited (its cells can change), if any. */
   openGroup?: string | null;
+  /** Units of this sheet's cells (shown after the number) and what's wrong with them (see units/infer.ts). */
+  units?: { units: Record<string, Unit>; issues: Record<string, string> };
   /** Exercise mode: the answer cells, and how each is going (see model/exercise.ts). */
   exercise?: Record<string, { state: 'answer' | 'right' | 'wrong' | 'empty' | 'teacher'; hint?: string }>;
 }
@@ -105,7 +108,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -562,7 +565,11 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 const v = values[key] ?? null;
                 // A merged block is drawn as one cell, with the outline gathered from its edges.
                 const fmt = merge && cell ? { ...cell.fmt, border: mergedBorder(sheet, merge) } : cell?.fmt;
-                const text = show.formulas && cell?.raw.startsWith('=') ? cell.raw : cellText(v, fmt, merge ? spanWidth(merge) : colW(c));
+                // A number with a unit shows it after, in its own colour; the number fits in what's left.
+                const unit = typeof v === 'number' && !show.formulas ? units?.units[key]?.label : undefined;
+                const unitIssue = units?.issues[key];
+                const width = (merge ? spanWidth(merge) : colW(c)) - (unit ? unit.length * 7 + 6 : 0);
+                const text = show.formulas && cell?.raw.startsWith('=') ? cell.raw : cellText(v, fmt, width);
                 const cls = ['cell'];
                 if (fmt?.tint && fmt.tint !== 'none' && !fmt.fill) cls.push(`tint-${fmt.tint}`);
                 if (typeof v === 'number') cls.push('num');
@@ -570,6 +577,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 if (inRect(rect, r, c) && !(rect.r0 === rect.r1 && rect.c0 === rect.c1)) cls.push('in-sel');
                 if (active) cls.push('active');
                 if (approx.has(key)) cls.push('approx');
+                if (unitIssue) cls.push('unit-issue');
                 if (marks?.has(key)) cls.push('nt-mark');
                 if (breaks?.has(key)) cls.push('nt-break');
                 if (cell?.link) cls.push('link');
@@ -594,6 +602,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                   approx.has(key) ? 'Cells todavía no calcula esta fórmula: muestra el último resultado guardado por Excel o Google Sheets.' : '',
                   cell?.note ?? '',
                   cell?.link ? `${cell.link} (Ctrl+clic para abrir)` : '',
+                  unitIssue ? `⚠ Unidades: ${unitIssue}` : '',
+                  typeof v === 'number' && units?.units[key] ? plainerOf(v, units.units[key]) : '',
                   ex?.state === 'wrong' ? `Todavía no${ex.hint ? `. Pista: ${ex.hint}` : ''}` : ex?.state === 'right' ? 'Correcta' : ex ? 'Celda de respuesta' : '',
                 ].filter(Boolean).join('\n');
                 return (
@@ -658,7 +668,10 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                         ))}
                       </span>
                     ) : (
-                      text
+                      <>
+                        {text}
+                        {unit && <span className="cell-unit">{unit}</span>}
+                      </>
                     )}
                     {dataBar && (
                       <span
@@ -843,4 +856,10 @@ function LockIcon() {
       <path d="M2.2 4.5 V3 a2.3 2.3 0 0 1 4.6 0 V4.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
     </svg>
   );
+}
+
+/** "= 54 MPa" for a value in a compound unit (see units.ts plainer). */
+function plainerOf(v: number, u: Unit): string {
+  const p = plainer(v, u);
+  return p ? `= ${p}` : '';
 }

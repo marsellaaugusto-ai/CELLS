@@ -60,6 +60,7 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
       { name: 'MPOTENCIA', help: 'Potencia de una matriz: =MPOTENCIA(A1:B2; 3) es A·A·A' },
       { name: 'MATRIZ.UNIDAD', help: 'Matriz identidad de n×n: =MATRIZ.UNIDAD(3)' },
       { name: 'SECUENCIA', help: 'Números seguidos: =SECUENCIA(5) es 1…5 en una columna; =SECUENCIA(filas; columnas; inicio; paso)' },
+      { name: 'CONVERTIR', help: 'Pasa de una unidad a otra de la misma magnitud: =CONVERTIR(72;"km/h";"m/s") da 20; también °C, kgf, psi, kWh…' },
       { name: 'ESCALONADA', help: 'Forma escalonada reducida por filas (Gauss–Jordan)' },
       { name: 'NUCLEO', help: 'Una base del núcleo (espacio nulo), en columnas' },
       { name: 'INDICE', help: 'Un elemento: =INDICE(MMULT(MINVERSA(K); F); 2; 1)' },
@@ -213,6 +214,7 @@ export const SIGNATURES: Record<string, string> = {
   ESNUMERO: 'valor',
   ESTEXTO: 'valor',
   SECUENCIA: 'filas; [columnas]; [inicio]; [paso]',
+  CONVERTIR: 'número; "de"; "a"',
   // Number theory
   'ES.PAR': 'número',
   'ES.IMPAR': 'número',

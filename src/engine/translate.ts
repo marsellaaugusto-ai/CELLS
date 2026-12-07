@@ -86,6 +86,7 @@ export const SPANISH_FUNCTIONS: Record<string, string> = {
   'M.C.M': 'LCM',
   COCIENTE: 'QUOTIENT',
   SECUENCIA: 'SEQUENCE',
+  CONVERTIR: 'CONVERT',
   COMBINAT: 'COMBIN',
   PERMUTACIONES: 'PERMUT',
   // Matrices.
