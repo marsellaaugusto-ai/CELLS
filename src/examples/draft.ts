@@ -1,7 +1,7 @@
 import { colName, parseKey, toKey } from '../model/address';
 import type { Cell, CellFormat, Sheet, SheetLayout, Workbook } from '../model/types';
 import { newId } from '../model/types';
-import { blockVarId, cellVarId, rowVarId } from '../equations/names';
+import { blockVarId, cellVarId, colVarId, rowVarId } from '../equations/names';
 
 // A small helper to write example workbooks by hand: put text, numbers and formulas in cells,
 // style them, name the variables. Each example in this folder is a function that returns a
@@ -66,13 +66,20 @@ export class SheetDraft {
   }
 
   /**
-   * Names a cell ("B4"), a block ("D11:W24") or a row ("H26:Q26", the row is named as a whole) in
+   * Names a cell ("B4"), a block ("D11:W24"), a column ("B11:B51", the column is named as a whole) or a row ("H26:Q26") in
    * the equations.
    */
   variable(where: string, symbol: string, label?: string) {
     const [a, b] = where.split(':');
     const sameRow = b && parseKey(a).r === parseKey(b).r;
-    const id = !b ? cellVarId(this.id, where) : sameRow ? rowVarId(this.id, parseKey(a).r) : blockVarId(this.id, where);
+    const sameCol = b && parseKey(a).c === parseKey(b).c;
+    const id = !b
+      ? cellVarId(this.id, where)
+      : sameRow
+        ? rowVarId(this.id, parseKey(a).r)
+        : sameCol
+          ? colVarId(this.id, a)
+          : blockVarId(this.id, where);
     this.vars[id] = { symbol, ...(label ? { label } : {}) };
     return this;
   }

@@ -273,6 +273,14 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
         const piece = readings.get(id(at))?.pieces.get(n);
         const rid = s ? id({ sheetId: s.id, key: n.key }) : '';
         if (piece && (inner.has(rid) || alias.get(rid) === id(at))) return withIndex(piece.name.tex, piece.index);
+        // Another block's card read with an offset (t_{i-1}): keep the offset, the arrow still comes from that card.
+        const cid = alias.get(rid) ?? rid;
+        if (piece && (piece.di || piece.dj) && inDiagram.has(cid) && cid !== id(at)) {
+          const src = fname.get(cid)!;
+          const here = fname.get(id(at))!;
+          if (!edges.some(([a, b]) => a === src && b === here)) edges.push([src, here]);
+          return withIndex(piece.name.tex, piece.index);
+        }
         return s ? ref({ sheetId: s.id, key: n.key }) : `\\mathrm{${n.key}}`;
       },
       range: (n) => {

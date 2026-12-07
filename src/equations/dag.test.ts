@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { evaluateWorkbook } from '../engine/evaluate';
 import { newWorkbook, type Workbook } from '../model/types';
 import { buildDag } from './dag';
+import { coffeeCooling } from '../examples/cooling';
 
 /** The moment of inertia block from the tower workbook ("J Tabiques paralelos", columns B to H). */
 function tabique(): Workbook {
@@ -127,5 +128,20 @@ describe('a diagram of a selected range', () => {
     expect(fs).toHaveLength(1);
     expect(fs[0].tex).not.toContain('\\use');
     expect(fs[0].tex).toContain('_{i');
+  });
+
+  it('keeps the offset when a card reads the previous row of another block (t_i − t_{i-1})', () => {
+    const wb = coffeeCooling();
+    const s = wb.sheets[0].id;
+    const roots = ['B13', 'C13', 'D13', 'E13', 'F13'].map((key) => ({ sheetId: s, key }));
+    const dag = buildDag(wb, evaluateWorkbook(wb).values, roots, { depth: 3, maxFormulas: 40 })!;
+    const fs = dag.state.formulas as { name: string; tex: string }[];
+    const rate = fs.find((f) => dag.formulaCell[f.name].key === 'E13')!;
+    expect(rate.tex).toContain('{t}_{i-1}');
+    expect(rate.tex).toContain('{T}_{i-1}');
+    // Columns named in the example: the error compares two different temperatures.
+    const err = fs.find((f) => dag.formulaCell[f.name].key === 'D13')!;
+    const used = [...err.tex.matchAll(/\\use\{(\w+)\}/g)].map((m) => m[1]);
+    expect(new Set(used).size).toBe(2);
   });
 });

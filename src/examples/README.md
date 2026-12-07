@@ -24,8 +24,8 @@ matemática y una consigna para el estudiante.
    *Matemática* la reconoce (∇²T ≈ 0). Los obstáculos (el auto, el caño) son números o fórmulas fijas
    dentro del campo: se marcan como «rompen el patrón», y está bien.
 3. **Nombrá las variables** con `s.variable('C5', 'U', 'Velocidad del aire (m/s)')`: así las
-   ecuaciones muestran símbolos y no direcciones. Un rango de varias filas nombra un bloque
-   (`'D11:W24'`), un rango de una fila nombra la fila entera.
+   ecuaciones muestran símbolos y no direcciones. Un rango de varias filas y columnas nombra un bloque
+   (`'D11:W24'`), un rango de una columna nombra la columna entera (`'B11:B51'`) y uno de una fila, la fila entera.
 4. **Fórmulas en español**, con `;` entre argumentos y punto decimal (`0.001`).
 5. Agregá el ejemplo a `index.ts` y una prueba en `examples.test.ts`: que calcule sin errores y, si
    tiene bucles, que converja.
