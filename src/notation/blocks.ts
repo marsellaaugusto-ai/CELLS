@@ -119,8 +119,53 @@ function find(sheet: Sheet, key: string, formAt: FormAt, tolerant: boolean): Blo
 
 const withinShare = (b: Block) => b.breaks.length <= Math.max(1, Math.floor(blockSize(b) * MAX_BREAK_SHARE));
 
+/** A field (2D block) is followed at most this far, so a huge sheet never stalls. */
+const MAX_FIELD = 20000;
+
+/**
+ * A 2D field that flows around obstacles: every cell with the same form reachable from the
+ * cell, stepping to neighbours, and the rectangle that holds them. Cells inside that rectangle
+ * with something else (the car in a flow, a hot pipe in a duct) are its breaks.
+ */
+function field(sheet: Sheet, key: string, formAt: FormAt): Block | null {
+  const form = formAt(key);
+  if (!form) return null;
+  const start = parseKey(key);
+  const seen = new Set<string>([key]);
+  const stack = [start];
+  const rect = { r0: start.r, r1: start.r, c0: start.c, c1: start.c };
+  while (stack.length) {
+    const { r, c } = stack.pop()!;
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const rr = r + dr, cc = c + dc;
+      if (rr < 0 || cc < 0) continue;
+      const k = toKey(rr, cc);
+      if (seen.has(k) || formAt(k) !== form) continue;
+      if (seen.size >= MAX_FIELD) return null;
+      seen.add(k);
+      stack.push({ r: rr, c: cc });
+      rect.r0 = Math.min(rect.r0, rr);
+      rect.r1 = Math.max(rect.r1, rr);
+      rect.c0 = Math.min(rect.c0, cc);
+      rect.c1 = Math.max(rect.c1, cc);
+    }
+  }
+  if (rect.r1 === rect.r0 || rect.c1 === rect.c0) return null; // a row or a column: not a field
+  const breaks: string[] = [];
+  for (let r = rect.r0; r <= rect.r1; r++)
+    for (let c = rect.c0; c <= rect.c1; c++) {
+      const k = toKey(r, c);
+      if (seen.has(k)) continue;
+      if (!fillsIn(sheet, k)) return null; // a hole of empty cells: not one field
+      breaks.push(k);
+    }
+  return { rect, alongRows: true, alongCols: true, breaks };
+}
+
 /** The copied block a formula cell belongs to, or null if its formula is written only once. */
 export function copiedBlock(sheet: Sheet, key: string, formAt: FormAt = relativeForms(sheet)): Block | null {
+  const around = field(sheet, key, formAt);
+  if (around && withinShare(around)) return around;
   const loose = find(sheet, key, formAt, true);
   if (loose && withinShare(loose)) return loose;
   return find(sheet, key, formAt, false);

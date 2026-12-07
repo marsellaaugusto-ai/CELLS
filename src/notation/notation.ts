@@ -99,6 +99,9 @@ export function notationOf(
     for (const id of cells.length ? cells : ids) tags.set(id, `\\mathrm{${id.slice(id.indexOf('!') + 1).replace(/^(col|row|blk):/, '').replace(/:/g, '{:}')}}`);
   }
   const bare = (p: Piece) => withIndex(shown(p), tags.get(p.name.varId) ?? '');
+  // The running index of a Σ: a letter no variable of the formula is called (k, unless k is a stiffness).
+  const taken = new Set([self, ...pieces.values()].map((p) => shown(p).replace(/^\{|\}$/g, '').replace(/_.*$/, '')));
+  const sumIndex = SUM_INDICES.find((x) => !taken.has(x)) ?? 'k';
   const indexText = (p: Piece, letters: { i?: string; j?: string } = {}) => {
     const i = letters.i ?? 'i', j = letters.j ?? 'j';
     if (p.di !== null && p.dj !== null) return `${offsetIndex(i, p.di)},${offsetIndex(j, p.dj)}`;
@@ -120,7 +123,7 @@ export function notationOf(
         const span = g.c0 === g.c1 ? `${g.r0 + 1}\\ldots ${g.r1 + 1}` : g.r0 === g.r1 ? `\\mathrm{${colName(g.c0)}}\\ldots\\mathrm{${colName(g.c1)}}` : '';
         return write(p, letters, span);
       },
-      fn: (f: FnNode) => seriesTex(f, pieces, (p) => write(p, undefined, 'k')),
+      fn: (f: FnNode) => seriesTex(f, pieces, (p) => write(p, undefined, sumIndex), sumIndex),
     });
 
   const indexNote = block ? describeBlock(block) : null;
@@ -165,8 +168,11 @@ function cellsLevel(wb: Workbook, sheet: Sheet, key: string, tree: Node, mark: (
   return { tex: `${lhs} = ${body}`, symbols, block: null, indexNote: null, proposed: [], unnamed: [], interpretation: null, discrete: null };
 }
 
-/** Sums and the like over a column or a row, written with Σ and their own index k. */
-function seriesTex(n: FnNode, pieces: Map<Node, Piece>, term: (p: Piece) => string): string | null {
+/** Letters for the index of a Σ, in order of preference. */
+const SUM_INDICES = ['k', 'm', 'l', 'p', 'q', 'r', 's'];
+
+/** Sums and the like over a column or a row, written with Σ and their own index (k). */
+function seriesTex(n: FnNode, pieces: Map<Node, Piece>, term: (p: Piece) => string, k = 'k'): string | null {
   const series = (a: Node) => {
     if (a.t !== 'range') return null;
     const r = rectOfRange(a);
@@ -185,13 +191,13 @@ function seriesTex(n: FnNode, pieces: Map<Node, Piece>, term: (p: Piece) => stri
   if (!args.length || args.some((a) => !a)) return null;
   const all = args as NonNullable<ReturnType<typeof series>>[];
   const [a] = all;
-  const limits = `_{k=${a.from}}^{${a.to}}`;
+  const limits = `_{${k}=${a.from}}^{${a.to}}`;
   const one = all.length === 1;
   switch (n.f) {
     case 'SUM': return one ? `\\sum${limits} ${term(a.p)}` : null;
     case 'AVERAGE': return one ? `\\frac{1}{${a.count}}\\sum${limits} ${term(a.p)}` : null;
-    case 'MAX': return one ? `\\max_{${a.from} \\le k \\le ${a.to}} ${term(a.p)}` : null;
-    case 'MIN': return one ? `\\min_{${a.from} \\le k \\le ${a.to}} ${term(a.p)}` : null;
+    case 'MAX': return one ? `\\max_{${a.from} \\le ${k} \\le ${a.to}} ${term(a.p)}` : null;
+    case 'MIN': return one ? `\\min_{${a.from} \\le ${k} \\le ${a.to}} ${term(a.p)}` : null;
     case 'SUMPRODUCT': {
       // Only when every range runs over the same rows (or columns): then it is Σ a_k · b_k.
       const same = all.every((x) => x.count === a.count && x.down === a.down && x.from === a.from);

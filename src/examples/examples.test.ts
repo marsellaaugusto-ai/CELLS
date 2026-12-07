@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { evaluateWorkbook } from '../engine/evaluate';
+import { isError } from '../model/types';
+import { notationOf } from '../notation/notation';
+import { EXAMPLES } from './index';
+import { trussBridge } from './truss';
+import { heatPlate } from './heat';
+import { lidCavity } from './flow';
+
+describe('examples', () => {
+  for (const ex of EXAMPLES)
+    it(`${ex.title} calculates without errors${ex.id === 'cavidad' ? '' : ''}`, () => {
+      const wb = ex.build();
+      let ev = evaluateWorkbook(wb);
+      // Loops may need a few recalculations to settle, as pressing F9 in Excel.
+      for (let i = 0; i < 5 && ev.iteration && !ev.iteration.converged; i++) ev = evaluateWorkbook(wb, ev.values);
+      if (ev.iteration) expect(ev.iteration.converged).toBe(true);
+      const errors = Object.entries(ev.values[wb.sheets[0].id]).filter(([, v]) => isError(v));
+      expect(errors).toEqual([]);
+    });
+
+  it('the truss: pulled bottom chord, squashed top chord, ±141 kN diagonals', () => {
+    const wb = trussBridge();
+    const v = evaluateWorkbook(wb).values[wb.sheets[0].id];
+    const N = [17, 18, 19, 20, 21, 22, 23].map((r) => v[`R${r}`] as number);
+    // Bars 1-2, 2-3, 4-5, 1-4, 4-2, 2-5, 5-3 with P = 200 kN at node 2.
+    [100, 100, -200, -141.42, 141.42, 141.42, -141.42].forEach((want, i) => expect(N[i]).toBeCloseTo(want, 1));
+    expect(v.S19).toBe('Compresión');
+    expect(v.S17).toBe('Tracción');
+  });
+
+  it('the plate reads as Laplace in the Matemática level', () => {
+    const wb = heatPlate();
+    const ev = evaluateWorkbook(wb);
+    const n = notationOf(wb, ev.values, wb.sheets[0], 'J15', 'math', { vars: 'names' })!;
+    expect(n.interpretation?.kind).toBe('laplace-2d');
+    expect(n.tex).toContain('T');
+  });
+
+  it('the cavity turns: ψ has a minimum inside (the eddy)', () => {
+    const wb = lidCavity();
+    let ev = evaluateWorkbook(wb);
+    for (let i = 0; i < 5 && !ev.iteration?.converged; i++) ev = evaluateWorkbook(wb, ev.values);
+    const min = ev.values[wb.sheets[0].id].F27 as number;
+    expect(min).toBeLessThan(-0.05);
+    expect(min).toBeGreaterThan(-0.15);
+  });
+});
+
+describe('fixed ranges in copied formulas', () => {
+  it('a column of =$G17*SUMAPRODUCTO(H17:Q17;$H$38:$Q$38) is one copied block', async () => {
+    const { copiedBlock } = await import('../notation/blocks');
+    const s = trussBridge().sheets[0];
+    expect(copiedBlock(s, 'R23')?.rect).toEqual({ r0: 16, r1: 22, c0: 17, c1: 17 });
+  });
+});

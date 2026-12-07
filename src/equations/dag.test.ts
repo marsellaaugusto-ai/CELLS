@@ -93,3 +93,39 @@ describe('copied blocks in the diagram', () => {
     expect(dag.cardCells[names[0]]).toHaveLength(9);
   });
 });
+
+describe('a diagram of a selected range', () => {
+  it('draws every formula of the range, linked where one feeds another', () => {
+    const wb = newWorkbook('Rango');
+    const raw: Record<string, string> = { A1: '2', A2: '3', B1: '=A1*2', B2: '=A2*2', C1: '=B1+B2', D1: '=C1^2' };
+    wb.sheets[0].cells = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { raw: v }]));
+    const s = wb.sheets[0].id;
+    const roots = ['A1', 'B1', 'B2', 'C1', 'D1'].map((key) => ({ sheetId: s, key }));
+    const dag = buildDag(wb, evaluateWorkbook(wb).values, roots, { depth: 3, maxFormulas: 20 })!;
+    const fs = dag.state.formulas as { name: string; tex: string }[];
+    // B1 and B2 are one copied block: one card. A1 is a number, not a root.
+    expect(fs).toHaveLength(3);
+    const byCell = Object.fromEntries(Object.entries(dag.formulaCell).map(([n, c]) => [c.key, fs.find((f) => f.name === n)!]));
+    expect(byCell.C1.tex).toContain(`\\use{${byCell.B1.name}}`);
+    expect(byCell.D1.tex).toContain(`\\use{${byCell.C1.name}}`);
+  });
+
+  it('draws a whole selected field as one card that never points at itself', () => {
+    const wb = newWorkbook('Campo');
+    const cells: Record<string, string> = {};
+    for (let c = 0; c < 5; c++) for (let r = 1; r <= 5; r++) cells[`${'ABCDE'[c]}${r}`] = r === 1 ? '100' : '20';
+    for (let r = 2; r <= 4; r++)
+      for (let c = 1; c <= 3; c++) {
+        const col = 'ABCDE'[c], L = 'ABCDE'[c - 1], R = 'ABCDE'[c + 1];
+        cells[`${col}${r}`] = `=(${L}${r}+${R}${r}+${col}${r - 1}+${col}${r + 1})/4`;
+      }
+    wb.sheets[0].cells = Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, { raw: v }]));
+    const s = wb.sheets[0].id;
+    const roots = ['B2', 'C2', 'D2', 'B3', 'C3', 'D3', 'B4', 'C4', 'D4'].map((key) => ({ sheetId: s, key }));
+    const dag = buildDag(wb, evaluateWorkbook(wb).values, roots, { depth: 3, maxFormulas: 20 })!;
+    const fs = dag.state.formulas as { name: string; tex: string }[];
+    expect(fs).toHaveLength(1);
+    expect(fs[0].tex).not.toContain('\\use');
+    expect(fs[0].tex).toContain('_{i');
+  });
+});

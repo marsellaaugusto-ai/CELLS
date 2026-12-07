@@ -6,12 +6,20 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
 
 - Hoja editable con selección, arrastre, copiar/cortar/pegar (compatible con Excel y Google Sheets) y deshacer/rehacer.
 - Más de 250 funciones. Acepta nombres en español (`SUMA`, `SI`, `BUSCARV`…) o en inglés, y `;` o `,` como separador.
-- Referencias a otras hojas (`'Hoja 2'!A1`), detección de referencias circulares y errores explicados al pasar el mouse.
+- Referencias a otras hojas (`'Hoja 2'!A1`) y errores explicados al pasar el mouse.
+- **Cálculo iterativo**: las fórmulas que dependen de sí mismas (una placa donde cada temperatura es el
+  promedio de sus vecinas) se resuelven iterando hasta que convergen, como en Excel. Se configura en
+  *Datos*; abajo a la derecha se ve si convergió.
+- **Aritmética y teoría de números**: `ES.PAR`, `ES.IMPAR`, `ES.PRIMO`, `ES.DIVISIBLE`, `FACTORIZAR`,
+  `DIVISORES`, `M.C.D`, `M.C.M`, `PHI.EULER`, `POTENCIA.MOD` y más; matrices con `MMULT`, `MINVERSA` y `MDETERM`.
+- **Guía** (primer botón de la izquierda): instrucciones para estudiantes y ejemplos para abrir: placa con
+  calor, conducto con un caño caliente, flujo de aire sobre un auto, cavidad con Navier–Stokes, puente
+  reticulado por el método de rigidez, el método de Euler y una tabla de teoría de números.
 - Formato: negrita, cursiva, alineación, moneda, porcentaje, decimales y color de celda.
 - Varias hojas por libro (doble clic para renombrar, clic derecho para borrar).
 - **Gráficos** como en Excel y Google Sheets: columnas, barras, líneas, área, dispersión (X-Y) y torta, con varias
   series, leyenda y valores al pasar el mouse. Se guardan en la hoja y se actualizan con los datos.
-- **Barras de datos** dentro de las celdas (formato condicional). Se leen de los archivos de Excel y vuelven a Excel.
+- **Barras de datos** y **escalas de color** (formato condicional): mapas de calor de un campo. Se leen de los archivos de Excel y vuelven a Excel.
 - **Abrir y guardar archivos de Excel (.xlsx)** con fórmulas, formatos, celdas combinadas, notas,
   listas desplegables, filas fijas y rangos con nombre. Al abrir, un informe dice qué se trajo y
   qué no. Es también el camino desde y hacia Google Sheets.
@@ -172,7 +180,8 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 
 | Carpeta | Contenido |
 |---|---|
-| `src/engine` | Motor de fórmulas, traducción del español y formato de números |
+| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`) y teoría de números (`numberTheory.ts`) |
+| `src/examples` | Los ejemplos de la Guía, uno por archivo (ver su README) |
 | `src/state` | Cambios al libro (insertar, formatear, ordenar, pegar…) |
 | `src/io` | Abrir y guardar archivos de Excel |
 | `src/collab` | Documento compartido, deshacer por persona, presencia y conexión en vivo |

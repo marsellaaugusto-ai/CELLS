@@ -28,6 +28,9 @@ export interface Highlight {
   keys: string[];
 }
 
+/** At most this many break cells are listed one by one; the rest are only marked on the sheet. */
+const MAX_BREAK_PILLS = 6;
+
 export function NotationBar({ wb, computed, sheet, cellKey, level, setLevel, vars, setVars, edit, onHighlight, onBreaks, goTo }: {
   wb: Workbook;
   computed: Computed;
@@ -49,6 +52,7 @@ export function NotationBar({ wb, computed, sheet, cellKey, level, setLevel, var
   const closeMenu = useCallback(() => setMenu(null), []);
   const breaks = n?.block?.breaks ?? [];
   const breaksKey = breaks.join(',');
+  const fixedShare = (keys: string[]) => keys.filter((k) => !sheet.cells[k]?.raw?.startsWith('=')).length / keys.length;
   useEffect(() => onBreaks(breaksKey ? breaksKey.split(',') : []), [breaksKey, onBreaks]);
 
   const confirm = (names: LineName[]) => {
@@ -99,12 +103,19 @@ export function NotationBar({ wb, computed, sheet, cellKey, level, setLevel, var
 
       {breaks.length > 0 && (
         <p className="nt-breaks">
-          <span>⚠ Rompe{breaks.length === 1 ? '' : 'n'} el patrón de la fórmula copiada:</span>
-          {breaks.map((k) => (
+          <span>
+            ⚠ Rompe{breaks.length === 1 ? '' : 'n'} el patrón de la fórmula copiada
+            {breaks.length > MAX_BREAK_PILLS && fixedShare(breaks) > 0.8
+              ? ` (${breaks.length} celdas, casi todas con un número fijo: puede ser un obstáculo o una condición de borde)`
+              : ''}
+            :
+          </span>
+          {breaks.slice(0, MAX_BREAK_PILLS).map((k) => (
             <button key={k} type="button" className="pill" title="Ir a la celda" onClick={() => goTo(k)}>
               {k} · {sheet.cells[k]?.raw?.startsWith('=') ? 'fórmula distinta' : 'número escrito a mano'}
             </button>
           ))}
+          {breaks.length > MAX_BREAK_PILLS && <span>y {breaks.length - MAX_BREAK_PILLS} más (marcadas en rojo en la hoja).</span>}
         </p>
       )}
 

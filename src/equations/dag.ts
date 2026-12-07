@@ -69,11 +69,17 @@ function niceStep(v: number) {
   return 10 ** (Math.floor(Math.log10(span)) - 2);
 }
 
-export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: { depth: number; maxFormulas: number }): Dag | null {
+/**
+ * The diagram of one cell, or of several (a selected range): each formula drawn as an equation,
+ * with the formulas that feed it above, linked by arrows. Cells that aren't formulas are left out
+ * of the roots; a range with no formula gives null.
+ */
+export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell | DagCell[], opts: { depth: number; maxFormulas: number }): Dag | null {
   const byId = new Map(wb.sheets.map((s) => [s.id, s]));
   const byName = new Map(wb.sheets.map((s) => [s.name.toLowerCase(), s]));
-  const rootSheet = byId.get(root.sheetId);
-  if (!rootSheet || !isFormula(rootSheet.cells[root.key]?.raw)) return null;
+  const roots = (Array.isArray(rootOrRoots) ? rootOrRoots : [rootOrRoots]).filter((c) => isFormula(byId.get(c.sheetId)?.cells[c.key]?.raw));
+  if (!roots.length) return null;
+  const root = roots[0];
 
   const id = (c: DagCell) => `${c.sheetId}!${c.key}`;
   const valueOf = (c: DagCell): Value => computed[c.sheetId]?.[c.key] ?? null;
@@ -103,9 +109,22 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
   const depthOf = new Map<string, number>();
   const cells = new Map<string, DagCell>();
   let cut = 0;
-  const queue: DagCell[] = [root];
-  depthOf.set(id(root), 0);
-  cells.set(id(root), root);
+  const queue: DagCell[] = [];
+  for (const r of roots) {
+    if (cells.has(id(r))) continue;
+    // Several roots in one copied block: one card for the block.
+    const rb = blockOf(r);
+    const drawn = rb ? cardOfBlock.get(blockKey(r, rb)) : undefined;
+    cells.set(id(r), r);
+    if (drawn) {
+      alias.set(id(r), drawn);
+      continue;
+    }
+    if (rb) cardOfBlock.set(blockKey(r, rb), id(r));
+    depthOf.set(id(r), 0);
+    if (queue.length < opts.maxFormulas) queue.push(r);
+    else cut++;
+  }
   while (queue.length) {
     const cell = queue.shift()!;
     const cid = id(cell);
@@ -239,7 +258,7 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
     const ref = (c: DagCell) => {
       const cid = alias.get(id(c)) ?? id(c);
       if (inner.has(cid)) return indexed.get(cid) ?? names.get(cid)?.symbol ?? `\\mathrm{${c.key}}`;
-      if (inDiagram.has(cid)) {
+      if (inDiagram.has(cid) && cid !== id(at)) {
         const src = fname.get(cid)!;
         if (!edges.some(([a, b]) => a === src && b === here)) edges.push([src, here]);
         return `\\use{${src}}`;
@@ -252,7 +271,8 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
         const s = resolve(sheetOf(at), n.sheet);
         // Inside a block's card, a neighbour of the block reads with its offset (T_{i-1,j}).
         const piece = readings.get(id(at))?.pieces.get(n);
-        if (s && piece && inner.has(id({ sheetId: s.id, key: n.key }))) return withIndex(piece.name.tex, piece.index);
+        const rid = s ? id({ sheetId: s.id, key: n.key }) : '';
+        if (piece && (inner.has(rid) || alias.get(rid) === id(at))) return withIndex(piece.name.tex, piece.index);
         return s ? ref({ sheetId: s.id, key: n.key }) : `\\mathrm{${n.key}}`;
       },
       range: (n) => {

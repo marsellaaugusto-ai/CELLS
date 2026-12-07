@@ -16,6 +16,8 @@ interface Props {
   wb: Workbook;
   evaluation: Evaluation;
   root: DagCell;
+  /** A selected range: draws all its formulas (root is then the active cell, for names). */
+  roots?: DagCell[];
   depth: number;
   theme: 'dark' | 'light';
   lines: LineOptions;
@@ -64,7 +66,7 @@ const autoRange = (v: number): [number, number] => (v > 0 ? [0, 2 * v] : v < 0 ?
 export const chartKey = (cell: DagCell, what: string) => `${cell.sheetId}!${cell.key}|${what}`;
 
 /** The selected cell and the formulas that feed it, drawn as linked equations with FormulaDAG. */
-export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, setPlot, sparksAll, charts, setCharts, onSelect, onLayout, zoom = 1, setZoom }: Props) {
+export function EquationView({ wb, evaluation, root, roots, depth, theme, lines, plot, setPlot, sparksAll, charts, setCharts, onSelect, onLayout, zoom = 1, setZoom }: Props) {
   const slot = useRef<HTMLDivElement>(null);
   const zoomBox = useRef<HTMLDivElement>(null);
   usePinchZoom(zoomBox, zoom, (z) => setZoom?.(z), EQ_ZOOM.min, EQ_ZOOM.max);
@@ -77,7 +79,11 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const dag = useMemo(() => buildDag(wb, evaluation.values, root, { depth, maxFormulas: 30 }), [wb, evaluation, root.sheetId, root.key, depth]);
+  const rootsKey = roots?.map((c) => `${c.sheetId}!${c.key}`).join(',') ?? '';
+  const dag = useMemo(
+    () => buildDag(wb, evaluation.values, roots?.length ? roots : root, { depth, maxFormulas: roots && roots.length > 1 ? 40 : 30 }),
+    [wb, evaluation, root.sheetId, root.key, rootsKey, depth], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const dashes = useMemo(() => edgeDashes(lines), [lines]);

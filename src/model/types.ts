@@ -121,6 +121,8 @@ export interface Workbook {
    * ("sheetId!col:B") is called in equations. Written by hand; headers fill in the rest.
    */
   vars?: Record<string, { symbol: string; label?: string }>;
+  /** Iterative calculation for formulas that depend on themselves (on, 1000 sweeps, 0.001 by default). */
+  calc?: { on?: boolean; maxIterations?: number; maxChange?: number };
 }
 
 export interface WorkbookSummary {

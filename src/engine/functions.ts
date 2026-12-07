@@ -3,6 +3,8 @@ import FormulaParser from 'fast-formula-parser';
 // Common Excel / Google Sheets functions the engine lacks, written to match their documented
 // behavior. Arguments arrive wrapped by the parser: { value, isArray, isRangeRef, isCellRef }.
 
+import { NUMBER_THEORY_FUNCTIONS } from './numberTheory';
+
 const { FormulaError } = FormulaParser;
 
 interface Arg {
@@ -488,4 +490,5 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     const r = num(rate);
     return numbers(flows).reduce((acc, cf, i) => acc + cf / (1 + r) ** (i + 1), 0);
   },
+  ...NUMBER_THEORY_FUNCTIONS,
 };

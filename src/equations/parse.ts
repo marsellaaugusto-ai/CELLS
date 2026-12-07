@@ -9,7 +9,7 @@ export type Node =
   | { t: 'str'; v: string }
   | { t: 'bool'; v: boolean }
   | { t: 'ref'; sheet?: string; key: string; absCol: boolean; absRow: boolean }
-  | { t: 'range'; sheet?: string; from: string; to: string }
+  | { t: 'range'; sheet?: string; from: string; to: string; /** Which parts carry a $ (fixed when copied). */ abs?: { fromCol: boolean; fromRow: boolean; toCol: boolean; toRow: boolean } }
   | { t: 'ext'; text: string } // a reference to another file: [1]Hoja!A1
   | { t: 'name'; name: string } // a named range
   | { t: 'fn'; f: string; args: Node[] }
@@ -64,7 +64,12 @@ const PREC: Record<string, number> = { '=': 1, '<>': 1, '<': 1, '>': 1, '<=': 1,
 
 function refNode(text: string, sheet?: string): Node {
   const [a, b] = text.split(':');
-  if (b) return { t: 'range', sheet, from: a.replace(/\$/g, ''), to: b.replace(/\$/g, '') };
+  if (b) {
+    const fixed = (k: string) => ({ col: k.startsWith('$'), row: /\$\d/.test(k) });
+    const fa = fixed(a), fb = fixed(b);
+    const abs = { fromCol: fa.col, fromRow: fa.row, toCol: fb.col, toRow: fb.row };
+    return { t: 'range', sheet, from: a.replace(/\$/g, ''), to: b.replace(/\$/g, ''), ...(Object.values(abs).some(Boolean) ? { abs } : {}) };
+  }
   const m = /^(\$?)([A-Z]+)(\$?)(\d+)$/.exec(a)!;
   return { t: 'ref', sheet, key: m[2] + m[4], absCol: !!m[1], absRow: !!m[3] };
 }

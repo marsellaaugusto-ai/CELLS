@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { parseKey, rectOf, rectLabel, toKey } from './model/address';
+import { parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
 import { download, parseDelimited, toCsv } from './model/csv';
 import { sampleWorkbook } from './model/sample';
 import type { WorkbookSummary } from './model/types';
 import { isError, newWorkbook } from './model/types';
-import { evaluateWorkbook } from './engine/evaluate';
+import { evaluateWorkbook, type Computed } from './engine/evaluate';
+import { IterationStatus } from './components/IterationStatus';
+import { GuidePanel } from './components/GuidePanel';
 import { rectToTsv, usedRect, type Edit } from './state/workbook';
 import type { ImportReport } from './io/xlsx';
 import { parseCsv } from './model/csv';
@@ -45,6 +47,7 @@ type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
 
 const PANELS = {
+  guia: GuidePanel,
   archivo: ArchivoPanel,
   datos: DatosPanel,
   formato: FormatoPanel,
@@ -60,6 +63,9 @@ type ThemePref = 'dark' | 'light' | 'system';
 const statFmt = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 
 const PANEL_W = { min: 220, normal: 300, max: 640 };
+
+/** Larger selections draw only the active cell's diagram (scanning them would be slow). */
+const MAX_EQ_RANGE = 5000;
 
 /**
  * Drags a separator: calls `onMove` with the pointer position while it moves and `onEnd` when
@@ -388,7 +394,13 @@ export default function App() {
     if (isOwner && supabase) listMembers(supabase, wb.id).then(setMembers).catch(() => setMembers([]));
   }, [isOwner, wb.id]);
 
-  const evaluation = useMemo(() => evaluateWorkbook(wb), [wb, recalcTick]);
+  // Iterative calculation goes on from the last result, so each recalculation converges further.
+  const lastValues = useRef<Computed | undefined>(undefined);
+  const evaluation = useMemo(() => {
+    const ev = evaluateWorkbook(wb, lastValues.current);
+    lastValues.current = ev.values;
+    return ev;
+  }, [wb, recalcTick]);
   const values = evaluation.values[sheet.id] ?? {};
   const approx = useMemo(() => {
     const prefix = `${sheet.id}!`;
@@ -432,6 +444,13 @@ export default function App() {
     }
   };
   const rect = rectOf(sel.anchor, sel.focus);
+  // With a range selected, the equation diagram draws every formula in it.
+  const eqRoots = useMemo(() => {
+    if (rect.r0 === rect.r1 && rect.c0 === rect.c1) return undefined;
+    if ((rect.r1 - rect.r0 + 1) * (rect.c1 - rect.c0 + 1) > MAX_EQ_RANGE) return undefined;
+    const keys = [...rectKeys(rect)].filter((k) => /^=./.test(sheet.cells[k]?.raw ?? ''));
+    return keys.map((key) => ({ sheetId: sheet.id, key }));
+  }, [rect.r0, rect.r1, rect.c0, rect.c1, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeKey = toKey(sel.focus.r, sel.focus.c);
   const activeRaw = sheet.cells[activeKey]?.raw ?? '';
   // Like Excel's status bar: totals of the selected numbers, when more than one cell is selected.
@@ -543,6 +562,10 @@ export default function App() {
     },
     newBook: async () => {
       await open({ wb: newWorkbook() });
+      refreshBooks();
+    },
+    openExample: async (example) => {
+      await open({ wb: example });
       refreshBooks();
     },
     deleteBook: async (id) => {
@@ -806,7 +829,7 @@ export default function App() {
           <section className="display equation" aria-label="Ecuación" style={eqH ? { flex: `0 0 ${eqH}px` } : undefined}>
             <div className="display-strip">
               <span>
-                Ecuación · {sheet.name}!{activeKey}
+                Ecuación · {sheet.name}!{eqRoots ? `${rectLabel(rect)} (${eqRoots.length} ${eqRoots.length === 1 ? 'fórmula' : 'fórmulas'})` : activeKey}
                 {eqCrossings > 0 && ` · ${eqCrossings} cruce${eqCrossings === 1 ? '' : 's'} de flechas`}
               </span>
               <span className="chart-tabs">
@@ -877,6 +900,7 @@ export default function App() {
               wb={wb}
               evaluation={evaluation}
               root={{ sheetId: sheet.id, key: activeKey }}
+              roots={eqRoots}
               depth={eqDepth}
               theme={theme}
               lines={eqLines}
@@ -983,6 +1007,7 @@ export default function App() {
               )}
             </button>
           )}
+          {evaluation.iteration && <IterationStatus report={evaluation.iteration} recalc={() => setRecalcTick((t) => t + 1)} />}
           <span className="status" role="status">
             {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : store.kind === 'shared' ? 'Guardado en la página' : 'Guardado en este navegador'}
           </span>

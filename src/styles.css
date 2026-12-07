@@ -625,3 +625,19 @@ body.resizing iframe { pointer-events: none; }
 .nt-breaks { margin: 0; font-size: 12px; color: var(--bad); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .nt-breaks .pill { min-height: 26px; color: var(--text); border-color: var(--bad); font-family: var(--mono); }
 .cell.nt-break { outline: 2px dashed var(--red); outline-offset: -3px; }
+
+/* Iterative calculation note in the status bar. */
+.iter-status { font-size: 12px; margin-right: 12px; color: var(--muted); background: none; border: 0; padding: 0; font: inherit; font-size: 12px; }
+.iter-status.ok { color: var(--muted); }
+button.iter-status.bad { color: var(--bad, #d9534f); cursor: pointer; text-decoration: underline dotted; }
+.scale-swatch { display: inline-block; width: 28px; height: 10px; border-radius: 3px; vertical-align: middle; }
+
+/* Guía panel. */
+.guide-examples { display: flex; flex-direction: column; gap: 10px; }
+.guide-example { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.2)); }
+.guide-example:last-child { border-bottom: 0; }
+.guide-example b { display: block; }
+.guide-example p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.guide-tag { display: inline-block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mode); margin-bottom: 2px; }
+.guide-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; }
+.guide-steps ul { padding-left: 16px; margin: 4px 0 0; }

@@ -66,10 +66,59 @@ describe('evaluateWorkbook', () => {
     expect(out.s0.A4).toHaveProperty('error');
   });
 
-  it('detects circular references', () => {
-    const out = evaluateWorkbook(book(['Hoja 1', { A1: '=B1', B1: '=A1' }])).values;
+  it('detects circular references when iterative calculation is off', () => {
+    const wb = book(['Hoja 1', { A1: '=B1', B1: '=A1' }]);
+    wb.calc = { on: false };
+    const out = evaluateWorkbook(wb).values;
     expect(out.s0.A1).toEqual({ error: '#CIRC!' });
     expect(out.s0.B1).toEqual({ error: '#CIRC!' });
+  });
+});
+
+describe('iterative calculation', () => {
+  /** A plate 100° on top and 0° elsewhere on the border; inside, each cell averages its neighbours. */
+  function plate(n: number) {
+    const cells: Record<string, string> = {};
+    const col = (c: number) => String.fromCharCode(65 + c);
+    for (let r = 1; r <= n; r++)
+      for (let c = 0; c < n; c++) {
+        const k = col(c) + r;
+        if (r === 1) cells[k] = '100';
+        else if (r === n || c === 0 || c === n - 1) cells[k] = '0';
+        else cells[k] = `=(${col(c - 1)}${r}+${col(c + 1)}${r}+${col(c)}${r - 1}+${col(c)}${r + 1})/4`;
+      }
+    cells.Z1 = `=PROMEDIO(B2:${col(n - 2)}${n - 1})`; // fed by the loop, not part of it
+    return book(['Hoja 1', cells]);
+  }
+
+  it('settles a plate with heat (Laplace) and the cells it feeds', () => {
+    const ev = evaluateWorkbook(plate(7));
+    expect(ev.iteration?.converged).toBe(true);
+    const v = ev.values.s0;
+    // Symmetric about the middle column, between the borders, and hotter near the top.
+    expect(v.B2 as number).toBeCloseTo(v.F2 as number, 2);
+    expect(v.D2 as number).toBeGreaterThan(v.D6 as number);
+    expect(v.D4 as number).toBeCloseTo(25, 1); // the centre of a square plate is the mean of its four sides
+    expect(typeof v.Z1).toBe('number');
+  });
+
+  it('goes on from the last result, as pressing F9 in Excel', () => {
+    const wb = plate(7);
+    wb.calc = { maxIterations: 3 };
+    const first = evaluateWorkbook(wb);
+    expect(first.iteration?.converged).toBe(false);
+    const second = evaluateWorkbook(wb, first.values);
+    expect(second.iteration!.change).toBeLessThan(first.iteration!.change);
+  });
+
+  it('reports a loop that never settles', () => {
+    const ev = evaluateWorkbook(book(['Hoja 1', { A1: '=B1+1', B1: '=A1+1' }]));
+    expect(ev.iteration?.converged).toBe(false);
+  });
+
+  it('iterates formulas the compiler does not know with the full engine', () => {
+    const ev = evaluateWorkbook(book(['Hoja 1', { A1: '=REDONDEAR((B1+10)/2;4)', B1: '=A1' }]));
+    expect(ev.values.s0.A1 as number).toBeCloseTo(10, 2);
   });
 });
 

@@ -9,6 +9,7 @@ import { ensureFont, fontStack } from '../model/fonts';
 import { cellLook, richRunLook, type ThemeName } from './cellStyle';
 import { mergedBorder } from '../model/merge';
 import { dataBars } from '../model/databars';
+import { colorScales } from '../model/colorScales';
 
 export interface Selection {
   anchor: Pos;
@@ -75,6 +76,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   const { r: ar, c: ac } = sel.focus;
   const peerAt = new Map(peers.map((p) => [p.key, p]));
   const bars = useMemo(() => dataBars(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
+  const scales = useMemo(() => colorScales(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
 
   // Load the web fonts this sheet uses (once each).
   useEffect(() => {
@@ -314,6 +316,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                       gridRow: merge ? `${r + rowOffset} / span ${merge.r1 - merge.r0 + 1}` : r + rowOffset,
                       gridColumn: merge ? `${c + colOffset} / span ${merge.c1 - merge.c0 + 1}` : c + colOffset,
                       ...cellLook(v, fmt, theme),
+                      // A color scale paints the cell, unless it has its own fill (a car drawn in a flow field).
+                      ...(fmt?.fill ? undefined : scales.get(key)),
                       ...sticky,
                       ...(shadows.length && !active ? { boxShadow: shadows.join(', ') } : {}),
                     }}

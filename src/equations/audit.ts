@@ -41,7 +41,7 @@ export function relativeForm(tree: Node, at: string): string {
       case 'ext': return n.text;
       case 'name': return n.name;
       case 'ref': return `${n.sheet ?? ''}!${cell(n.key, n.absCol, n.absRow)}`;
-      case 'range': return `${n.sheet ?? ''}!${cell(n.from)}:${cell(n.to)}`;
+      case 'range': return `${n.sheet ?? ''}!${cell(n.from, n.abs?.fromCol, n.abs?.fromRow)}:${cell(n.to, n.abs?.toCol, n.abs?.toRow)}`;
       case 'par': return `(${go(n.a)})`;
       case 'neg': return `-${go(n.a)}`;
       case 'pct': return `${go(n.a)}%`;

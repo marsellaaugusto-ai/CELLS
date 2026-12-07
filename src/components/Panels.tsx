@@ -16,7 +16,9 @@ import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
 import { LINE_STYLES, PRODUCER_COLORS, DEFAULT_LINES, type LineOptions } from '../equations/lines';
 import { CHART_TYPES, guessChartType, parseRange, currentRegion, type ChartSpec } from '../model/charts';
 import { DATA_BAR_COLORS, addDataBar, removeDataBars } from '../model/databars';
+import { COLOR_SCALES, addColorScale, removeColorScales } from '../model/colorScales';
 import type { Evaluation } from '../engine/evaluate';
+import { DEFAULT_ITERATION } from '../engine/iterate';
 import { edgeDashes } from '../equations/lines';
 import { allFormulas, finalFormulas, formulasIn, safeFileName } from '../equations/report';
 import { exportMany, exportPicture } from '../equations/exportDiagrams';
@@ -54,6 +56,8 @@ export interface PanelProps {
   books: WorkbookSummary[];
   openBook(id: string): void;
   newBook(): void;
+  /** Opens an example (Guía panel) as a new workbook. */
+  openExample(wb: Workbook): void;
   deleteBook(id: string): void;
   exportCsv(): void;
   exportJson(): void;
@@ -201,6 +205,44 @@ export function ArchivoPanel(p: PanelProps) {
   );
 }
 
+/** Iterative calculation: for formulas that depend on themselves (a plate with heat, a flow). */
+function IterationCard(p: PanelProps) {
+  const calc = { ...DEFAULT_ITERATION, ...p.wb.calc };
+  const set = (patch: NonNullable<Workbook['calc']>) => p.edit({ type: 'setCalc', patch });
+  const report = p.evaluation.iteration;
+  return (
+    <Card title="Cálculo iterativo">
+      <Toggle on={calc.on} onChange={(on) => set({ on })}>
+        Resolver fórmulas en bucle iterando
+      </Toggle>
+      <p>
+        Cuando una celda depende de sí misma (por ejemplo, cada temperatura es el promedio de sus vecinas), Cells la
+        recalcula una y otra vez hasta que los valores dejan de cambiar. Con esto apagado, muestra <span className="mono">#CIRC!</span>.
+      </p>
+      {calc.on && (
+        <div className="row">
+          <label>
+            Iteraciones máximas
+            <input type="number" min={1} max={100000} value={calc.maxIterations} onChange={(e) => set({ maxIterations: Math.max(1, Number(e.target.value) || 1) })} />
+          </label>
+          <label>
+            Cambio máximo
+            <input type="number" min={0} step="any" value={calc.maxChange} onChange={(e) => set({ maxChange: Math.max(0, Number(e.target.value) || 0) })} />
+          </label>
+        </div>
+      )}
+      {report && (
+        <p className={report.converged ? 'ok' : 'bad'}>
+          {report.cells} celdas en bucle.{' '}
+          {report.converged
+            ? `Convergió: ningún valor cambia más de ${calc.maxChange} (el último recálculo hizo ${report.iterations} ${report.iterations === 1 ? 'pasada' : 'pasadas'}).`
+            : `Todavía cambian (hasta ${report.change.toPrecision(2)}). «Recalcular hoja» sigue iterando desde acá.`}
+        </p>
+      )}
+    </Card>
+  );
+}
+
 export function DatosPanel(p: PanelProps) {
   const errors = Object.values(p.values).filter(isError).length;
   const sortable = p.rect.r1 > p.rect.r0;
@@ -219,6 +261,7 @@ export function DatosPanel(p: PanelProps) {
           </p>
         )}
       </Card>
+      <IterationCard {...p} />
       <Card title={`Ordenar ${rectLabel(p.rect)}`}>
         <div className="row">
           <button
@@ -305,6 +348,24 @@ export function FormatoPanel(p: PanelProps) {
         </div>
         <button type="button" className="pill" onClick={() => p.edit({ type: 'layout', sheetId: p.sheet.id, patch: { conditional: removeDataBars(p.sheet.layout?.conditional, p.rect) } })}>
           Quitar las barras de la selección
+        </button>
+      </Card>
+      <Card title={`Escala de color · ${rectLabel(p.rect)}`}>
+        <p>Pinta cada celda según su número, del más chico al más grande: un mapa de calor de una placa o de un flujo.</p>
+        <div className="row" role="group" aria-label="Colores de la escala">
+          {COLOR_SCALES.map((sc) => (
+            <button
+              key={sc.name}
+              type="button"
+              className="pill"
+              onClick={() => p.edit({ type: 'layout', sheetId: p.sheet.id, patch: { conditional: addColorScale(p.sheet.layout?.conditional, p.rect, sc) } })}
+            >
+              <span className="scale-swatch" style={{ background: `linear-gradient(90deg, ${sc.colors.map((c) => `#${c.slice(2)}`).join(', ')})` }} /> {sc.name}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="pill" onClick={() => p.edit({ type: 'layout', sheetId: p.sheet.id, patch: { conditional: removeColorScales(p.sheet.layout?.conditional, p.rect) } })}>
+          Quitar la escala de la selección
         </button>
       </Card>
       <Card title={`Texto · ${rectLabel(p.rect)}`}>
@@ -394,37 +455,83 @@ export function FormatoPanel(p: PanelProps) {
   );
 }
 
-const FUNCTIONS: { name: string; help: string }[] = [
-  { name: 'SUMA', help: 'Suma un rango: =SUMA(A1:A10)' },
-  { name: 'PROMEDIO', help: 'Promedio: =PROMEDIO(B2:B20)' },
-  { name: 'CONTAR', help: 'Cuenta celdas con números' },
-  { name: 'MAX', help: 'El valor más grande' },
-  { name: 'MIN', help: 'El valor más chico' },
-  { name: 'SI', help: '=SI(A1>10; "alto"; "bajo")' },
-  { name: 'SUMAR.SI', help: '=SUMAR.SI(B:B; "Acero"; E:E)' },
-  { name: 'CONTAR.SI', help: '=CONTAR.SI(G:G; "Activo")' },
-  { name: 'BUSCARV', help: '=BUSCARV(valor; A:D; 3; FALSO)' },
-  { name: 'REDONDEAR', help: '=REDONDEAR(A1; 2)' },
-  { name: 'CONCATENAR', help: 'Une textos' },
-  { name: 'HOY', help: 'La fecha de hoy' },
+/** The functions offered in «Insertar función», by subject. */
+const FUNCTION_GROUPS: { title: string; items: { name: string; help: string }[] }[] = [
+  {
+    title: 'Básicas',
+    items: [
+      { name: 'SUMA', help: 'Suma un rango: =SUMA(A1:A10)' },
+      { name: 'PROMEDIO', help: 'Promedio: =PROMEDIO(B2:B20)' },
+      { name: 'CONTAR', help: 'Cuenta celdas con números' },
+      { name: 'MAX', help: 'El valor más grande' },
+      { name: 'MIN', help: 'El valor más chico' },
+      { name: 'SI', help: '=SI(A1>10; "alto"; "bajo")' },
+      { name: 'SUMAR.SI', help: '=SUMAR.SI(B:B; "Acero"; E:E)' },
+      { name: 'CONTAR.SI', help: '=CONTAR.SI(G:G; "Activo")' },
+      { name: 'BUSCARV', help: '=BUSCARV(valor; A:D; 3; FALSO)' },
+      { name: 'REDONDEAR', help: '=REDONDEAR(A1; 2)' },
+      { name: 'CONCATENAR', help: 'Une textos' },
+      { name: 'HOY', help: 'La fecha de hoy' },
+    ],
+  },
+  {
+    title: 'Aritmética y teoría de números',
+    items: [
+      { name: 'ES.PAR', help: '¿Es par? =ES.PAR(14) → VERDADERO' },
+      { name: 'ES.IMPAR', help: '¿Es impar? =ES.IMPAR(7) → VERDADERO' },
+      { name: 'ES.PRIMO', help: '¿Es primo? =ES.PRIMO(97) → VERDADERO' },
+      { name: 'ES.DIVISIBLE', help: '¿21 es divisible por 7? =ES.DIVISIBLE(21; 7)' },
+      { name: 'RESIDUO', help: 'Resto de la división: =RESIDUO(17; 5) → 2' },
+      { name: 'COCIENTE', help: 'División entera: =COCIENTE(17; 5) → 3' },
+      { name: 'M.C.D', help: 'Máximo común divisor: =M.C.D(12; 18) → 6' },
+      { name: 'M.C.M', help: 'Mínimo común múltiplo: =M.C.M(4; 6) → 12' },
+      { name: 'FACTORIZAR', help: 'Factores primos: =FACTORIZAR(360) → 2³ · 3² · 5' },
+      { name: 'DIVISORES', help: 'Lista de divisores: =DIVISORES(12) → 1, 2, 3, 4, 6, 12' },
+      { name: 'NUM.DIVISORES', help: 'Cuántos divisores tiene: τ(n)' },
+      { name: 'SUMA.DIVISORES', help: 'Suma de sus divisores: σ(n)' },
+      { name: 'ES.PERFECTO', help: '¿Es igual a la suma de sus divisores propios? (6, 28…)' },
+      { name: 'SON.COPRIMOS', help: '¿No comparten factores? =SON.COPRIMOS(8; 15)' },
+      { name: 'PRIMO.SIGUIENTE', help: 'El primo que sigue: =PRIMO.SIGUIENTE(13) → 17' },
+      { name: 'PRIMO.N', help: 'El n-ésimo primo: =PRIMO.N(10) → 29' },
+      { name: 'CONTAR.PRIMOS', help: 'Primos hasta n: π(100) = 25' },
+      { name: 'PHI.EULER', help: 'Función φ de Euler: coprimos con n hasta n' },
+      { name: 'POTENCIA.MOD', help: 'Potencia modular exacta: =POTENCIA.MOD(7; 128; 13)' },
+      { name: 'FIBONACCI', help: 'El n-ésimo número de Fibonacci: =FIBONACCI(10) → 55' },
+      { name: 'FACT', help: 'Factorial: =FACT(5) → 120' },
+      { name: 'COMBINAT', help: 'Combinaciones: =COMBINAT(5; 2) → 10' },
+      { name: 'SUMA.DIGITOS', help: 'Suma de las cifras: =SUMA.DIGITOS(1234) → 10' },
+    ],
+  },
+  {
+    title: 'Matrices',
+    items: [
+      { name: 'MMULT', help: 'Producto de matrices: =MMULT(A1:B2; D1:D2)' },
+      { name: 'MINVERSA', help: 'Matriz inversa. Con INDICE se toma un elemento' },
+      { name: 'MDETERM', help: 'Determinante: =MDETERM(A1:C3)' },
+      { name: 'TRANSPONER', help: 'Matriz transpuesta' },
+      { name: 'INDICE', help: 'Un elemento: =INDICE(MMULT(MINVERSA(K); F); 2; 1)' },
+    ],
+  },
 ];
 
 export function FormulasPanel(p: PanelProps) {
   return (
     <>
-      <Card title="Insertar función">
-        <div className="list">
-          {FUNCTIONS.map((f) => (
-            <div key={f.name} className="list-item">
-              <button type="button" className="name" onClick={() => p.insertFunction(f.name)}>
-                <span className="mono" style={{ color: 'var(--mode)' }}>{f.name}</span>
-                <br />
-                <span style={{ fontSize: 12, color: 'var(--muted)' }}>{f.help}</span>
-              </button>
-            </div>
-          ))}
-        </div>
-      </Card>
+      {FUNCTION_GROUPS.map((g) => (
+        <Card key={g.title} title={g.title}>
+          <div className="list">
+            {g.items.map((f) => (
+              <div key={f.name} className="list-item">
+                <button type="button" className="name" onClick={() => p.insertFunction(f.name)}>
+                  <span className="mono" style={{ color: 'var(--mode)' }}>{f.name}</span>
+                  <br />
+                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>{f.help}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ))}
       <Card title="Cómo escribir fórmulas">
         <p>
           Empezá con <span className="mono">=</span>. Podés usar nombres en español (SUMA, SI) o en inglés (SUM, IF), y separar

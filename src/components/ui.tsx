@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import ICON from '../assets/icon.svg';
 import type { Peer } from '../collab/presence';
 
-export type ModeId = 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'ecuacion' | 'conectar' | 'vista';
+export type ModeId = 'guia' | 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'ecuacion' | 'conectar' | 'vista';
 export type Theme = 'dark' | 'light';
 
 export interface Mode {
@@ -20,6 +20,7 @@ export interface Mode {
 }
 
 export const MODES: Mode[] = [
+  { id: 'guia', label: 'Guía', color: '#f26d6d', strong: '#b83b3b', tint: '#3f2222', inkLight: '#b03434', tintLight: '#fbe0e0' },
   { id: 'archivo', label: 'Archivo', color: '#4b9ff0', strong: '#2a6fc0', tint: '#1d3047', inkLight: '#1f62b8', tintLight: '#dce9fb' },
   { id: 'datos', label: 'Datos', color: '#5cc26a', strong: '#2f8f3a', tint: '#1f3a27', inkLight: '#2b7a35', tintLight: '#dcf0de' },
   { id: 'formato', label: 'Formato', color: '#2bb5c9', strong: '#1c7c8a', tint: '#163a40', inkLight: '#12707d', tintLight: '#d5f1f4' },

@@ -4,6 +4,7 @@ import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { translateFormula } from './translate';
 import { EXTRA_FUNCTIONS } from './functions';
+import { compileCell, DEFAULT_ITERATION, iterate, type IterationReport, type LoopCell } from './iterate';
 
 const { FormulaError, DepParser, FormulaHelpers } = FormulaParser;
 
@@ -30,6 +31,8 @@ export interface Evaluation {
    * for example); they show the last value Excel or Google Sheets calculated instead.
    */
   approx: Set<string>;
+  /** When some formulas depend on themselves and were iterated: how that went. */
+  iteration?: IterationReport;
 }
 
 export function parseLiteral(raw: string): Value {
@@ -90,7 +93,11 @@ export function parseRef(text: string): Ref | null {
   return { sheet, from: { row: a.r + 1, col: a.c + 1 }, to: { row: b.r + 1, col: b.c + 1 } };
 }
 
-export function evaluateWorkbook(wb: Workbook): Evaluation {
+/**
+ * Calculates every cell of a workbook. `previous` (the last result) is where iterative
+ * calculation starts from, so each recalculation goes on converging, as in Excel.
+ */
+export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation {
   const names = new Map(Object.entries(wb.names ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   const approx = new Set<string>();
   const byName = new Map(wb.sheets.map((s) => [s.name.toLowerCase(), s]));
@@ -240,11 +247,51 @@ export function evaluateWorkbook(wb: Workbook): Evaluation {
     return cache.get(id)!;
   }
 
+  for (const sheet of wb.sheets) for (const key of Object.keys(sheet.cells)) valueOf(sheet, key);
+  const iteration = settleLoops();
+
   const result: Computed = {};
   for (const sheet of wb.sheets) {
     const values: Record<string, Value> = {};
     for (const key of Object.keys(sheet.cells)) values[key] = valueOf(sheet, key);
     result[sheet.id] = values;
   }
-  return { values: result, approx };
+  return { values: result, approx, iteration };
+
+  /**
+   * Formulas caught in a loop (and those fed by one) came out as #CIRC!. With iterative
+   * calculation on, they are recalculated in turn until they settle (see iterate.ts).
+   */
+  function settleLoops(): IterationReport | undefined {
+    const settings = { ...DEFAULT_ITERATION, ...wb.calc };
+    if (!settings.on || !circular.size) return undefined;
+    const loop: LoopCell[] = [];
+    for (const sheet of wb.sheets) {
+      const keys = Object.keys(sheet.cells)
+        .filter((k) => {
+          const v = cache.get(nodeId(sheet, k));
+          return isFormula(sheet.cells[k].raw) && v != null && isError(v) && v.error === '#CIRC!';
+        })
+        .map((k) => ({ k, ...parseKey(k) }))
+        .sort((a, b) => a.r - b.r || a.c - b.c);
+      for (const { k } of keys) {
+        const id = nodeId(sheet, k);
+        const last = previous?.[sheet.id]?.[k];
+        cache.set(id, typeof last === 'number' ? last : 0);
+        const read = (name: string | undefined, key: string): (() => Value) => {
+          const s = name ? sheetNamed(name) : sheet;
+          if (!s) return () => ({ error: '#REF!' });
+          // Plain values don't change while iterating: read them once.
+          if (!isFormula(s.cells[key]?.raw ?? '')) {
+            const v = valueOf(s, key);
+            return () => v;
+          }
+          const ref = nodeId(s, key);
+          return () => cache.get(ref) ?? valueOf(s, key);
+        };
+        loop.push({ id, run: compileCell(sheet.cells[k].raw, read) ?? (() => evalOne(sheet, k)) });
+      }
+    }
+    return iterate(loop, cache, settings);
+  }
 }

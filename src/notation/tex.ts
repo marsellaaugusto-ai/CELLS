@@ -70,6 +70,30 @@ export function formulaTex(tree: Node, w: TexWriter): string {
           case 'PI': return '\\pi';
           case 'ABS': return `\\left|${go(args[0])}\\right|`;
           case 'EXP': return `e^{${go(args[0])}}`;
+          // Arithmetic, number theory and matrices, written the way a textbook does.
+          case 'MOD': return `${wrap(args[0])} \\bmod ${wrap(args[1])}`;
+          case 'QUOTIENT': return `\\left\\lfloor \\frac{${inner(args[0])}}{${inner(args[1])}} \\right\\rfloor`;
+          case 'FACT': return `${base(args[0])}!`;
+          case 'COMBIN': return `\\binom{${go(args[0])}}{${go(args[1])}}`;
+          case 'GCD': return `\\operatorname{mcd}\\left(${args.map(go).join(',\\ ')}\\right)`;
+          case 'LCM': return `\\operatorname{mcm}\\left(${args.map(go).join(',\\ ')}\\right)`;
+          case 'TOTIENT': return `\\varphi\\left(${go(args[0])}\\right)`;
+          case 'DIVCOUNT': return `\\tau\\left(${go(args[0])}\\right)`;
+          case 'DIVSUM': return `\\sigma\\left(${go(args[0])}\\right)`;
+          case 'ISDIVISIBLE': return `${wrap(args[1])} \\mid ${wrap(args[0])}`;
+          case 'MODPOW': return `${base(args[0])}^{${inner(args[1])}} \\bmod ${wrap(args[2])}`;
+          case 'FIBONACCI': return `F_{${go(args[0])}}`;
+          case 'MDETERM': return `\\det ${base(args[0])}`;
+          case 'MINVERSE': return `${base(args[0])}^{-1}`;
+          case 'TRANSPOSE': return `${base(args[0])}^{\\mathsf{T}}`;
+          // INDICE(M; i; j) is the entry M_{i,j}; a 0 takes the whole row or column (M_{•,j}).
+          case 'INDEX': {
+            const pos = args.slice(1).map((x) => (x.t === 'num' && x.v === 0 ? '\\bullet' : go(x)));
+            return `${base(args[0])}_{${pos.join(',')}}`;
+          }
+          // Σ of an element-by-element product, when the ranges aren't plain columns (∘ multiplies term by term).
+          case 'SUMPRODUCT': return `\\sum \\left(${args.map(go).join(' \\circ ')}\\right)`;
+          case 'MMULT': return `${go(args[0])}\\,${go(args[1])}`;
           case 'IF':
             return `\\begin{cases} ${go(args[1] ?? { t: 'num', v: 0, src: '0' })} & \\text{si } ${go(args[0])} \\\\ ${go(args[2] ?? { t: 'bool', v: false })} & \\text{si no} \\end{cases}`;
         }
