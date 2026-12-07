@@ -33,6 +33,7 @@ import type { UiScalePref } from '../uiScale';
 import { HistoryCard } from './History';
 import { GroupsCard } from './GroupsCard';
 import { UnitCard } from './UnitCard';
+import { GoalSeekCard } from './GoalSeekCard';
 
 export interface ShowOptions {
   colHeads: boolean;
@@ -288,6 +289,7 @@ export function DatosPanel(p: PanelProps) {
         )}
       </Card>
       <IterationCard {...p} />
+      <GoalSeekCard wb={p.wb} sheet={p.sheet} activeKey={p.activeKey} edit={p.edit} />
       <GroupsCard sheet={p.sheet} rect={p.rect} edit={p.edit} openGroup={p.openGroup} setOpenGroup={p.setOpenGroup} selectRect={p.selectRect} />
       <Card title={`Ordenar ${rectLabel(p.rect)}`}>
         <div className="row">

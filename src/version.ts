@@ -10,6 +10,7 @@ export interface Release {
 }
 
 export const CHANGES: Release[] = [
+  { version: '2.2', date: '2026-12-07', what: 'Buscar objetivo (Datos): qué valor de un dato hace que una fórmula llegue a un número. AMORTIZACION: el cuadro de un préstamo (francés o alemán). Unidades también en la barra de notación.' },
   { version: '2.1', date: '2026-12-07', what: 'Funciones nuevas: TASA, TIR, TIR.NO.PER, PAGOINT, PAGOPRIN, NPER, amortizaciones (SLN, DB, DDB, SYD), FILTRAR, ORDENAR, UNICOS, PRUEBA.T, ESTIMACION.LINEAL, INTERPOLAR e INTERPOLAR.DOBLE.' },
   { version: '2.0', date: '2026-12-07', what: 'Unidades: los datos se escriben con su unidad («12 kN»), las fórmulas deducen la suya (kN·m) y se marcan los errores de dimensión o de escala; CONVERTIR entre unidades; viajan a Excel como formato de número.' },
   { version: '1.9', date: '2026-12-07', what: 'Celda activa como en Excel: queda donde empezó la selección, y Enter y Tab recorren el bloque seleccionado para cargar datos seguidos.' },

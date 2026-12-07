@@ -266,3 +266,23 @@ test('typing into a selected block: Enter and Tab walk through it', async ({ pag
   await expect(page.locator('.formula .addr')).toHaveText('C3');
   expect(problems).toEqual([]);
 });
+
+test('goal seek: the value of a cell that makes a formula reach a target, undoable', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await type(page, 'A1', '10');
+  await type(page, 'A2', '=A1^2+1');
+  await cell(page, 'A2').click();
+  await page.locator('button.rail-btn', { hasText: 'Datos' }).first().click();
+  const card = page.locator('.card', { hasText: 'Buscar objetivo' });
+  await card.getByLabel('Valor buscado').fill('50');
+  await card.getByLabel('Celda que cambia').fill('A1');
+  await card.getByRole('button', { name: 'Buscar' }).click();
+  await expect(card.getByRole('status')).toContainText('Listo');
+  await expect(cell(page, 'A2')).toHaveText('50');
+  await expect(cell(page, 'A1')).toHaveText('7');
+  await cell(page, 'C3').click();
+  await page.keyboard.press('Control+z');
+  await expect(cell(page, 'A1')).toHaveText('10');
+  expect(problems).toEqual([]);
+});

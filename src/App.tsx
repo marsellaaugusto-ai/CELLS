@@ -1052,6 +1052,7 @@ export default function App() {
               onHighlight={setNtMark}
               onBreaks={setNtBreaks}
               goTo={(key) => goTo(sheet.id, key)}
+              units={unitResult}
             />
           )}
         </section>

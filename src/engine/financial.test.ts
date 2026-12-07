@@ -83,3 +83,16 @@ describe('data functions', () => {
     expect(v.G1).toBe(25);
   });
 });
+
+describe('amortization schedule', () => {
+  it('French: equal payments that add up; German: equal principal', () => {
+    const v = calc({ A1: '=AMORTIZACION(0,01;12;10000)', H1: '=AMORTIZACION(0,01;4;1000;"alemán")' });
+    expect([v.A1, v.B1, v.E1]).toEqual(['Período', 'Cuota', 'Saldo']);
+    expect(v.B2 as number).toBeCloseTo(888.4879, 4);
+    expect(v.C2 as number).toBeCloseTo(100, 10);
+    expect(v.E13).toBe(0);
+    // German: 250 of principal each time; the first payment 250 + 10 of interest.
+    expect([v.K2, v.I2, v.K5, v.L5]).toEqual([250, 260, 250, 0]);
+  });
+});
+

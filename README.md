@@ -172,6 +172,9 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Finanzas, datos e interpolación**: PAGO, TASA, TIR, TIR.NO.PER, PAGOINT, PAGOPRIN, NPER, VNA.NO.PER,
   amortizaciones (SLN, DB, DDB, SYD), FILTRAR, ORDENAR y UNICOS (se desbordan), PRUEBA.T, ESTIMACION.LINEAL (con
   estadísticas), e INTERPOLAR / INTERPOLAR.DOBLE para tablas de normas. Todas con su nombre de Excel en español.
+- **Buscar objetivo** (Datos, o Ctrl+K): qué valor tiene que tener un dato para que una fórmula llegue a un número
+  (la altura de una viga para una tensión, la tasa de una cuota); escribe la respuesta en un paso que Ctrl+Z deshace.
+- **AMORTIZACION(tasa; períodos; monto; "francés" o "alemán")**: el cuadro del préstamo, una fila por cuota.
 - **Unidades** (Formato → Unidad, o escribiendo «12 kN»): el número queda igual y la unidad se muestra después.
   Las fórmulas deducen la suya (kN · m = kN·m, m / s = m/s) y Cells marca con ▲ naranja los errores: sumar magnitudes
   distintas (kN + m), la misma magnitud en otra escala (m + cm, cuyo número saldría mal) o el seno de una longitud.

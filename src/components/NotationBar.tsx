@@ -7,6 +7,8 @@ import { notationOf, type Level, type VarStyle } from '../notation/notation';
 import type { LineName } from '../notation/naming';
 import { MathTex } from './MathTex';
 import { ContextMenu } from './ContextMenu';
+import type { UnitResult } from '../units/infer';
+import { plainer } from '../units/units';
 
 // The strip under the formula bar that shows the active cell's formula as math, at three
 // levels: Celdas (E10 = C10 · D10), Nombres (Total_i = Cantidad_i · Precio_i) and Matemática
@@ -32,7 +34,7 @@ export interface Highlight {
 /** At most this many break cells are listed one by one; the rest are only marked on the sheet. */
 const MAX_BREAK_PILLS = 6;
 
-export function NotationBar({ wb, computed, spills, sheet, cellKey, level, setLevel, vars, setVars, edit, onHighlight, onBreaks, goTo }: {
+export function NotationBar({ wb, computed, spills, sheet, cellKey, level, setLevel, vars, setVars, edit, onHighlight, onBreaks, goTo, units }: {
   wb: Workbook;
   computed: Computed;
   /** Matrices that spilled, so a cell that spills one is written as that matrix. */
@@ -48,6 +50,8 @@ export function NotationBar({ wb, computed, spills, sheet, cellKey, level, setLe
   /** The cells that break the pattern of the active cell's block, to mark them in the sheet. */
   onBreaks(keys: string[]): void;
   goTo(key: string): void;
+  /** The book's units, when it has any (see units/infer.ts). */
+  units?: UnitResult | null;
 }) {
   const n = useMemo(() => notationOf(wb, computed, sheet, cellKey, level, { vars, spill: spills?.[sheet.id]?.[cellKey] }), [wb, computed, spills, sheet, cellKey, level, vars]);
   const [menu, setMenu] = useState<{ x: number; y: number; name: LineName | undefined } | null>(null);
@@ -89,6 +93,8 @@ export function NotationBar({ wb, computed, spills, sheet, cellKey, level, setLe
           {sheet.cells[cellKey]?.raw?.startsWith('=') ? 'Cells no pudo leer esta fórmula.' : 'Elegí una celda con fórmula para verla escrita como matemática.'}
         </p>
       )}
+
+      {n && <UnitLine units={units} sheetId={sheet.id} cellKey={cellKey} value={computed[sheet.id]?.[cellKey]} />}
 
       {n?.discrete && (
         <div className="nt-discrete">
@@ -219,5 +225,24 @@ function Seg<T extends string>({ label, prefix, options, value, onChange }: {
         ))}
       </span>
     </span>
+  );
+}
+
+/** The result's unit under the formula, read in its quantity's SI unit, and what's wrong with the units. */
+function UnitLine({ units, sheetId, cellKey, value }: { units?: UnitResult | null; sheetId: string; cellKey: string; value: unknown }) {
+  const u = units?.units[sheetId]?.[cellKey];
+  const issue = units?.issues[sheetId]?.[cellKey];
+  if (!u && !issue) return null;
+  const easy = u && typeof value === 'number' ? plainer(value, u) : null;
+  return (
+    <p className={`nt-units${issue ? ' bad' : ''}`}>
+      {u && (
+        <span>
+          Unidad del resultado: <b>{u.label}</b>
+          {easy && <> (= {easy})</>}
+        </span>
+      )}
+      {issue && <span>⚠ {issue}</span>}
+    </p>
   );
 }

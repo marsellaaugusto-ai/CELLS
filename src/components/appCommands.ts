@@ -57,6 +57,7 @@ export function buildCommands(x: CommandContext): Command[] {
     { id: 'csv', group: 'Acción', title: 'Descargar la hoja como CSV', keywords: 'exportar', run: x.exportCsv },
     { id: 'open', group: 'Acción', title: 'Abrir un archivo de Excel o CSV', keywords: 'importar xlsx', run: () => x.openPanel('archivo') },
     { id: 'notation', group: 'Acción', title: 'Mostrar u ocultar la notación', hint: 'La fórmula escrita como matemática', keywords: 'latex katex', run: x.toggleNotation },
+    { id: 'seek', group: 'Acción', title: 'Buscar objetivo', hint: 'Qué valor de un dato hace que una fórmula llegue a un número', keywords: 'goal seek despejar solver objetivo', run: () => x.openPanel('datos') },
     { id: 'theme', group: 'Acción', title: 'Cambiar entre tema claro y oscuro', keywords: 'modo noche dia', run: x.toggleTheme },
   ];
   out.push({ id: 'group', group: 'Acción', title: `Agrupar ${x.selection}`, hint: 'Protege las celdas de cambios sin querer; siguen calculando', keywords: 'grupo proteger bloquear congelar', run: x.makeGroup });

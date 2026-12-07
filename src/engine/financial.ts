@@ -135,6 +135,29 @@ export const FINANCIAL_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = 
     for (let k = a; k <= b; k++) s += p - interest(r, k, n, v, 0, t);
     return s;
   },
+  /**
+   * AMORTIZATION(rate; periods; amount; [system]): the loan's schedule, one row per payment —
+   * period, payment, interest, principal and balance — under the French system (equal payments,
+   * by default) or the German one ("alemán": equal principal). It spills, with a header row.
+   * Amounts are positive here: it is a table to read, not a cash flow.
+   */
+  AMORTIZATION: (rate, periods, amount, system) => {
+    const r = num(rate), n = num(periods), v = Math.abs(num(amount));
+    const sys = String(system && !system.omitted ? (Array.isArray(system.value) ? (system.value as unknown[][])[0][0] : system.value) : 'francés').toLowerCase();
+    const german = /alem|german/.test(sys);
+    if (!/franc|french|alem|german/.test(sys)) throw new FormulaError('#VALUE!');
+    if (!Number.isInteger(n) || n < 1 || n > 1200 || r < 0) throw new FormulaError('#NUM!');
+    const out: (string | number)[][] = [['Período', 'Cuota', 'Interés', 'Capital', 'Saldo']];
+    let balance = v;
+    const fixed = german ? 0 : -payment(r, n, v);
+    for (let k = 1; k <= n; k++) {
+      const interest = balance * r;
+      const principal = german ? v / n : fixed - interest;
+      balance = k === n ? 0 : balance - principal;
+      out.push([k, german ? principal + interest : fixed, interest, principal, Math.abs(balance) < 1e-9 * v ? 0 : balance]);
+    }
+    return out;
+  },
   /** EFFECT(nominal; periods per year): the effective annual rate. */
   EFFECT: (nominal, npery) => {
     const r = num(nominal), p = Math.trunc(num(npery));

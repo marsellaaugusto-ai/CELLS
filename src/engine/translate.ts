@@ -432,6 +432,8 @@ export const SPANISH_FUNCTIONS: Record<string, string> = {
   'PRUEBA.T': 'T.TEST',
   INTERPOLAR: 'INTERPOLATE',
   'INTERPOLAR.DOBLE': 'INTERPOLATE2',
+  AMORTIZACION: 'AMORTIZATION',
+  'AMORTIZACIÓN': 'AMORTIZATION',
 };
 
 /** VERDADERO and FALSO as values (=SI(A1;VERDADERO;FALSO)), not only as functions. */
