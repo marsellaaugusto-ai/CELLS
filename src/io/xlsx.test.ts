@@ -47,14 +47,15 @@ describe('readXlsx', () => {
     expect(formatValue(out[ventas.id].E2, c.E2.fmt)).toBe('15/01/2026');
 
     expect(report.lost.join(' ')).toMatch(/1 gráfico/);
-    expect(report.preserved.join(' ')).toMatch(/UNIQUE/);
+    // Its UNIQUE formula is calculated now: it isn't listed as one Cells can't run.
+    expect(report.preserved.join(' ')).not.toMatch(/UNIQUE/);
     expect(report.preserved.join(' ')).toMatch(/formato condicional/);
   });
 
   it('shows the result Excel saved for formulas Cells cannot run', async () => {
     const x = new ExcelJS.Workbook();
     const ws = x.addWorksheet('Datos');
-    ws.getCell('A1').value = { formula: '_xlfn.UNIQUE(B1:B3)', result: 'Tornillo' } as ExcelJS.CellFormulaValue;
+    ws.getCell('A1').value = { formula: '_xlfn.GROUPBY(B1:B3,B1:B3,SUM)', result: 'Tornillo' } as ExcelJS.CellFormulaValue;
     const buf = (await x.xlsx.writeBuffer()) as ArrayBuffer;
     const { wb } = await readXlsx(buf, 'dinamico.xlsx');
     const { values, approx } = evaluateWorkbook(wb);

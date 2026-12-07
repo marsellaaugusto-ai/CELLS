@@ -1,53 +1,17 @@
-import FormulaParser from 'fast-formula-parser';
 
 // Common Excel / Google Sheets functions the engine lacks, written to match their documented
 // behavior. Arguments arrive wrapped by the parser: { value, isArray, isRangeRef, isCellRef }.
 
 import { NUMBER_THEORY_FUNCTIONS } from './numberTheory';
+import { FINANCIAL_FUNCTIONS } from './financial';
+import { DATA_FUNCTIONS } from './dataFunctions';
 import { MATRIX_FUNCTIONS } from './matrixFunctions';
 import { COMPLEX_FUNCTIONS } from './complexFunctions';
 import { maxOf, minOf } from '../model/extremes';
 import { convert, parseUnit } from '../units/units';
 
-const { FormulaError } = FormulaParser;
+import { flat, FormulaError, grid, isErr, num, numbers, scalar, type Arg } from './args';
 
-interface Arg {
-  value: unknown;
-  isRangeRef?: boolean;
-  isArray?: boolean;
-  omitted?: boolean;
-}
-
-const isErr = (v: unknown) => v instanceof FormulaError;
-
-function flat(arg: Arg | undefined): unknown[] {
-  if (!arg) return [];
-  const v = arg.value;
-  return Array.isArray(v) ? (v as unknown[][]).flat() : [v];
-}
-
-function grid(arg: Arg): unknown[][] {
-  const v = arg.value;
-  return Array.isArray(v) ? (v as unknown[][]) : [[v]];
-}
-
-function num(arg: Arg | undefined, fallback?: number): number {
-  if (!arg || arg.omitted || arg.value === null || arg.value === undefined) {
-    if (fallback !== undefined) return fallback;
-    throw new FormulaError('#VALUE!');
-  }
-  const v = Array.isArray(arg.value) ? (arg.value as unknown[][])[0][0] : arg.value;
-  if (isErr(v)) throw v;
-  if (typeof v === 'number') return v;
-  if (typeof v === 'boolean') return v ? 1 : 0;
-  const n = Number(String(v).replace(',', '.'));
-  if (String(v).trim() === '' || isNaN(n)) throw new FormulaError('#VALUE!');
-  return n;
-}
-
-const scalar = (arg: Arg | undefined) => (arg ? (Array.isArray(arg.value) ? (arg.value as unknown[][])[0][0] : arg.value) : undefined);
-
-const numbers = (args: Arg[]) => args.flatMap(flat).filter((v): v is number => typeof v === 'number');
 
 /**
  * Numbers for MAX, MIN, AVERAGE-style functions, with Excel's rules: inside ranges only real
@@ -511,6 +475,8 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     if (v === null) throw new FormulaError('#N/A');
     return v;
   },
+  ...FINANCIAL_FUNCTIONS,
+  ...DATA_FUNCTIONS,
   ...NUMBER_THEORY_FUNCTIONS,
   ...MATRIX_FUNCTIONS,
   ...COMPLEX_FUNCTIONS,
