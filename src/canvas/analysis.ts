@@ -128,6 +128,8 @@ export function readPoints(values: Record<string, Value>, range: string | undefi
   if (!rect) return [];
   const rows = rect.r1 - rect.r0 + 1, cols = rect.c1 - rect.c0 + 1;
   const columns = byColumns ? !(cols === 2 && rows > 2) : rows === 2 && cols > 2;
+  // Each point needs two cells inside the range: a single row or column has no pairs.
+  if (columns ? rows < 2 : cols < 2) return [];
   const out: SheetPoint[] = [];
   const n = columns ? cols : rows;
   for (let i = 0; i < n; i++) {

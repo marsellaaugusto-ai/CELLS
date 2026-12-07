@@ -44,7 +44,14 @@ export function complexNumbers(): Workbook {
   s.set('A26', 'Las n raíces de w (desbordan hacia abajo)').set('B26', '=IM.RAICES(B24;B25)');
   s.note('D24', 'Cambiá n: las raíces son los vértices de un polígono regular de n lados, centrado en 0.');
 
-  s.width('A', 'A', 250).width('B', 'B', 170).width('C', 'C', 90);
+  s.set('E4', 'z ↦ z² y las ternas pitagóricas', head);
+  s.set('E5', 'z (entero de Gauss)', head).set('F5', 'z²', head).set('G5', '|z²|', head);
+  ['2+i', '3+2i', '4+i', '5+2i'].forEach((z, i) => {
+    s.set(`E${6 + i}`, z, data).set(`F${6 + i}`, `=IM.POT(E${6 + i};2)`, { bold: true }).set(`G${6 + i}`, `=IM.ABS(F${6 + i})`, { bold: true });
+  });
+  s.note('E11', 'Si z = a+bi, z² = (a²−b²) + 2ab·i y |z²| = a² + b²: los catetos y la hipotenusa son enteros. (2+i)² = 3+4i da 3² + 4² = 5².');
+
+  s.width('A', 'A', 250).width('B', 'B', 170).width('C', 'C', 90).width('E', 'E', 150).width('F', 'G', 90);
 
   const ops1 = newCanvas([newLayer('complex', 0, { range: 'B5:B6' }), newLayer('complex', 1, { range: 'B9:B11' })], 'float');
   ops1.title = 'z₁, z₂ y sus operaciones';
@@ -52,6 +59,8 @@ export function complexNumbers(): Workbook {
   const roots = newCanvas([newLayer('complex', 4, { range: 'B26:B45' })], 'card');
   roots.title = 'Raíces n-ésimas de w';
   roots.axes = 'polar';
-  s.layout.canvases = [ops1, roots];
+  const square = newCanvas([newLayer('map', 0, { preset: 'square', data: 'E6:E9', triangles: true })], 'tab');
+  square.title = 'z ↦ z²';
+  s.layout.canvases = [ops1, roots, square];
   return workbook('Números complejos', s);
 }

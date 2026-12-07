@@ -47,6 +47,12 @@ export function functionCanvas(): Workbook {
   s.set('A36', 'Solución (x; y)').set('B36', '=RESOLVER.SISTEMA(B32:C33;D32:D33)');
   s.note('A38', 'Probá con 4 y 2 en la ecuación 2 (el doble de la 1): las rectas coinciden. Y con 4, 2 y 7: son paralelas.');
 
+  s.set('A40', 'Coordenadas parabólicas (σ, τ)', head);
+  s.note('A41', 'x = σ·τ, y = (τ² − σ²)/2. El lienzo busca el σ y el τ de cada punto y dibuja las dos parábolas que pasan por él.');
+  s.set('B42', 'x', head).set('C42', 'y', head).set('D42', 'σ', head).set('E42', 'τ', head);
+  [[3, 2], [-2, 1], [1, -1.5]].forEach(([x, y], i) => s.set(`B${43 + i}`, x, data).set(`C${43 + i}`, y, data));
+  s.note('A47', '«Escribir los resultados en la hoja» (en Capas y datos) completa σ y τ en D43:E45.');
+
   s.width('A', 'A', 250).width('B', 'D', 70).width('B', 'B', 100).width('F', 'F', 120).width('G', 'G', 200);
 
   const tangent = newCanvas([
@@ -64,6 +70,8 @@ export function functionCanvas(): Workbook {
   rose.axes = 'polar';
   const system = newCanvas([newLayer('system', 5, { range: 'B32:D33' })], 'tab');
   system.title = 'Sistema 2×2';
-  s.layout.canvases = [tangent, conic, vectors, rose, system];
+  const parabolic = newCanvas([newLayer('map', 6, { preset: 'parabolic', data: 'B43:C45', inverse: true })], 'tab');
+  parabolic.title = 'Coordenadas parabólicas';
+  s.layout.canvases = [tangent, conic, vectors, rose, system, parabolic];
   return workbook('Lienzo de funciones', s);
 }

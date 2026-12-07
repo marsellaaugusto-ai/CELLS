@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import type { Axes } from '../../canvas/types';
 import { layerColor } from '../../canvas/types';
 import type { Ready } from '../../canvas/layers';
-import { bounds, curveLines, functionLines, gridStep, implicitSegments, linePath, pathOf, tickLabel, toPx, toWorld, zoomAt, type Box, type View } from '../../canvas/plane';
+import { bounds, curveLines, functionLines, gridStep, implicitSegments, linePath, pathOf, projectLine, tickLabel, toPx, toWorld, zoomAt, type Box, type View } from '../../canvas/plane';
+import { gridLines, gridNodes, type PlaneFn, type Pt } from '../../canvas/maps';
+import { pointText } from '../../canvas/layers';
 import { smallestStretch, transform2 } from '../../canvas/transform';
 import type { Mark } from '../../canvas/facts';
 
@@ -16,6 +18,8 @@ interface Props {
   view: View;
   setView(v: View): void;
   marks: Mark[];
+  /** How far each map layer has carried the plane, 0 (not yet) to 1 (all the way); 1 when missing. */
+  morph?: Record<string, number>;
   /** A point was dragged: write its coordinates in these cells. */
   onMovePoint?(kx: string, ky: string, x: number, y: number): void;
   /** Called once with the canvas's size, to fit the view. */
@@ -158,9 +162,103 @@ function TransformLayer({ r, view, box, onDragStart }: { r: Extract<Ready, { kin
   );
 }
 
-function Layer({ r, view, box, onDragStart }: { r: Ready; view: View; box: Box; onDragStart(e: React.PointerEvent, kx: string, ky: string): void }) {
+const short = (v: number) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : (+v.toPrecision(4)).toString().replace('.', ','));
+
+/**
+ * A map of the plane: the image of the (u, v) grid (u = const in the layer's colour, v = const in
+ * the next one), its nodes, and the sheet's points with an arc from where they start to where
+ * they land. `t` carries the plane part of the way, for the animation.
+ */
+function MapLayer({ r, view, box, t, onDragStart }: { r: Extract<Ready, { kind: 'map' }>; view: View; box: Box; t: number; onDragStart(e: React.PointerEvent, kx: string, ky: string): void }) {
+  const color = layerColor(r.layer.color), color2 = layerColor(r.layer.color + 1);
+  const complex = r.mode === 'complex';
+  const pos: PlaneFn = useMemo(
+    () => (t >= 1 ? r.F : (u, v) => {
+      const [x, y] = r.F(u, v);
+      return [u + (x - u) * t, v + (y - v) * t];
+    }),
+    [r, t],
+  );
+  const lines = useMemo(() => gridLines(pos, r.grid), [pos, r.grid]);
+  const nodes = useMemo(() => (r.layer.nodes === false ? [] : gridNodes(pos, r.grid, 1200).map((n) => n.img)), [pos, r.grid, r.layer.nodes]);
+  const draw = (ls: Pt[][]) => pathOf(ls.flatMap((l) => projectLine(l, view, box)));
+  const lerp = (a: Pt, b: Pt): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  // In reverse, the u and v curves through each point found: its coordinates, drawn.
+  const through = r.layer.inverse
+    ? r.points.flatMap((p) => {
+        if (!p.src) return [];
+        const [u, v] = p.src, n = 160;
+        const along = (f: (s: number) => Pt, a: number, b: number) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n));
+        return [along((s) => pos(u, s), r.grid.v0, r.grid.v1), along((s) => pos(s, v), r.grid.u0, r.grid.u1)];
+      })
+    : [];
+  const o = toPx(view, box, 0, 0);
+  return (
+    <g>
+      <path d={draw(lines.u)} stroke={color} className="cv-mapline" />
+      <path d={draw(lines.v)} stroke={color2} className="cv-mapline" />
+      {nodes.length > 0 && (
+        <path
+          d={nodes.map((p) => {
+            if (!p.every(Number.isFinite)) return '';
+            const [x, y] = toPx(view, box, p[0], p[1]);
+            return x < -4 || y < -4 || x > box.w + 4 || y > box.h + 4 ? '' : `M${(x - 2.5).toFixed(1)},${y.toFixed(1)}a2.5,2.5 0 1,0 5,0a2.5,2.5 0 1,0 -5,0`;
+          }).join('')}
+          fill={color}
+          className="cv-nodes"
+        />
+      )}
+      {through.length > 0 && <path d={draw(through)} stroke={color} className="cv-curve cv-through" />}
+      {r.points.map((p) => {
+        if (!p.src || !p.img) return null;
+        const start = toPx(view, box, ...p.src);
+        const end = toPx(view, box, ...lerp(p.src, p.img));
+        const shown = lerp(p.src, p.img);
+        const tri = complex && r.layer.triangles && t >= 1;
+        const len = Math.hypot(end[0] - start[0], end[1] - start[1]);
+        // A gentle arc, bent to the left of the way, with its head at the end.
+        const ctrl: Pt = [(start[0] + end[0]) / 2 - ((end[1] - start[1]) * 0.25), (start[1] + end[1]) / 2 + ((end[0] - start[0]) * 0.25)];
+        const tx = end[0] - ctrl[0], ty = end[1] - ctrl[1], tl = Math.hypot(tx, ty) || 1;
+        const ux = tx / tl, uy = ty / tl, head = Math.min(11, len * 0.3), wide = head * 0.5;
+        const base: Pt = [end[0] - ux * head, end[1] - uy * head];
+        const drag = r.layer.inverse ? end : start;
+        const corner = toPx(view, box, shown[0], 0);
+        return (
+          <g key={`${p.kx}${p.ky}`}>
+            {tri && (
+              <g className="cv-triangle">
+                <polygon points={[o, corner, end].map((q) => q.join(',')).join(' ')} fill={color} opacity={0.2} stroke={color} />
+                <text x={(o[0] + corner[0]) / 2} y={corner[1] + (shown[1] >= 0 ? 15 : -6)} textAnchor="middle">{short(Math.abs(shown[0]))}</text>
+                <text x={corner[0] + (shown[0] >= 0 ? 6 : -6)} y={(corner[1] + end[1]) / 2 + 4} textAnchor={shown[0] >= 0 ? 'start' : 'end'}>{short(Math.abs(shown[1]))}</text>
+                <text x={(o[0] + end[0]) / 2 - (shown[0] >= 0 ? 8 : -8)} y={(o[1] + end[1]) / 2 - 6} textAnchor={shown[0] >= 0 ? 'end' : 'start'}>{short(Math.hypot(...shown))}</text>
+              </g>
+            )}
+            {len > 2 && (
+              <g className="cv-maparrow">
+                <path d={`M${start[0].toFixed(1)},${start[1].toFixed(1)}Q${ctrl[0].toFixed(1)},${ctrl[1].toFixed(1)} ${base[0].toFixed(1)},${base[1].toFixed(1)}`} fill="none" />
+                <polygon points={`${end[0]},${end[1]} ${base[0] - uy * wide},${base[1] + ux * wide} ${base[0] + uy * wide},${base[1] - ux * wide}`} />
+              </g>
+            )}
+            <circle cx={start[0]} cy={start[1]} r={5} className="cv-mapsrc" />
+            <circle cx={end[0]} cy={end[1]} r={5} fill={color2} stroke="var(--well)" strokeWidth={1.5} />
+            {!tri && <Tag at={end} box={box} color={color2} text={pointText(shown, complex)} />}
+            <circle cx={drag[0]} cy={drag[1]} r={9} fill="transparent" className="cv-handle" onPointerDown={(e) => onDragStart(e, p.kx, p.ky)}>
+              <title>
+                {pointText(p.src, complex)} → {pointText(p.img, complex)} · {p.kx === p.ky ? p.kx : `${p.kx}, ${p.ky}`} · arrastrá para cambiarlo
+              </title>
+            </circle>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function Layer({ r, view, box, morph, onDragStart }: { r: Ready; view: View; box: Box; morph?: Record<string, number>; onDragStart(e: React.PointerEvent, kx: string, ky: string): void }) {
   const color = layerColor(r.layer.color);
   switch (r.kind) {
+    case 'map':
+      return <MapLayer r={r} view={view} box={box} t={morph?.[r.layer.id] ?? 1} onDragStart={onDragStart} />;
     case 'graph': {
       if (r.costly) {
         // Each value recalculates part of the sheet: 160 samples across the view are enough.
@@ -244,7 +342,7 @@ function Layer({ r, view, box, onDragStart }: { r: Ready; view: View; box: Box; 
   }
 }
 
-export function CanvasPlot({ ready, axes, view, setView, marks, onMovePoint, onBox, onContextMenu, onFit, svgRef }: Props) {
+export function CanvasPlot({ ready, axes, view, setView, marks, morph, onMovePoint, onBox, onContextMenu, onFit, svgRef }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box>({ w: 0, h: 0 });
   const [hover, setHover] = useState<[number, number] | null>(null);
@@ -280,8 +378,8 @@ export function CanvasPlot({ ready, axes, view, setView, marks, onMovePoint, onB
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const drawn = useMemo(
-    () => (box.w > 0 ? ready.filter((r) => !r.layer.hidden).map((r) => <Layer key={r.layer.id} r={r} view={view} box={box} onDragStart={dragPoint} />) : null),
-    [ready, view, box], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (box.w > 0 ? ready.filter((r) => !r.layer.hidden).map((r) => <Layer key={r.layer.id} r={r} view={view} box={box} morph={morph} onDragStart={dragPoint} />) : null),
+    [ready, view, box, morph], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   function local(e: { clientX: number; clientY: number }): [number, number] {
@@ -353,7 +451,7 @@ export function CanvasPlot({ ready, axes, view, setView, marks, onMovePoint, onB
           onDoubleClick={onFit}
         >
           <rect width={box.w} height={box.h} className="cv-bg" />
-          <Grid view={view} box={box} axes={axes} argand={ready.some((r) => r.kind === 'complex' && !r.layer.hidden)} />
+          <Grid view={view} box={box} axes={axes} argand={ready.some((r) => (r.kind === 'complex' || (r.kind === 'map' && r.mode === 'complex')) && !r.layer.hidden)} />
           {drawn}
           {marks.map((m, i) => {
             const [px, py] = toPx(view, box, m.x, m.y);

@@ -7,6 +7,8 @@ import type { Context } from '../../canvas/layers';
 import { CanvasFrame } from './CanvasFrame';
 import { FloatingCanvas } from './FloatingCanvas';
 import { complexValue } from '../../engine/complex';
+import { parseKey, toKey } from '../../model/address';
+import type { CellWrite } from '../../canvas/mapResults';
 
 // Where canvases show around the sheet: floating over it, as cards to its right, in the right
 // panel, or in a tab of their own. Each canvas says where it goes (spec.place); a right click on
@@ -35,6 +37,25 @@ export function saveCanvas(env: Pick<CanvasEnv, 'edit'>, sheet: Sheet, spec: Can
   const list = canvasesOf(sheet);
   const next = list.some((c) => c.id === spec.id) ? list.map((c) => (c.id === spec.id ? spec : c)) : [...list, spec];
   env.edit({ type: 'layout', sheetId: sheet.id, patch: { canvases: next } });
+}
+
+/**
+ * Writes results in the sheet in one step (one undo). Asks first when it would replace cells
+ * that already hold something else.
+ */
+function writeCells(env: CanvasEnv, cells: CellWrite[]) {
+  if (!cells.length) return;
+  const raw = (k: string) => env.sheet.cells[k]?.raw ?? '';
+  const taken = cells.filter((c) => raw(c.key) !== '' && raw(c.key) !== c.raw).map((c) => c.key);
+  if (taken.length && !window.confirm(`Se van a reemplazar ${taken.length === 1 ? 'la celda' : `${taken.length} celdas`} ${taken.slice(0, 6).join(', ')}${taken.length > 6 ? '…' : ''}. ¿Seguir?`)) return;
+  const at = cells.map((c) => ({ ...parseKey(c.key), raw: c.raw }));
+  const r0 = Math.min(...at.map((a) => a.r)), r1 = Math.max(...at.map((a) => a.r));
+  const c0 = Math.min(...at.map((a) => a.c)), c1 = Math.max(...at.map((a) => a.c));
+  const rows = Array.from({ length: r1 - r0 + 1 }, (_, i) => Array.from({ length: c1 - c0 + 1 }, (_, j) => {
+    const hit = at.find((a) => a.r === r0 + i && a.c === c0 + j);
+    return hit ? hit.raw : raw(toKey(r0 + i, c0 + j));
+  }));
+  env.edit({ type: 'paste', sheetId: env.sheet.id, r: r0, c: c0, rows });
 }
 
 function removeCanvas(env: CanvasEnv, id: string) {
@@ -67,6 +88,7 @@ function Frame({ env, ctx, spec, place, sideAlways, onGrab }: { env: CanvasEnv; 
         if (!raw(kx).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: kx, raw: String(x) });
         if (!raw(ky).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: ky, raw: String(y) });
       }}
+      writeCells={(cells) => writeCells(env, cells)}
       selection={env.selection}
       activeKey={env.activeKey}
       sideAlways={sideAlways}

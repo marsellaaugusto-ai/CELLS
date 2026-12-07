@@ -7,6 +7,7 @@ import { ContextMenu } from '../ContextMenu';
 import { CanvasPlot } from './CanvasPlot';
 import { CanvasSide } from './CanvasSide';
 import { svgToPng } from './exportPng';
+import type { CellWrite } from '../../canvas/mapResults';
 
 // One canvas with its title bar: the drawing, and beside it (when open) its layers and data.
 // The same frame is used wherever the canvas is placed; a right click on it (or ⋯) moves it.
@@ -19,6 +20,8 @@ interface Props {
   remove(): void;
   /** Write a dragged point's coordinates in its cells. */
   setCells(kx: string, ky: string, x: number, y: number): void;
+  /** Write results (a map's images) in the sheet, in one step. */
+  writeCells(cells: CellWrite[]): void;
   selection: string;
   activeKey: string;
   /** The side with layers and data: shown, or toggled with the Datos button. */
@@ -42,7 +45,7 @@ function readView(id: string): View | null {
 
 export const canvasTitle = (spec: CanvasSpec, index: number) => spec.title || `Lienzo ${index + 1}`;
 
-export function CanvasFrame({ spec, ctx, place, change, remove, setCells, selection, activeKey, sideAlways, onGrab, index }: Props) {
+export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeCells, selection, activeKey, sideAlways, onGrab, index }: Props) {
   const [view, setViewState] = useState<View>(() => readView(spec.id) ?? DEFAULT_VIEW);
   const saveTimer = useRef(0);
   const setView = (v: View) => {
@@ -61,6 +64,26 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, select
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
+  // How far each map has carried the plane (0…1), for the slider and the animation: a moment's
+  // state of this view, not saved with the book.
+  const [morph, setMorphState] = useState<Record<string, number>>({});
+  const anim = useRef(0);
+  const setMorph = (id: string, t: number) => {
+    cancelAnimationFrame(anim.current);
+    setMorphState((m) => ({ ...m, [id]: t }));
+  };
+  const animate = (id: string) => {
+    cancelAnimationFrame(anim.current);
+    const start = performance.now(), ms = 2200;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / ms);
+      // Smooth at both ends.
+      setMorphState((m) => ({ ...m, [id]: k * k * (3 - 2 * k) }));
+      if (k < 1) anim.current = requestAnimationFrame(step);
+    };
+    anim.current = requestAnimationFrame(step);
+  };
+  useEffect(() => () => cancelAnimationFrame(anim.current), []);
 
   const ready = useMemo(() => spec.layers.map((l) => prepare(ctx, l)), [spec.layers, ctx]);
   // The data are read in the part of the plane in view, a moment after it stops moving.
@@ -131,6 +154,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, select
           view={view}
           setView={setView}
           marks={spec.marks === false ? [] : facts.marks}
+          morph={morph}
           onMovePoint={setCells}
           onBox={(b) => {
             setBox(b);
@@ -139,7 +163,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, select
           onFit={() => fit()}
           svgRef={svg}
         />
-        {showSide && <CanvasSide spec={spec} ready={ready} facts={facts} change={change} selection={selection} activeKey={activeKey} />}
+        {showSide && <CanvasSide spec={spec} ready={ready} facts={facts} change={change} selection={selection} activeKey={activeKey} morph={morph} setMorph={setMorph} animate={animate} writeCells={writeCells} />}
       </div>
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>

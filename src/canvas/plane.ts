@@ -104,12 +104,23 @@ export function functionLines(f: Compiled, v: View, b: Box): Pt[][] {
 
 /** A parametric curve (x(t), y(t)) for t in [t0, t1], in screen pixels. */
 export function curveLines(fx: (t: number) => number, fy: (t: number) => number, t0: number, t1: number, v: View, b: Box, n = 1200): Pt[][] {
+  const pts: Pt[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = t0 + ((t1 - t0) * i) / n;
+    pts.push([fx(t), fy(t)]);
+  }
+  return projectLine(pts, v, b);
+}
+
+/**
+ * World points joined in order, in screen pixels. The line breaks where a point is missing
+ * (NaN) and at jumps across the view (an asymptote, the pole of 1/z).
+ */
+export function projectLine(pts: Pt[], v: View, b: Box): Pt[][] {
   const lines: Pt[][] = [];
   let cur: Pt[] = [];
   const far = Math.max(b.w, b.h) * 4;
-  for (let i = 0; i <= n; i++) {
-    const t = t0 + ((t1 - t0) * i) / n;
-    const x = fx(t), y = fy(t);
+  for (const [x, y] of pts) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
       if (cur.length) lines.push(cur);
       cur = [];

@@ -20,6 +20,8 @@ const FUNCS: Record<string, (...a: number[]) => number> = {
   floor: Math.floor, ceil: Math.ceil, round: (x, d = 0) => Math.round(x * 10 ** d) / 10 ** d,
   min: Math.min, max: Math.max, pow: Math.pow, mod: (a, b) => a - b * Math.floor(a / b),
   atan2: Math.atan2, sec: (x) => 1 / Math.cos(x), csc: (x) => 1 / Math.sin(x), cot: (x) => 1 / Math.tan(x),
+  // Parts of a complex number; on real numbers they are what they should be.
+  re: (x) => x, im: () => 0, conj: (x) => x, arg: (x) => (x < 0 ? Math.PI : 0),
 };
 
 /** Spanish (and Excel) spellings of the same functions. */
@@ -27,6 +29,7 @@ const ALIASES: Record<string, string> = {
   sen: 'sin', seno: 'sin', asen: 'asin', aseno: 'asin', arcsen: 'asin', arcsin: 'asin', arccos: 'acos', arctan: 'atan',
   tg: 'tan', senh: 'sinh', senoh: 'sinh', raiz: 'sqrt', 'raíz': 'sqrt', rcuad: 'sqrt', potencia: 'pow', power: 'pow',
   signo: 'sign', residuo: 'mod', entero: 'floor', redondear: 'round', cosec: 'csc', cotg: 'cot', cotan: 'cot',
+  real: 're', imag: 'im', conjugado: 'conj', conjugada: 'conj', angulo: 'arg', 'ángulo': 'arg',
 };
 
 const CONSTS: Record<string, number> = { pi: Math.PI, 'π': Math.PI, e: Math.E, tau: 2 * Math.PI };
@@ -36,12 +39,14 @@ const VAR_ALIASES: Record<string, string> = { 'θ': 't', theta: 't', tita: 't', 
 
 const CELL = /^\$?([A-Za-z]{1,3})\$?(\d+)$/;
 
-type Node =
+/** A parsed expression. Functions keep their name, so the same tree can be read with complex numbers. */
+export type Node =
   | { k: 'num'; v: number }
   | { k: 'var'; name: string }
+  | { k: 'cell'; ref: string }
   | { k: 'neg'; a: Node }
   | { k: 'bin'; op: string; a: Node; b: Node }
-  | { k: 'call'; f: (...a: number[]) => number; args: Node[] };
+  | { k: 'call'; name: string; f: (...a: number[]) => number; args: Node[] };
 
 interface Token {
   t: 'num' | 'id' | 'op' | '(' | ')' | 'sep' | 'eq';
@@ -105,7 +110,7 @@ function identifier(word: string, vars: Set<string>): string[] {
 
 class Parser {
   private i = 0;
-  constructor(private tokens: Token[], private vars: Set<string>, private cell: (ref: string) => number) {}
+  constructor(private tokens: Token[], private vars: Set<string>) {}
 
   parse(): Node {
     const a = this.sum();
@@ -206,35 +211,38 @@ class Parser {
           }
         }
         if (this.tokens[this.i++]?.t !== ')') throw new ExprError(`Falta cerrar el paréntesis de ${word}.`);
-        return { k: 'call', f: FUNCS[fname], args };
+        return { k: 'call', name: fname, f: FUNCS[fname], args };
       }
       if (FUNCS[fname]) {
         // "sen x", "sen 2x": the function of the next factor, as written on paper.
         const arg = this.power();
-        return { k: 'call', f: FUNCS[fname], args: [arg] };
+        return { k: 'call', name: fname, f: FUNCS[fname], args: [arg] };
       }
       const v = VAR_ALIASES[lower] ?? lower;
       if (this.vars.has(v)) return { k: 'var', name: v };
       if (lower in CONSTS) return { k: 'num', v: CONSTS[lower] };
-      if (CELL.test(word)) return { k: 'num', v: this.cell(word.replace(/\$/g, '').toUpperCase()) };
+      if (CELL.test(word)) return { k: 'cell', ref: word.replace(/\$/g, '').toUpperCase() };
       throw new ExprError(`No sé qué es «${word}». Usá ${[...this.vars].join(', ')}, números o celdas como A1.`);
     }
     throw new ExprError(t.t === ')' ? 'Hay un paréntesis de más o vacío.' : `Falta algo antes de «${t.v}».`);
   }
 }
 
-function toFunction(n: Node): Compiled {
+function toFunction(n: Node, cell: (ref: string) => number): Compiled {
+  const toFunctionAt = (m: Node) => toFunction(m, cell);
   switch (n.k) {
     case 'num': { const v = n.v; return () => v; }
+    // Cells are read once, when the expression is compiled.
+    case 'cell': { const v = cell(n.ref); return () => v; }
     case 'var': { const name = n.name; return (env) => env[name]; }
-    case 'neg': { const a = toFunction(n.a); return (env) => -a(env); }
+    case 'neg': { const a = toFunctionAt(n.a); return (env) => -a(env); }
     case 'call': {
-      const f = n.f, args = n.args.map(toFunction);
+      const f = n.f, args = n.args.map(toFunctionAt);
       if (args.length === 1) { const a = args[0]; return (env) => f(a(env)); }
       return (env) => f(...args.map((a) => a(env)));
     }
     case 'bin': {
-      const a = toFunction(n.a), b = toFunction(n.b);
+      const a = toFunctionAt(n.a), b = toFunctionAt(n.b);
       switch (n.op) {
         case '+': return (env) => a(env) + b(env);
         case '-': return (env) => a(env) - b(env);
@@ -268,13 +276,17 @@ export function cellsIn(src: string): string[] {
  * a cell that isn't a number reads as NaN. Throws ExprError with a message in Spanish.
  */
 export function compile(src: string, vars: string[], cell: (ref: string) => number = () => NaN): Compiled {
+  return toFunction(parse(src, vars), cell);
+}
+
+/** The expression's tree, with the given variables. Throws ExprError with a message in Spanish. */
+export function parse(src: string, vars: string[]): Node {
   if (!src.trim()) throw new ExprError('Escribí una expresión.');
   // "y = …", "f(x) = …", "r = …": the name of the result isn't part of it (unless it is one of
   // the variables, as in the implicit curve y = x²).
   const lhs = /^\s*([a-zA-Zθ])\s*(\([a-zθ]\))?\s*=(?!.*=)/.exec(src);
   const body = lhs && !vars.includes(VAR_ALIASES[lhs[1].toLowerCase()] ?? lhs[1].toLowerCase()) ? src.slice(lhs[0].length) : src;
-  const tokens = tokenize(body);
-  return toFunction(new Parser(tokens, new Set(vars), cell).parse());
+  return new Parser(tokenize(body), new Set(vars)).parse();
 }
 
 /** Like compile, but gives the message instead of throwing. */

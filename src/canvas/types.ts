@@ -1,5 +1,5 @@
 // A "lienzo": a plane where functions, curves, conics, points and vectors read from the sheet are
-// drawn. Its layers are saved in the sheet's layout (like charts), so they travel with the book.
+// drawn, and maps that carry the whole plane. Its layers are saved in the sheet's layout (like charts), so they travel with the book.
 
 /** Where the canvas is shown: floating over the sheet, as a card beside it, in the right panel, or in a tab of its own. */
 export type CanvasPlace = 'float' | 'card' | 'panel' | 'tab';
@@ -11,9 +11,11 @@ export const CANVAS_PLACES: { id: CanvasPlace; label: string }[] = [
   { id: 'tab', label: 'En una pestaña nueva' },
 ];
 
+import { presetOf, type MapGrid, type MapMode } from './maps';
+
 export type Axes = 'cartesian' | 'polar';
 
-export type LayerKind = 'function' | 'polar' | 'parametric' | 'implicit' | 'conic' | 'transform' | 'system' | 'complex' | 'points' | 'vectors' | 'sheet';
+export type LayerKind = 'function' | 'polar' | 'parametric' | 'implicit' | 'conic' | 'transform' | 'system' | 'complex' | 'map' | 'points' | 'vectors' | 'sheet';
 
 export interface Layer {
   id: string;
@@ -30,6 +32,17 @@ export interface Layer {
   /** sheet: the cell that plays x and the cell that gives y. */
   input?: string;
   output?: string;
+  /** map: how it is given (w = f(z), x(u, v) and y(u, v), or a matrix), the preset it started from, its (u, v) grid. */
+  mode?: MapMode;
+  preset?: string;
+  grid?: MapGrid;
+  /** map: a range of the sheet's points (x, y pairs or a+bi) carried by the map… */
+  data?: string;
+  /** …or, when inverse, points of the arrival plane whose (u, v) are looked for. */
+  inverse?: boolean;
+  /** map: the right triangle of each image (legs |Re w|, |Im w|, hypotenuse |w|) and the grid's nodes. */
+  triangles?: boolean;
+  nodes?: boolean;
   /** Index into the series colors. */
   color: number;
   hidden?: boolean;
@@ -56,6 +69,7 @@ export const LAYER_KINDS: { id: LayerKind; label: string; hint: string }[] = [
   { id: 'transform', label: 'Transformación (matriz 2×2)', hint: 'la cuadrícula, el cuadrado y el círculo unidad transformados' },
   { id: 'system', label: 'Sistema de ecuaciones', hint: 'filas a b c: cada una es la recta a·x + b·y = c' },
   { id: 'complex', label: 'Números complejos', hint: 'un rango con 3+2i, -i, 4… en el plano de Argand' },
+  { id: 'map', label: 'Transformación del plano', hint: 'w = z², coordenadas parabólicas, polares… o una matriz: la cuadrícula transformada' },
   { id: 'points', label: 'Puntos', hint: 'un rango de dos columnas (x, y)' },
   { id: 'vectors', label: 'Vectores', hint: 'las columnas de una matriz de dos filas' },
   { id: 'sheet', label: 'De la hoja', hint: 'una celda es x y otra da y' },
@@ -73,6 +87,10 @@ export function newLayer(kind: LayerKind, color: number, patch: Partial<Layer> =
     case 'polar': return { ...base, expr: 'cos(3θ)', from: '0', to: '2*pi', ...patch };
     case 'parametric': return { ...base, expr: 'cos(t)', expr2: 'sen(2t)', from: '0', to: '2*pi', ...patch };
     case 'implicit': return { ...base, expr: 'x^2 + y^2 = 4', ...patch };
+    case 'map': {
+      const p = presetOf(patch.preset) ?? presetOf('square')!;
+      return { ...base, mode: p.mode, preset: p.id, expr: p.expr, expr2: p.expr2, grid: { ...p.grid }, nodes: true, ...patch };
+    }
     default: return { ...base, ...patch };
   }
 }

@@ -81,6 +81,17 @@ describe('the function canvas example', () => {
     expect(v.B35).toMatch(/^Compatible determinado/);
     const ctx = { wb, sheetId: sheet.id, values: v, computed: ev.values, spills: ev.spills };
     for (const c of sheet.layout!.canvases!) for (const l of c.layers) expect(prepare(ctx, l).kind).not.toBe('error');
+    // Parabolic coordinates read back: each point's (σ, τ) maps to it again.
+    const par = prepare(ctx, sheet.layout!.canvases!.at(-1)!.layers[0]);
+    expect(par.kind).toBe('map');
+    if (par.kind === 'map') {
+      expect(par.points).toHaveLength(3);
+      for (const p of par.points) {
+        const back = par.F(...p.src!);
+        expect(back[0]).toBeCloseTo(p.img![0]);
+        expect(back[1]).toBeCloseTo(p.img![1]);
+      }
+    }
   });
 });
 
@@ -98,8 +109,12 @@ describe('the complex numbers example', () => {
     expect(v.B31).toBeUndefined();
     const ctx = { wb, sheetId: sheet.id, values: v, computed: ev.values, spills: ev.spills };
     const ready = sheet.layout!.canvases!.flatMap((c) => c.layers.map((l) => prepare(ctx, l)));
-    expect(ready.map((r) => r.kind)).toEqual(['complex', 'complex', 'complex']);
+    expect(ready.map((r) => r.kind)).toEqual(['complex', 'complex', 'complex', 'map']);
     const roots = ready[2];
     expect(roots.kind === 'complex' && roots.points.length === 5 && roots.polygon).toBe(true);
+    // z ↦ z² carries the Gauss integers to the legs of Pythagorean triangles: (2+i)² = 3+4i.
+    expect([v.F6, v.G6]).toEqual(['3+4i', 5]);
+    const square = ready[3];
+    expect(square.kind === 'map' && square.points.map((p) => p.img)).toEqual([[3, 4], [5, 12], [15, 8], [21, 20]]);
   });
 });

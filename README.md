@@ -166,6 +166,8 @@ Un plano donde se dibujan, leyendo de la hoja:
 - **Puntos** (un rango de dos columnas) y **vectores** (las columnas de una matriz de dos filas), con módulos, ángulo y det [u v]. Arrastrar un punto escribe en sus celdas; los que vienen de una fórmula no se mueven.
 - **La hoja es la función**: una celda hace de x y otra da y; el lienzo recalcula la cadena de fórmulas para cada x.
 
+- **Transformaciones del plano**: w = f(z), coordenadas curvilíneas o una matriz 2×2/3×3 deforman la cuadrícula (ver abajo).
+
 Al lado de cada capa se leen sus datos en la parte visible: raíces, máximos y mínimos, dónde corta al eje y y dónde se cortan dos funciones; también se marcan en el dibujo. Se mueve arrastrando el fondo, se acerca con la rueda y con doble clic se ajusta a lo dibujado.
 
 Se crea desde **Gráficos → Nuevo lienzo**: con una matriz 3×3 seleccionada abre su cónica; con una 2×2, su transformación; con filas de tres números, el sistema; con una de dos filas, sus vectores.
@@ -182,6 +184,16 @@ Se escriben como en Excel: `3+2i`, `1-i`, `-i`, `0.5-2j`. Funciones (nombres de 
 - Para el plano de Argand: **IM.RAICES**(z; n) da las n raíces en una columna (un polígono regular), **IM.POLAR** escribe r∠θ°, y **COMPLEJO.POLAR**(r; θ; [en grados]) vuelve a la forma binómica.
 
 Un resultado sin parte imaginaria es un número (IM.POT("i";2) da −1), y los autovalores complejos de AUTOVALORES se escriben igual.
+
+## Transformaciones del plano
+
+Una capa **Transformación del plano** del lienzo dibuja cómo una transformación deforma la cuadrícula (u, v): las curvas u = cte y v = cte, sus nodos, y una **transición** (deslizador o ▶ Animar) que lleva el plano de su forma original a la transformada. Se da de tres maneras:
+
+- **w = f(z)** con números complejos: `z^2`, `e^z`, `1/z`, `z + 1/z` (Joukowski), `conj(z)`, `(z - A1)/(z + A1)`… (z, i, x = Re z, y = Im z, funciones y celdas).
+- **Coordenadas** x(u, v), y(u, v): vienen polares, parabólicas, elípticas y bipolares, o se escriben a mano.
+- **Una matriz de la hoja**: 2×2 (lineal) o 3×3 en coordenadas homogéneas (afín o proyectiva).
+
+Al lado se lee qué tipo de transformación es (holomorfa/conforme, ortogonal o no, con el peor ángulo), cuánto crecen las áreas (det J), dónde se pliega (f′(z) = 0) y, para cada punto de los **datos** de la hoja, dónde cae, su jacobiano (h_u, h_v, ángulo) o f′(z), y si su imagen forma una **terna pitagórica** (z² de un entero de Gauss). Con «los datos están en el plano de llegada» busca de dónde viene cada punto (por Newton) y dibuja las dos curvas coordenadas que pasan por él: así se leen las coordenadas parabólicas (σ, τ) de puntos (x, y). **Escribir los resultados en la hoja** los deja al lado de los datos, en un solo paso que se deshace con Ctrl+Z.
 
 ## Usarla con un link de claude.ai
 
@@ -228,7 +240,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 | `src/collab` | Documento compartido, deshacer por persona, presencia y conexión en vivo |
 | `src/storage` | Guardado en el navegador o en Supabase |
 | `src/equations` | Lectura de fórmulas, nombres de variables, diagrama de ecuaciones y revisión de defectos |
-| `src/canvas` | Lienzo de funciones: expresiones (`expr.ts`), el plano y el muestreo de curvas (`plane.ts`), capas listas para dibujar (`layers.ts`), raíces, extremos y cónicas (`analysis.ts`, `facts.ts`), transformaciones 2×2 (`transform.ts`) |
+| `src/canvas` | Lienzo de funciones: expresiones (`expr.ts`), el plano y el muestreo de curvas (`plane.ts`), capas listas para dibujar (`layers.ts`), raíces, extremos y cónicas (`analysis.ts`, `facts.ts`), transformaciones 2×2 (`transform.ts`), expresiones complejas (`complexExpr.ts`) y transformaciones del plano: jacobiano, conformidad, inversa (`maps.ts`, `mapResults.ts`) |
 | `src/notation` | La fórmula escrita como matemática: niveles, índices de fórmulas copiadas, nombres propuestos (ver su README) |
 | `public` | Ícono, manifiesto para instalar la app y el service worker que la deja abrir sin conexión |
 | `src/components` | Interfaz: menú lateral, paneles, cuadrícula y gráfico; `canvas/` dibuja el lienzo y lo ubica (flotante, carta, panel derecho, pestaña) |
