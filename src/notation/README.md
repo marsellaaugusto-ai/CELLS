@@ -72,7 +72,7 @@ En `patterns.ts`:
 
 ## Pruebas
 
-`notation.test.ts` prueba tres casos:
+`notation.test.ts` prueba:
 
 - una lista de precios copiada hacia abajo;
 - una suma escrita como Σ;

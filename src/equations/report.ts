@@ -77,7 +77,8 @@ export interface Check {
 
 /** Whether every formula in a diagram calculates. */
 export function checkDag(dag: Dag, evaluation: Evaluation): Check {
-  const cells = Object.values(dag.formulaCell);
+  // A card that stands for a copied block checks every cell of the block, not just the one drawn.
+  const cells = Object.entries(dag.formulaCell).flatMap(([name, cell]) => dag.cardCells?.[name] ?? [cell]);
   const errors: Check['errors'] = [];
   const approx: DagCell[] = [];
   for (const cell of cells) {

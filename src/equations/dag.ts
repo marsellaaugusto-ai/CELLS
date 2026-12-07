@@ -3,6 +3,10 @@ import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { evaluateWorkbook, type Computed } from '../engine/evaluate';
 import { formulaTex } from '../notation/tex';
+import { blockSize, copiedBlock, relativeForms, type Block } from '../notation/blocks';
+import { readPieces, type Reading } from '../notation/pieces';
+import { withIndex } from '../notation/naming';
+import { inRect, rectLabel } from '../model/address';
 import { formulaRows, orderAndRoute } from './layout';
 import { PRODUCER_COLORS } from './lines';
 import { nameOf } from './names';
@@ -11,6 +15,10 @@ import { parseFormula, walk, type Node } from './parse';
 // Turns one cell and the formulas that feed it into a FormulaDAG state: each formula as an
 // equation, each data cell as a draggable symbol, arrows from where a value is made to where
 // it's used. Values come from Cells' own engine, run on just the cells in the diagram.
+//
+// A formula copied over a block of cells (down a column, or over a 2D field) is drawn once,
+// as one card with indices (Total_i, T_{i,j}) standing for the whole block: the cells of the
+// block it reads are written with their offsets (T_{i-1,j}) instead of a card each.
 
 export interface DagCell {
   sheetId: string;
@@ -34,6 +42,8 @@ export interface Dag {
   cut: number;
   /** Arrow crossings left after ordering the rows (0 = none). */
   crossings: number;
+  /** For a card that stands for a copied block: every cell of the block (to check them all). */
+  cardCells: Record<string, DagCell[]>;
   /** Ranges too big to draw cell by cell (SUM(E2:E8)), per formula: their data can be charted. */
   ranges: Record<string, DagRange[]>;
   /** Values of every formula with these data values (FormulaDAG names → value). */
@@ -70,6 +80,23 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
   const sheetOf = (c: DagCell) => byId.get(c.sheetId)!;
   const resolve = (from: Sheet, sheet: string | undefined) => (sheet ? byName.get(sheet.toLowerCase()) : from);
 
+  // Copied blocks: one card per block, drawn from the first cell of it the walk meets.
+  const formsBySheet = new Map<string, ReturnType<typeof relativeForms>>();
+  const blockOf = (c: DagCell): Block | null => {
+    const sheet = sheetOf(c);
+    if (!isFormula(sheet.cells[c.key]?.raw)) return null;
+    if (!formsBySheet.has(sheet.id)) formsBySheet.set(sheet.id, relativeForms(sheet));
+    return copiedBlock(sheet, c.key, formsBySheet.get(sheet.id));
+  };
+  const blockKey = (c: DagCell, b: Block) => `${c.sheetId}!${rectLabel(b.rect)}`;
+  const cardOfBlock = new Map<string, string>(); // block → the cell drawn for it
+  const blocks = new Map<string, Block>(); // drawn cell → its block
+  const readings = new Map<string, Reading>(); // drawn cell → its references with offsets
+  /** Cells inside a drawn block: written with indices, not drawn; fixed while dragging. */
+  const inner = new Set<string>();
+  /** A cell of a block already drawn from another of its cells → that drawn cell. */
+  const alias = new Map<string, string>();
+
   // 1. Walk up from the root through the formulas that feed it, level by level.
   const trees = new Map<string, Node | null>();
   const formulaIds: string[] = [];
@@ -91,6 +118,12 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
     }
     trees.set(cid, tree);
     if (!tree) continue;
+    const block = blockOf(cell);
+    if (block) {
+      blocks.set(cid, block);
+      cardOfBlock.set(blockKey(cell, block), cid);
+      readings.set(cid, readPieces(wb, computed, sheetOf(cell), cell.key, tree, block));
+    }
     for (const n of walk(tree)) {
       const refs: DagCell[] = [];
       const s = n.t === 'ref' || n.t === 'range' ? resolve(sheetOf(cell), n.sheet) : null;
@@ -105,6 +138,19 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
         cells.set(rid, r);
         const d = depthOf.get(cid)! + 1;
         depthOf.set(rid, d);
+        // A neighbour in the same copied block: an index, not a card (T_{i-1,j}).
+        if (block && r.sheetId === cell.sheetId && inRect(block.rect, parseKey(r.key).r, parseKey(r.key).c) && isFormula(sheetOf(r).cells[r.key]?.raw)) {
+          inner.add(rid);
+          continue;
+        }
+        // A cell of another block that already has its card: an arrow from that card.
+        const rb = blockOf(r);
+        const drawn = rb ? cardOfBlock.get(blockKey(r, rb)) : undefined;
+        if (drawn) {
+          alias.set(rid, drawn);
+          continue;
+        }
+        if (rb) cardOfBlock.set(blockKey(r, rb), rid);
         if (isFormula(sheetOf(r).cells[r.key]?.raw)) {
           if (d <= opts.depth && formulaIds.length + queue.length < opts.maxFormulas) queue.push(r);
           else cut++;
@@ -117,10 +163,27 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
   // 2. Names, with an address added where two different cells would read the same.
   const names = new Map<string, { symbol: string; label: string }>();
   for (const [cid, c] of cells) {
+    if (inner.has(cid) || alias.has(cid)) continue;
     const sheet = sheetOf(c);
     const n = nameOf(wb, sheet, computed[sheet.id] ?? {}, c.key);
     const where = sheet.id === root.sheetId ? c.key : `${sheet.name}!${c.key}`;
     names.set(cid, { symbol: n.symbol, label: `${n.label} · ${where}` });
+  }
+  // In a block's card, the formula and the data it reads by row or column carry indices.
+  const indexed = new Map<string, string>(); // cell → its name with indices
+  for (const [cid, reading] of readings) {
+    const block = blocks.get(cid)!;
+    const at = cells.get(cid)!;
+    const range = rectLabel(block.rect);
+    indexed.set(cid, withIndex(reading.self.name.tex, reading.self.index));
+    const n = names.get(cid)!;
+    n.label = `${n.label} · fórmula copiada en ${at.sheetId === root.sheetId ? range : `${sheetOf(at).name}!${range}`} (${blockSize(block)} celdas)`;
+    for (const [node, piece] of reading.pieces) {
+      if (node.t !== 'ref' || (piece.di === null && piece.dj === null)) continue;
+      const s = resolve(sheetOf(at), node.sheet);
+      const rid = s ? id({ sheetId: s.id, key: node.key }) : '';
+      if (rid && !indexed.has(rid)) indexed.set(rid, withIndex(piece.name.tex, piece.index));
+    }
   }
   const bySymbol = new Map<string, string[]>();
   for (const [cid, n] of names) bySymbol.set(n.symbol, [...(bySymbol.get(n.symbol) ?? []), cid]);
@@ -145,7 +208,7 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
   const parameters: Record<string, unknown> = {};
   const values: Record<string, number> = {};
   for (const [cid, c] of cells) {
-    if (inDiagram.has(cid)) continue;
+    if (inDiagram.has(cid) || inner.has(cid) || alias.has(cid)) continue;
     const v = valueOf(c);
     if (typeof v !== 'number') continue; // text, empty cells and errors stay plain symbols
     const p = `p${pname.size}`;
@@ -160,7 +223,7 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
       step,
       digits,
       display: 'symbol',
-      symbol: names.get(cid)!.symbol,
+      symbol: indexed.get(cid) ?? names.get(cid)!.symbol,
       label: names.get(cid)!.label + (formulaBeyond ? ' (fórmula, más arriba)' : ''),
       pixels_per_step: 7,
       color: INK,
@@ -174,7 +237,8 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
   const toTex = (tree: Node, at: DagCell): string => {
     const here = fname.get(id(at))!;
     const ref = (c: DagCell) => {
-      const cid = id(c);
+      const cid = alias.get(id(c)) ?? id(c);
+      if (inner.has(cid)) return indexed.get(cid) ?? names.get(cid)?.symbol ?? `\\mathrm{${c.key}}`;
       if (inDiagram.has(cid)) {
         const src = fname.get(cid)!;
         if (!edges.some(([a, b]) => a === src && b === here)) edges.push([src, here]);
@@ -186,6 +250,9 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
     return formulaTex(tree, {
       ref: (n) => {
         const s = resolve(sheetOf(at), n.sheet);
+        // Inside a block's card, a neighbour of the block reads with its offset (T_{i-1,j}).
+        const piece = readings.get(id(at))?.pieces.get(n);
+        if (s && piece && inner.has(id({ sheetId: s.id, key: n.key }))) return withIndex(piece.name.tex, piece.index);
         return s ? ref({ sheetId: s.id, key: n.key }) : `\\mathrm{${n.key}}`;
       },
       range: (n) => {
@@ -207,7 +274,7 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
     const tree = trees.get(cid);
     const at = cells.get(cid)!;
     const body = tree ? toTex(tree, at) : `\\text{(no se pudo leer la fórmula)}`;
-    return { cid, name: fname.get(cid)!, symbol: names.get(cid)!.symbol, label: names.get(cid)!.label, body };
+    return { cid, name: fname.get(cid)!, symbol: indexed.get(cid) ?? names.get(cid)!.symbol, label: names.get(cid)!.label, body };
   });
 
   // Big ranges each formula reads, to chart their data on request.
@@ -323,5 +390,13 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
     error: '',
     interactive: true,
   };
-  return { state, formulaCell, paramCell, cut, crossings, ranges, recompute };
+  const cardCells: Record<string, DagCell[]> = {};
+  for (const [cid, block] of blocks) {
+    const at = cells.get(cid)!;
+    const all: DagCell[] = [];
+    for (let r = block.rect.r0; r <= block.rect.r1; r++)
+      for (let c = block.rect.c0; c <= block.rect.c1; c++) all.push({ sheetId: at.sheetId, key: toKey(r, c) });
+    cardCells[fname.get(cid)!] = all;
+  }
+  return { state, formulaCell, paramCell, cardCells, cut, crossings, ranges, recompute };
 }

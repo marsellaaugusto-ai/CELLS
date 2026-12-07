@@ -59,3 +59,37 @@ describe('ranges in the diagram', () => {
     expect(dag.ranges.c0).toEqual([{ sheetId: wb.sheets[0].id, ref: 'E2:E8', keys: ['E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'] }]);
   });
 });
+
+describe('copied blocks in the diagram', () => {
+  const sheetOf = (cells: Record<string, string>) => {
+    const wb = newWorkbook('Bloques');
+    wb.sheets[0].cells = Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, { raw: v }]));
+    return wb;
+  };
+
+  it('draws a column copied down as one card with an index', () => {
+    const cells: Record<string, string> = { B1: 'Cantidad', C1: 'Precio', D1: 'Total', D7: '=SUMA(D2:D5)' };
+    for (let r = 2; r <= 5; r++) Object.assign(cells, { [`B${r}`]: String(r), [`C${r}`]: '10', [`D${r}`]: `=B${r}*C${r}` });
+    const wb = sheetOf(cells);
+    const dag = buildDag(wb, evaluateWorkbook(wb).values, { sheetId: wb.sheets[0].id, key: 'D3' }, { depth: 3, maxFormulas: 20 })!;
+    const fs = dag.state.formulas as { name: string; lhs: string }[];
+    expect(fs).toHaveLength(1);
+    expect(fs[0].lhs).toBe('{\\mathrm{Total}}_{i}');
+    expect(dag.cardCells[fs[0].name].map((c) => c.key)).toEqual(['D2', 'D3', 'D4', 'D5']);
+  });
+
+  it('draws the wall of a chimney as one card, not one per cell', () => {
+    const cells: Record<string, string> = {};
+    for (let c = 0; c < 5; c++) for (let r = 1; r <= 5; r++) cells[`${'ABCDE'[c]}${r}`] = r === 1 ? '100' : '20';
+    for (let r = 2; r <= 4; r++)
+      for (let c = 1; c <= 3; c++) {
+        const col = 'ABCDE'[c], L = 'ABCDE'[c - 1], R = 'ABCDE'[c + 1];
+        cells[`${col}${r}`] = `=(${L}${r}+${R}${r}+${col}${r - 1}+${col}${r + 1})/4`;
+      }
+    const wb = sheetOf(cells);
+    const dag = buildDag(wb, evaluateWorkbook(wb).values, { sheetId: wb.sheets[0].id, key: 'C3' }, { depth: 3, maxFormulas: 20 })!;
+    const names = Object.keys(dag.formulaCell);
+    expect(names).toHaveLength(1);
+    expect(dag.cardCells[names[0]]).toHaveLength(9);
+  });
+});
