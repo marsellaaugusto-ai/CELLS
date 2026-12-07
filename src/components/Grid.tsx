@@ -47,6 +47,10 @@ interface Props {
   /** Sheet zoom (1 = 100 %), and how to change it with Ctrl + wheel or a pinch. */
   zoom?: number;
   setZoom?(z: number): void;
+  /** Cells to light up: the ones a symbol of the notation bar stands for. */
+  marks?: ReadonlySet<string>;
+  /** The cell under the pointer (null when it leaves the sheet), for the equation tip. */
+  onHoverCell?(key: string | null, rect: DOMRect | null): void;
 }
 
 export const DEFAULT_COL_W = 112;
@@ -60,7 +64,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, marks, onHoverCell }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max);
   const dragging = useRef(false);
@@ -206,6 +210,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       aria-rowcount={sheet.rows}
       aria-colcount={sheet.cols}
       onKeyDown={onKeyDown}
+      onMouseLeave={() => onHoverCell?.(null, null)}
+      onScroll={() => onHoverCell?.(null, null)}
       onCopy={(e) => { if (!editing) { e.preventDefault(); e.clipboardData.setData('text/plain', onCopy(false)); } }}
       onCut={(e) => { if (!editing) { e.preventDefault(); e.clipboardData.setData('text/plain', onCopy(true)); } }}
       onPaste={(e) => { if (!editing) { e.preventDefault(); onPaste(e.clipboardData.getData('text/plain')); } }}
@@ -270,6 +276,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 if (inRect(rect, r, c) && !(rect.r0 === rect.r1 && rect.c0 === rect.c1)) cls.push('in-sel');
                 if (active) cls.push('active');
                 if (approx.has(key)) cls.push('approx');
+                if (marks?.has(key)) cls.push('nt-mark');
                 if (cell?.link) cls.push('link');
                 const dataBar = bars.get(key);
                 if (dataBar) cls.push('has-bar');
@@ -318,7 +325,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                       dragging.current = true;
                       actions.select({ anchor: e.shiftKey ? sel.anchor : { r, c }, focus: { r, c } });
                     }}
-                    onMouseEnter={() => {
+                    onMouseEnter={(e) => {
+                      onHoverCell?.(key, e.currentTarget.getBoundingClientRect());
                       if (dragging.current) actions.select({ anchor: sel.anchor, focus: { r, c } });
                     }}
                     onDoubleClick={() => actions.startEdit()}

@@ -8,7 +8,7 @@ import type { Peer } from '../collab/presence';
 import type { CollabState } from '../App';
 import type { ImportReport } from '../io/xlsx';
 import type { Finding } from '../equations/audit';
-import { cellVarId, colVarId, nameOf, texToPlain } from '../equations/names';
+import { cellVarId, colVarId, describeVarId, nameOf, texToPlain } from '../equations/names';
 import { supabaseUrl } from '../storage/cloud';
 import { Card, PlayIcon, Toggle } from './ui';
 import type { Spacing } from './Grid';
@@ -927,11 +927,11 @@ export function EcuacionPanel(p: PanelProps) {
         <Card title={`Diccionario de variables (${entries.length})`}>
           <div className="list">
             {entries.map(([id, v]) => {
-              const [sid, where] = id.split('!');
+              const { sheetId: sid, where, goKey } = describeVarId(id);
               return (
                 <div key={id} className="list-item">
-                  <button type="button" className="name" onClick={() => p.goTo(sid, where.startsWith('col:') ? `${where.slice(4)}1` : where)}>
-                    <span className="mono">{v.symbol}</span> · {where.startsWith('col:') ? `columna ${where.slice(4)}` : where}
+                  <button type="button" className="name" onClick={() => p.goTo(sid, goKey)}>
+                    <span className="mono">{v.symbol}</span> · {where}
                     {p.wb.sheets.length > 1 ? ` (${sheetName(sid)})` : ''}
                     {v.label ? <small style={{ display: 'block', color: 'var(--muted)' }}>{v.label}</small> : null}
                   </button>

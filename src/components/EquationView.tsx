@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ContextMenu } from './ContextMenu';
 import { createPortal } from 'react-dom';
 import type { Workbook } from '../model/types';
 import type { Evaluation } from '../engine/evaluate';
@@ -342,35 +343,6 @@ export function EquationView({ wb, evaluation, root, depth, theme, lines, plot, 
       )}
       {plot && <FunctionPlot dag={dag} param={param} out={out} pick={pick} setPick={setPick} />}
     </>
-  );
-}
-
-/** A small menu at the pointer; closes on a click outside, Escape, or after a choice. */
-function ContextMenu({ x, y, onClose, children }: { x: number; y: number; onClose(): void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: x, top: y });
-  useEffect(() => {
-    const el = ref.current;
-    if (el) {
-      const r = el.getBoundingClientRect();
-      setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
-      el.querySelector<HTMLElement>('button')?.focus();
-    }
-    const down = (e: Event) => !el?.contains(e.target as Node) && onClose();
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('pointerdown', down, true);
-    window.addEventListener('keydown', key);
-    window.addEventListener('resize', onClose);
-    return () => {
-      window.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('keydown', key);
-      window.removeEventListener('resize', onClose);
-    };
-  }, [x, y, onClose]);
-  return (
-    <div ref={ref} className="ctx-menu" role="menu" style={pos} onClick={(e) => (e.target as HTMLElement).closest('button') && onClose()}>
-      {children}
-    </div>
   );
 }
 

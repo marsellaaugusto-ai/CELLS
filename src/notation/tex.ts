@@ -1,0 +1,81 @@
+import { SPANISH_FUNCTIONS } from '../engine/translate';
+import type { Node } from '../equations/parse';
+
+// Turns a parsed formula into LaTeX. It only knows how to write operators and functions as
+// math (a/b as a fraction, POWER as an exponent, IF as cases…). What a reference or a range
+// is called is up to the caller: the diagram writes its own markers, the notation bar writes
+// cell addresses or names with indices.
+
+export type RefNode = Extract<Node, { t: 'ref' }>;
+export type RangeNode = Extract<Node, { t: 'range' }>;
+export type FnNode = Extract<Node, { t: 'fn' }>;
+
+export interface TexWriter {
+  /** How to write one cell reference. */
+  ref(n: RefNode): string;
+  /** How to write a range on its own (as a function argument, for example). */
+  range(n: RangeNode): string;
+  /**
+   * A chance to write a function your own way (SUM over a column as Σ, for example).
+   * Return null to let the default writing take over. `go` writes any sub-formula.
+   */
+  fn?(n: FnNode, go: (n: Node) => string): string | null;
+}
+
+const ENGLISH_TO_SPANISH = Object.fromEntries(Object.entries(SPANISH_FUNCTIONS).map(([es, en]) => [en, es]));
+
+/** A number as written in the formula, with a decimal comma: 0.5 → 0{,}5. */
+export const numTex = (src: string) => src.replace(/\.(\d)/, '{,}$1');
+
+/** A function's name as people read it in a Spanish spreadsheet: SUMPRODUCT → SUMAPRODUCTO. */
+export const functionLabel = (f: string) => ENGLISH_TO_SPANISH[f] ?? f;
+
+export function formulaTex(tree: Node, w: TexWriter): string {
+  // Parentheses where the math needs them, and only there.
+  const wrap = (n: Node) => {
+    const s = go(n);
+    return n.t === 'op' || n.t === 'neg' ? `\\left(${s}\\right)` : s;
+  };
+  const inner = (n: Node) => (n.t === 'par' ? go(n.a) : go(n));
+  const base = (n: Node) => `{${n.t === 'par' ? go(n) : wrap(n)}}`;
+
+  function go(n: Node): string {
+    switch (n.t) {
+      case 'num': return numTex(n.src);
+      case 'str': return `\\text{«${n.v.replace(/[\\{}]/g, '')}»}`;
+      case 'bool': return n.v ? '\\text{VERDADERO}' : '\\text{FALSO}';
+      case 'err': return `\\text{${n.v}}`;
+      case 'ext': return `\\text{${n.text.replace(/[\\{}$#%&_^~]/g, '')}}`;
+      case 'name': return `\\mathrm{${n.name.replace(/_/g, '\\_')}}`;
+      case 'ref': return w.ref(n);
+      case 'range': return w.range(n);
+      case 'par': return `\\left(${go(n.a)}\\right)`;
+      case 'neg': return `-${wrap(n.a)}`;
+      case 'pct': return `${wrap(n.a)}\\%`;
+      case 'op': {
+        const { o, a, b } = n;
+        if (o === '/') return `\\frac{${inner(a)}}{${inner(b)}}`;
+        if (o === '^') return `${base(a)}^{${inner(b)}}`;
+        const side = (x: Node) => (o === '*' && x.t === 'op' && (x.o === '+' || x.o === '-') ? `\\left(${go(x)}\\right)` : go(x));
+        const sym: Record<string, string> = { '*': '\\cdot', '<>': '\\neq', '<=': '\\leq', '>=': '\\geq', '&': '\\mathbin{\\&}' };
+        return `${side(a)} ${sym[o] ?? o} ${side(b)}`;
+      }
+      case 'fn': {
+        const own = w.fn?.(n, go);
+        if (own != null) return own;
+        const args = n.args;
+        switch (n.f) {
+          case 'POWER': return `${base(args[0])}^{${inner(args[1])}}`;
+          case 'SQRT': return `\\sqrt{${go(args[0])}}`;
+          case 'PI': return '\\pi';
+          case 'ABS': return `\\left|${go(args[0])}\\right|`;
+          case 'EXP': return `e^{${go(args[0])}}`;
+          case 'IF':
+            return `\\begin{cases} ${go(args[1] ?? { t: 'num', v: 0, src: '0' })} & \\text{si } ${go(args[0])} \\\\ ${go(args[2] ?? { t: 'bool', v: false })} & \\text{si no} \\end{cases}`;
+        }
+        return `\\operatorname{${functionLabel(n.f)}}\\left(${args.map(go).join(';\\ ')}\\right)`;
+      }
+    }
+  }
+  return go(tree);
+}

@@ -22,6 +22,19 @@ export interface CellName {
 
 export const cellVarId = (sheetId: string, key: string) => `${sheetId}!${key}`;
 export const colVarId = (sheetId: string, key: string) => `${sheetId}!col:${key.replace(/\d+$/, '')}`;
+/** A whole row ("sheetId!row:5"), for formulas copied across a row. */
+export const rowVarId = (sheetId: string, row: number) => `${sheetId}!row:${row + 1}`;
+/** A block of cells ("sheetId!blk:B2:F10"), for a field such as the temperatures of a wall. */
+export const blockVarId = (sheetId: string, range: string) => `${sheetId}!blk:${range}`;
+
+/** What a dictionary entry names, in words, and a cell to go to for it. */
+export function describeVarId(id: string): { sheetId: string; where: string; goKey: string } {
+  const [sheetId, what] = [id.slice(0, id.indexOf('!')), id.slice(id.indexOf('!') + 1)];
+  if (what.startsWith('col:')) return { sheetId, where: `columna ${what.slice(4)}`, goKey: `${what.slice(4)}1` };
+  if (what.startsWith('row:')) return { sheetId, where: `fila ${what.slice(4)}`, goKey: `A${what.slice(4)}` };
+  if (what.startsWith('blk:')) return { sheetId, where: `bloque ${what.slice(4)}`, goKey: what.slice(4).split(':')[0] };
+  return { sheetId, where: what, goKey: what };
+}
 
 const GREEK: Record<string, string> = {
   alfa: 'alpha', alpha: 'alpha', beta: 'beta', gamma: 'gamma', delta: 'delta', epsilon: 'varepsilon', eta: 'eta', theta: 'theta',
@@ -45,7 +58,9 @@ export function symbolToTex(symbol: string): string {
   if (sub) return `${base(sub[1])}_{${escapeTex(sub[2])}}`;
   const word = /^([A-Za-zα-ωΑ-Ω])([A-Za-z0-9]{1,3})?('*)$/.exec(s);
   if (word && !GREEK[s] && !GREEK[s.toLowerCase()]) return `${base(word[1])}${word[2] ? `_{${escapeTex(word[2])}}` : ''}${word[3]}`;
-  return s.length <= 6 ? base(s) : `\\mathrm{${escapeTex(s)}}`;
+  // A Greek name (alfa → α) or a single letter is math; a word (Total, Precio) is upright text.
+  const greek = GREEK[s] ?? GREEK[s.toLowerCase()] ?? UNICODE_GREEK[s];
+  return greek || s.length === 1 ? base(s) : `\\mathrm{${escapeTex(s)}}`;
 }
 
 /** A symbol read from a header: "J=b*h3/12(m4)" → J, "b (m)" → b, "Altura del alma h" → h, "Kz" → Kz. */
@@ -63,8 +78,8 @@ export function symbolFromHeader(text: string): string | null {
 
 const isText = (v: Value | undefined): v is string => typeof v === 'string' && v.trim() !== '' && !isError(v as Value);
 
-/** The header text nearest to a cell: up its column, else left along its row. */
-export function headerFor(sheet: Sheet, values: Record<string, Value>, key: string): string | null {
+/** The header text nearest to a cell: up its column, else (unless `upOnly`) left along its row. */
+export function headerFor(sheet: Sheet, values: Record<string, Value>, key: string, upOnly = false): string | null {
   const { r, c } = parseKey(key);
   for (let rr = r - 1; rr >= Math.max(0, r - 40); rr--) {
     const v = values[toKey(rr, c)];
@@ -75,6 +90,7 @@ export function headerFor(sheet: Sheet, values: Record<string, Value>, key: stri
     }
     if (typeof v === 'number' || sheet.cells[toKey(rr, c)]?.raw.startsWith('=')) continue;
   }
+  if (upOnly) return null;
   for (let cc = c - 1; cc >= Math.max(0, c - 8); cc--) {
     const v = values[toKey(r, cc)];
     if (isText(v)) return v;

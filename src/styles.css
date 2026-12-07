@@ -571,3 +571,39 @@ body.resizing iframe { pointer-events: none; }
   .panel-resizer, .split-resizer, .panel-reopen { display: none; }
   .panel { flex-basis: 100%; }
 }
+
+/* ---------- notation: the formula as math (components/NotationBar, CellMathTip) ---------- */
+.formula .nt-toggle {
+  flex: none; min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: transparent; color: var(--muted); font-size: 13px; white-space: nowrap;
+}
+.formula .nt-toggle[aria-pressed='true'] { background: var(--tile-sel); color: var(--text); border-color: var(--accent); }
+.notation { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.nt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nt-head .seg { width: 180px; }
+.nt-note { font-size: 12px; color: var(--muted); }
+.nt-math { overflow-x: auto; overflow-y: hidden; padding: 2px 4px; font-size: 1.1em; }
+.nt-math .katex-display { margin: 4px 0; text-align: left; }
+.nt-math .katex-display > .katex { text-align: left; }
+.nt-math [data-sym] { cursor: default; border-radius: 3px; }
+.nt-math [data-sym]:hover { background: var(--tile-sel); }
+.nt-empty { margin: 4px 0; font-size: 13px; color: var(--muted); }
+/* A name read from a header, waiting for a yes: dashed underline, softer ink. */
+.nt-proposed { border-bottom: 1px dashed var(--accent); opacity: 0.85; }
+/* No name at all: the address, in gray. */
+.nt-address { color: var(--muted); }
+.nt-proposals { margin: 0; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.nt-proposals b { color: var(--text); }
+.nt-proposals .pill { min-height: 26px; margin-left: 6px; }
+.nt-rename { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.nt-rename .field { width: 160px; min-height: 30px; }
+.cell.nt-mark { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--tile-sel); }
+.nt-tip {
+  position: fixed; z-index: 60; max-width: 420px; padding: 8px 10px; border-radius: 8px; pointer-events: none;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  display: flex; flex-direction: column; gap: 4px; overflow: hidden;
+}
+.nt-tip small { color: var(--muted); font-size: 11px; }
+@media (max-width: 900px) {
+  .formula .nt-toggle { padding: 0 8px; }
+}

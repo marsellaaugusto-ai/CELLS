@@ -2,7 +2,7 @@ import { parseKey, toKey } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { evaluateWorkbook, type Computed } from '../engine/evaluate';
-import { SPANISH_FUNCTIONS } from '../engine/translate';
+import { formulaTex } from '../notation/tex';
 import { formulaRows, orderAndRoute } from './layout';
 import { PRODUCER_COLORS } from './lines';
 import { nameOf } from './names';
@@ -42,8 +42,6 @@ export interface Dag {
 
 const INK = { light: '#25221d', dark: '#f2eee8' };
 
-const ENGLISH_TO_SPANISH = Object.fromEntries(Object.entries(SPANISH_FUNCTIONS).map(([es, en]) => [en, es]));
-
 const SMALL_RANGE = 4;
 
 function cellsIn(from: string, to: string): string[] {
@@ -55,7 +53,6 @@ function cellsIn(from: string, to: string): string[] {
 }
 
 const isFormula = (raw?: string) => !!raw && raw.length > 1 && raw.startsWith('=');
-const numTex = (src: string) => src.replace(/\.(\d)/, '{,}$1');
 
 function niceStep(v: number) {
   const span = Math.abs(v) || 1;
@@ -186,59 +183,25 @@ export function buildDag(wb: Workbook, computed: Computed, root: DagCell, opts: 
       if (pname.has(cid)) return `\\tangle{${pname.get(cid)}}`;
       return names.get(cid)?.symbol ?? `\\mathrm{${c.key}}`;
     };
-    const wrap = (n: Node) => {
-      const s = go(n);
-      return n.t === 'op' || n.t === 'neg' ? `\\left(${s}\\right)` : s;
-    };
-    const inner = (n: Node) => (n.t === 'par' ? go(n.a) : go(n));
-    function go(n: Node): string {
-      switch (n.t) {
-        case 'num': return numTex(n.src);
-        case 'str': return `\\text{«${n.v.replace(/[\\{}]/g, '')}»}`;
-        case 'bool': return n.v ? '\\text{VERDADERO}' : '\\text{FALSO}';
-        case 'err': return `\\text{${n.v}}`;
-        case 'ext': return `\\text{${n.text.replace(/[\\{}$#%&_^~]/g, '')}}`;
-        case 'name': return `\\mathrm{${n.name.replace(/_/g, '\\_')}}`;
-        case 'ref': {
-          const s = resolve(sheetOf(at), n.sheet);
-          return s ? ref({ sheetId: s.id, key: n.key }) : `\\mathrm{${n.key}}`;
-        }
-        case 'range': {
-          const s = resolve(sheetOf(at), n.sheet);
-          const ks = cellsIn(n.from, n.to);
-          if (s && ks.length <= SMALL_RANGE) return ks.map((key) => ref({ sheetId: s.id, key })).join(',\\,');
-          return `\\mathrm{${n.from}{:}${n.to}}`;
-        }
-        case 'par': return `\\left(${go(n.a)}\\right)`;
-        case 'neg': return `-${wrap(n.a)}`;
-        case 'pct': return `${wrap(n.a)}\\%`;
-        case 'op': {
-          const { o, a, b } = n;
-          if (o === '/') return `\\frac{${inner(a)}}{${inner(b)}}`;
-          if (o === '^') return `{${a.t === 'par' ? go(a) : wrap(a)}}^{${inner(b)}}`;
-          const side = (x: Node) => (o === '*' && x.t === 'op' && (x.o === '+' || x.o === '-') ? `\\left(${go(x)}\\right)` : go(x));
-          const sym: Record<string, string> = { '*': '\\cdot', '<>': '\\neq', '<=': '\\leq', '>=': '\\geq', '&': '\\mathbin{\\&}' };
-          return `${side(a)} ${sym[o] ?? o} ${side(b)}`;
-        }
-        case 'fn': {
-          const args = n.args;
-          switch (n.f) {
-            case 'POWER': return `{${args[0].t === 'par' ? go(args[0]) : wrap(args[0])}}^{${inner(args[1])}}`;
-            case 'SQRT': return `\\sqrt{${go(args[0])}}`;
-            case 'PI': return '\\pi';
-            case 'ABS': return `\\left|${go(args[0])}\\right|`;
-            case 'EXP': return `e^{${go(args[0])}}`;
-            case 'SUM':
-              if (args.length === 1 && args[0].t === 'range' && cellsIn(args[0].from, args[0].to).length > SMALL_RANGE) return `\\sum ${go(args[0])}`;
-              return args.map(go).join(' + ').replace(/,\\,/g, ' + ');
-            case 'IF': return `\\begin{cases} ${go(args[1] ?? { t: 'num', v: 0, src: '0' })} & \\text{si } ${go(args[0])} \\\\ ${go(args[2] ?? { t: 'bool', v: false })} & \\text{si no} \\end{cases}`;
-          }
-          const label = (ENGLISH_TO_SPANISH[n.f] ?? n.f).replace(/\./g, '.');
-          return `\\operatorname{${label}}\\left(${args.map(go).join(';\\ ')}\\right)`;
-        }
-      }
-    }
-    return go(tree);
+    return formulaTex(tree, {
+      ref: (n) => {
+        const s = resolve(sheetOf(at), n.sheet);
+        return s ? ref({ sheetId: s.id, key: n.key }) : `\\mathrm{${n.key}}`;
+      },
+      range: (n) => {
+        const s = resolve(sheetOf(at), n.sheet);
+        const ks = cellsIn(n.from, n.to);
+        if (s && ks.length <= SMALL_RANGE) return ks.map((key) => ref({ sheetId: s.id, key })).join(',\\,');
+        return `\\mathrm{${n.from}{:}${n.to}}`;
+      },
+      // SUM of a long range as Σ; of a few cells, written out as a sum.
+      fn: (n, go) => {
+        if (n.f !== 'SUM') return null;
+        const [only] = n.args;
+        if (n.args.length === 1 && only.t === 'range' && cellsIn(only.from, only.to).length > SMALL_RANGE) return `\\sum ${go(only)}`;
+        return n.args.map(go).join(' + ').replace(/,\\,/g, ' + ');
+      },
+    });
   };
   const formulas = formulaIds.map((cid) => {
     const tree = trees.get(cid);

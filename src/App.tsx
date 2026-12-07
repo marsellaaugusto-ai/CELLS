@@ -24,6 +24,9 @@ import { EquationView, EQ_ZOOM } from './components/EquationView';
 import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
 import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
+import { NotationBar, type Highlight } from './components/NotationBar';
+import { CellMathTip } from './components/CellMathTip';
+import type { Level } from './notation/notation';
 import {
   ArchivoPanel,
   ConectarPanel,
@@ -208,6 +211,21 @@ export default function App() {
     setEqZoomState(z);
     writePref('cells:eqZoom', z);
   };
+  // Notation (the formula as math, under the formula bar): on or off, its level, and what it
+  // lights up in the sheet. With it on, resting the pointer on a cell shows its equation.
+  const [notationOn, setNotationOnState] = useState(() => readPref('cells:notation', false));
+  const setNotationOn = (on: boolean) => {
+    setNotationOnState(on);
+    writePref('cells:notation', on);
+  };
+  const [ntLevel, setNtLevelState] = useState<Level>(() => readPref<Level>('cells:notationLevel', 'names'));
+  const setNtLevel = (l: Level) => {
+    setNtLevelState(l);
+    writePref('cells:notationLevel', l);
+  };
+  const [ntMark, setNtMark] = useState<Highlight | null>(null);
+  const [hoverCell, setHoverCell] = useState<{ key: string; rect: DOMRect } | null>(null);
+  const onHoverCell = useCallback((key: string | null, rect: DOMRect | null) => setHoverCell(key && rect ? { key, rect } : null), []);
   const [chartOn, setChartOn] = useState(false);
   const [recalcTick, setRecalcTick] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -689,7 +707,31 @@ export default function App() {
                 }
               }}
             />
+            <button
+              type="button"
+              className="nt-toggle"
+              aria-pressed={notationOn}
+              title="Mostrar la fórmula escrita como matemática (y al pasar el mouse por una celda)"
+              onClick={() => {
+                setNotationOn(!notationOn);
+                setNtMark(null);
+              }}
+            >
+              ∑ Notación
+            </button>
           </div>
+          {notationOn && (
+            <NotationBar
+              wb={wb}
+              computed={evaluation.values}
+              sheet={sheet}
+              cellKey={activeKey}
+              level={ntLevel}
+              setLevel={setNtLevel}
+              edit={edit}
+              onHighlight={setNtMark}
+            />
+          )}
         </section>
 
         <section className="display" style={{ flex: 1 }} aria-label="Hoja">
@@ -717,7 +759,10 @@ export default function App() {
             baseFont={show.cellFont ? { name: show.cellFont, size: wb.defaultFont?.size ?? 11 } : wb.defaultFont}
             onCopy={onCopy}
             onPaste={onPaste}
+            marks={ntMark && ntMark.sheetId === sheet.id ? new Set(ntMark.keys) : undefined}
+            onHoverCell={notationOn ? onHoverCell : undefined}
           />
+          {notationOn && <CellMathTip wb={wb} computed={evaluation.values} sheet={sheet} hover={hoverCell} level={ntLevel} />}
         </section>
 
         {mode === 'ecuacion' && (

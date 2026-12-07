@@ -64,6 +64,29 @@ Si ya habías ejecutado `supabase/schema.sql` antes, ejecutalo de nuevo: agrega 
 
 El detalle de qué se conserva está en [`docs/relevamiento-y-hoja-de-ruta.md`](docs/relevamiento-y-hoja-de-ruta.md).
 
+## Notación: la fórmula escrita como matemática
+
+El botón **∑ Notación**, a la derecha de la barra de fórmulas, muestra la fórmula de la celda
+elegida como una ecuación. Tiene dos niveles:
+
+- **Celdas**: la fórmula tal cual, con direcciones (`E3 = C3 · D3`).
+- **Nombres**: con nombres de variables (`Total_i = Cantidad_i · Precio_i`).
+
+Si la fórmula está copiada en una columna, en una fila o en un bloque, se escribe una sola vez
+con índices. `i` recorre las filas y `j` las columnas, como en álgebra de matrices.
+
+Por ejemplo, en la pared de una chimenea cada temperatura es el promedio de sus cuatro
+vecinas, y se escribe `T_{i,j} = (T_{i,j-1} + T_{i,j+1} + T_{i-1,j} + T_{i+1,j}) / 4`.
+Una suma de una columna se escribe con Σ.
+
+- **Nombres propuestos.** Los nombres que Cells lee de los encabezados aparecen subrayados con
+  guiones hasta que los confirmás con **Confirmar todos**.
+- **Cambiar un nombre.** Con **clic derecho** en un símbolo podés cambiarle el nombre a la
+  columna, la fila, el bloque o la celda.
+- **Ver de dónde sale.** Al pasar el mouse por un símbolo se marcan sus celdas en la hoja.
+- **Globo en la hoja.** Con la notación prendida, si dejás el mouse quieto sobre una celda
+  aparece su ecuación.
+
 ## Ecuación: el mapa de variables y fórmulas
 
 Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
@@ -143,6 +166,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 | `src/collab` | Documento compartido, deshacer por persona, presencia y conexión en vivo |
 | `src/storage` | Guardado en el navegador o en Supabase |
 | `src/equations` | Lectura de fórmulas, nombres de variables, diagrama de ecuaciones y revisión de defectos |
+| `src/notation` | La fórmula escrita como matemática: niveles, índices de fórmulas copiadas, nombres propuestos (ver su README) |
 | `public` | Ícono, manifiesto para instalar la app y el service worker que la deja abrir sin conexión |
 | `src/components` | Interfaz: menú lateral, paneles, cuadrícula y gráfico |
 | `supabase/schema.sql` | Tabla y permisos de la base de datos |
