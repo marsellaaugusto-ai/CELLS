@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Sheet, Workbook } from '../model/types';
 import type { Computed } from '../engine/evaluate';
 import type { Spills } from '../engine/spill';
@@ -70,9 +70,20 @@ export function NotationBar({ wb, computed, spills, sheet, cellKey, level, setLe
     onHighlight(s ? { sheetId: s.sheetId, keys: s.keys } : null);
   };
   const openMenu = (i: number, x: number, y: number) => setMenu({ x, y, name: n?.symbols[i]?.name });
+  // While it's open the bar only grows: going from a formula to a plain cell must not make the
+  // sheet below jump up (and under the pointer, in the middle of a drag).
+  const box = useRef<HTMLDivElement>(null);
+  const [tallest, setTallest] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTallest((t) => Math.max(t, el.offsetHeight)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   return (
-    <div className="notation" aria-label="Notación matemática">
+    <div className="notation" aria-label="Notación matemática" ref={box} style={tallest ? { minHeight: tallest } : undefined}>
       <div className="nt-head">
         <Seg label="Nivel de notación" options={LEVELS} value={level} onChange={setLevel} />
         {level !== 'cells' && <Seg label="Variables" prefix="Variables:" options={VAR_STYLES} value={vars} onChange={setVars} />}

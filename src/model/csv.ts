@@ -67,8 +67,13 @@ export async function download(filename: string, content: BlobPart, type: string
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.style.display = 'none';
+  // In the page while it's clicked, and the address kept a while: revoked at once, the browser
+  // can lose the file's name (it saves "download") or the file itself.
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** Opens a link in a new tab with a plain link click (published pages block window.open). */

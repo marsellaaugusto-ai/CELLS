@@ -76,6 +76,11 @@ npm run e2e        # pruebas en el navegador: escribir, hacer clic, arrastrar, c
 npm run build      # genera la versión publicable en dist/
 ```
 
+`e2e/person.spec.ts` prueba la app «como una persona»: el recorrido completo de una tarea con el mouse (cargar datos,
+escribir una fórmula señalando celdas, notación, esquema, buscar objetivo, un gráfico arrastrando sobre los datos,
+descargar), en tema oscuro y claro y con la app al 80 % y al 125 %, y una tanda de clics al azar con semilla que no
+tiene que dejar errores. En GitHub, cada prueba que falla deja un video y una traza (artefacto `e2e-resultados`).
+
 ## Guardar en la nube (gratis, opcional)
 
 1. Creá un proyecto en [supabase.com](https://supabase.com) (el plan gratuito alcanza).

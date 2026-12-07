@@ -12,7 +12,10 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: {
     baseURL: 'http://localhost:5199/',
-    trace: 'off',
+    // In CI, a failing test leaves its trace and a video (uploaded with the results), to see the bug.
+    trace: process.env.CI ? 'retain-on-failure' : 'off',
+    video: process.env.CI ? 'retain-on-failure' : 'off',
+    screenshot: 'only-on-failure',
     viewport: { width: 1500, height: 900 },
   },
   projects: [
