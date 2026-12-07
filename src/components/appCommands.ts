@@ -8,6 +8,8 @@ import type { CanvasSpec } from '../canvas/types';
 import { canvasTitle } from '../canvas/types';
 import type { Command } from './commands';
 import { MODES, type ModeId } from './ui';
+import type { CellGroup } from '../model/groups';
+import { rectLabel } from '../model/address';
 
 export interface CommandContext {
   wb: Workbook;
@@ -25,6 +27,12 @@ export interface CommandContext {
   exportCsv(): void;
   toggleNotation(): void;
   toggleTheme(): void;
+  /** The current sheet's groups; grouping the selection, opening and undoing one. */
+  groups: CellGroup[];
+  selection: string;
+  makeGroup(): void;
+  editGroup(g: CellGroup): void;
+  ungroup(g: CellGroup): void;
 }
 
 const PANEL_HINTS: Partial<Record<ModeId, string>> = {
@@ -51,6 +59,11 @@ export function buildCommands(x: CommandContext): Command[] {
     { id: 'notation', group: 'Acción', title: 'Mostrar u ocultar la notación', hint: 'La fórmula escrita como matemática', keywords: 'latex katex', run: x.toggleNotation },
     { id: 'theme', group: 'Acción', title: 'Cambiar entre tema claro y oscuro', keywords: 'modo noche dia', run: x.toggleTheme },
   ];
+  out.push({ id: 'group', group: 'Acción', title: `Agrupar ${x.selection}`, hint: 'Protege las celdas de cambios sin querer; siguen calculando', keywords: 'grupo proteger bloquear congelar', run: x.makeGroup });
+  for (const g of x.groups) {
+    out.push({ id: `edit:${g.id}`, group: 'Acción', title: `Editar el grupo ${g.name}`, hint: rectLabel(g.rect), keywords: 'grupo abrir', run: () => x.editGroup(g) });
+    out.push({ id: `ungroup:${g.id}`, group: 'Acción', title: `Desagrupar ${g.name}`, hint: rectLabel(g.rect), keywords: 'grupo quitar', run: () => x.ungroup(g) });
+  }
   for (const m of MODES) out.push({ id: m.id, group: 'Panel', title: `Panel ${m.label}`, hint: PANEL_HINTS[m.id], run: () => x.openPanel(m.id) });
   for (const s of x.wb.sheets) {
     if (s.id !== x.sheetId) out.push({ id: s.id, group: 'Hoja', title: `Hoja ${s.name}`, run: () => x.setSheet(s.id) });

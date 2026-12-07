@@ -97,6 +97,8 @@ export interface SheetLayout {
   canvases?: import('../canvas/types').CanvasSpec[];
   /** Excel page setup (paper, orientation, margins, scale), kept for the round trip. */
   pageSetup?: Record<string, unknown>;
+  /** Protected blocks of cells: they still calculate, but are edited only after opening them (see model/groups.ts). */
+  groups?: import('./groups').CellGroup[];
 }
 
 export interface Sheet {

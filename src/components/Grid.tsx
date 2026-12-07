@@ -6,6 +6,7 @@ import { afterRelease } from './afterRelease';
 import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/address';
 import type { CellFormat, Sheet, Value } from '../model/types';
 import { SHEET_LIMITS } from '../model/types';
+import { groupAt, type CellGroup } from '../model/groups';
 import { isError } from '../model/types';
 import { fitGeneral, formatValue } from '../engine/format';
 import { useFormulaAssist } from './FormulaAssist';
@@ -36,6 +37,10 @@ export interface GridActions {
   addCols(): void;
   /** The next sheet (+1) or the previous one (−1): Ctrl+Page Down / Page Up. */
   switchSheet(delta: 1 | -1): void;
+  /** A double click on a closed group: offer to open it (at the pointer). */
+  groupMenu(group: CellGroup, x: number, y: number): void;
+  /** Escape outside a cell editor: closes the group being edited. */
+  closeGroup(): void;
   resizeColumn(c: number, px: number): void;
   /** Fills `dest` from `src` (the corner handle, Ctrl+D, Ctrl+R). */
   fill(src: Rect, dest: Rect): void;
@@ -82,6 +87,8 @@ interface Props {
   spill?: { r0: number; c0: number; r1: number; c1: number } | null;
   /** Matrices to draw with brackets (see model/matrixMarks.ts). */
   matrices?: MatrixMark[];
+  /** The group being edited (its cells can change), if any. */
+  openGroup?: string | null;
 }
 
 export const DEFAULT_COL_W = 112;
@@ -98,7 +105,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [] }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -408,6 +415,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       case 'End': e.preventDefault(); return goTo(sel.focus.r, lastUsed().c, e.shiftKey);
       case 'PageDown': e.preventDefault(); return page(1, false, e.shiftKey);
       case 'PageUp': e.preventDefault(); return page(-1, false, e.shiftKey);
+      case 'Escape': if (openGroup) { e.preventDefault(); actions.closeGroup(); } return;
       case 'Enter':
       case 'F2': e.preventDefault(); typed.current = false; return actions.startEdit();
       case 'Delete':
@@ -613,7 +621,9 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                       if (filling.current) setFillTo(fillTarget(filling.current, r, c));
                       else if (dragging.current) actions.select({ anchor: sel.anchor, focus: { r, c } });
                     }}
-                    onDoubleClick={() => {
+                    onDoubleClick={(e) => {
+                      const g = groupAt(layout.groups, r, c);
+                      if (g && g.id !== openGroup) return actions.groupMenu(g, e.clientX, e.clientY);
                       typed.current = false;
                       actions.startEdit();
                     }}
@@ -682,6 +692,18 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
         {fillTo && (
           <div className="fill-outline" aria-hidden="true" style={{ gridRow: `${fillTo.r0 + rowOffset} / ${fillTo.r1 + rowOffset + 1}`, gridColumn: `${fillTo.c0 + colOffset} / ${fillTo.c1 + colOffset + 1}` }} />
         )}
+        {(layout.groups ?? []).map((g) => (
+          <div
+            key={g.id}
+            className={`group-outline${g.id === openGroup ? ' open' : ''}`}
+            aria-hidden="true"
+            style={{ gridRow: `${g.rect.r0 + rowOffset} / ${g.rect.r1 + rowOffset + 1}`, gridColumn: `${g.rect.c0 + colOffset} / ${g.rect.c1 + colOffset + 1}` }}
+          >
+            <span className="group-tag">
+              {g.id === openGroup ? '✎' : <LockIcon />} {g.name}
+            </span>
+          </div>
+        ))}
         {spill && (
           <div
             className="spill-outline"
@@ -792,4 +814,14 @@ function errorHelp(code: string): string {
     case '#N/A': return 'No disponible (por ejemplo, matrices de tamaños distintos)';
     default: return code;
   }
+}
+
+/** A small padlock: a closed group. */
+function LockIcon() {
+  return (
+    <svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true">
+      <rect x="0.5" y="4.5" width="8" height="5" rx="1" fill="currentColor" />
+      <path d="M2.2 4.5 V3 a2.3 2.3 0 0 1 4.6 0 V4.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
 }

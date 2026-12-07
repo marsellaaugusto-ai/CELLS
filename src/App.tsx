@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { useFormulaAssist } from './components/FormulaAssist';
 import { Notices, notify } from './components/Notices';
-import { parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
+import { inRect, parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
 import { download, toCsv } from './model/csv';
 import { fillBlock, isOwnClip, makeClip, pasteBlock, type Clip } from './state/clipboard';
 import { sampleWorkbook } from './model/sample';
@@ -58,6 +58,9 @@ import { MODES, ModeHead, People, Rail, type ModeId, type Theme } from './compon
 import { autoScale, css, setUiScale, type UiScalePref } from './uiScale';
 import { AppHeader, VersionBadge } from './components/AppHeader';
 import { useAutoVersions } from './components/History';
+import { blockedBy, groupAt, type CellGroup } from './model/groups';
+import { lockedText, makeGroup, ungroup } from './components/groupOps';
+import { ContextMenu } from './components/ContextMenu';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -196,7 +199,18 @@ export default function App() {
 
   const [book, setBook] = useState(() => Book.fromWorkbook(newWorkbook()));
   const wb = useSyncExternalStore(book.subscribe, () => book.snapshot);
-  const edit = useCallback((e: Edit) => book.edit(e), [book]);
+  // Groups: the one being edited (its cells can change); every other group holds back edits.
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const openGroupRef = useRef(openGroup);
+  openGroupRef.current = openGroup;
+  const edit = useCallback(
+    (e: Edit) => {
+      const hit = blockedBy(book.snapshot, e, openGroupRef.current);
+      if (hit) return notify(lockedText(hit));
+      book.edit(e);
+    },
+    [book],
+  );
   // Each press, release or key starts a new undo step (see Book.newStep): two quick actions are
   // undone one at a time, and a field saved on release is undone apart from the button pressed.
   useEffect(() => {
@@ -514,6 +528,16 @@ export default function App() {
     return keys.map((key) => ({ sheetId: sheet.id, key }));
   }, [rect.r0, rect.r1, rect.c0, rect.c1, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeKey = toKey(sel.focus.r, sel.focus.c);
+  const [groupMenu, setGroupMenu] = useState<{ group: CellGroup; x: number; y: number } | null>(null);
+  const editedGroup = openGroup ? sheet.layout?.groups?.find((g) => g.id === openGroup) : undefined;
+  // The group closes when the selection leaves it (or its sheet), as in a modeler.
+  useEffect(() => {
+    if (openGroup && (!editedGroup || !inRect(editedGroup.rect, sel.focus.r, sel.focus.c))) setOpenGroup(null);
+  }, [openGroup, editedGroup, sel.focus.r, sel.focus.c]);
+  const activeLocked = (() => {
+    const g = groupAt(sheet.layout?.groups, sel.focus.r, sel.focus.c);
+    return g && g.id !== openGroup ? g : undefined;
+  })();
   const activeRaw = sheet.cells[activeKey]?.raw ?? '';
   // Like Excel's status bar: totals of the selected numbers, when more than one cell is selected.
   const selStats = useMemo(() => {
@@ -554,7 +578,11 @@ export default function App() {
       setSel(s);
       setFormulaDraft(null);
     },
-    startEdit: (initial) => setEditing({ initial: initial ?? activeRaw }),
+    startEdit: (initial) => {
+      const g = groupAt(sheet.layout?.groups, sel.focus.r, sel.focus.c);
+      if (g && g.id !== openGroup) return notify(lockedText(g));
+      setEditing({ initial: initial ?? activeRaw });
+    },
     commitEdit: (raw, move) => {
       if (raw !== activeRaw) edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw });
       setEditing(null);
@@ -577,6 +605,8 @@ export default function App() {
     },
     addRows: () => edit({ type: 'addRows', sheetId: sheet.id, count: 50 }),
     addCols: () => edit({ type: 'addCols', sheetId: sheet.id, count: 10 }),
+    groupMenu: (group, x, y) => setGroupMenu({ group, x, y }),
+    closeGroup: () => setOpenGroup(null),
     switchSheet: (delta) => {
       const i = wb.sheets.findIndex((x) => x.id === sheet.id) + delta;
       if (i >= 0 && i < wb.sheets.length) setSheetId(wb.sheets[i].id);
@@ -656,6 +686,9 @@ export default function App() {
     setShow,
     themePref,
     setThemePref,
+    openGroup,
+    setOpenGroup,
+    selectRect: (g) => setSel({ anchor: { r: g.r1, c: g.c1 }, focus: { r: g.r0, c: g.c0 } }),
     uiScale: uiScalePref,
     setUiScale: setUiScalePref,
     theme,
@@ -757,6 +790,17 @@ export default function App() {
         exportCsv,
         toggleNotation: () => setNotationOn(!notationOn),
         toggleTheme: () => setThemePref(theme === 'dark' ? 'light' : 'dark'),
+        groups: sheet.layout?.groups ?? [],
+        selection: rectLabel(rect),
+        makeGroup: () => {
+          const why = makeGroup(sheet, rect, edit);
+          if (why) notify(why);
+        },
+        editGroup: (g) => {
+          panelProps.selectRect(g.rect);
+          setOpenGroup(g.id);
+        },
+        ungroup: (g) => ungroup(sheet, g.id, edit),
       })
     : [];
   const goToCell = (key: string, sheetName?: string) => {
@@ -880,7 +924,10 @@ export default function App() {
               aria-label={`Contenido de ${activeKey}`}
               value={ghostFormula ?? formulaValue}
               className={ghostFormula ? 'spilled' : undefined}
-              title={ghostFormula ? `Parte de la matriz que escribe ${spillAnchor}. Para cambiarla, editá ${spillAnchor}.` : undefined}
+              readOnly={!!activeLocked}
+              title={
+                activeLocked ? lockedText(activeLocked) : ghostFormula ? `Parte de la matriz que escribe ${spillAnchor}. Para cambiarla, editá ${spillAnchor}.` : undefined
+              }
               placeholder="Escribí un valor o una fórmula que empiece con ="
               onFocus={() => ghostFormula && setFormulaDraft('')}
               onChange={(e) => typeInBar(e.target.value)}
@@ -941,6 +988,14 @@ export default function App() {
             <span>
               {sheet.name}
             </span>
+            {editedGroup && (
+              <span className="group-editing" role="status">
+                ✎ Editando el grupo «{editedGroup.name}» ({rectLabel(editedGroup.rect)})
+                <button type="button" className="pill" onClick={() => setOpenGroup(null)} title="También con Esc, o eligiendo una celda fuera del grupo">
+                  Cerrar grupo
+                </button>
+              </span>
+            )}
             <span className="strip-right">
               {ready ? <People me={me} peers={peers} /> : <span>Cargando…</span>}
               <ZoomControl
@@ -963,6 +1018,7 @@ export default function App() {
             zoom={sheetZoom}
             setZoom={setSheetZoom}
             zoomApi={gridZoom}
+            openGroup={openGroup}
             sheet={sheet}
             values={values}
             sel={sel}
@@ -1228,6 +1284,32 @@ export default function App() {
       </main>
       <RightPanel env={canvasEnv} open={rightOpen} setOpen={setRightOpen} />
       <Notices />
+      {groupMenu && (
+        <ContextMenu x={groupMenu.x} y={groupMenu.y} onClose={() => setGroupMenu(null)}>
+          <button
+            type="button"
+            onClick={() => {
+              setOpenGroup(groupMenu.group.id);
+              // Straight into the cell double-clicked.
+              setEditing({ initial: activeRaw });
+            }}
+          >
+            ✎ Editar grupo «{groupMenu.group.name}»
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const g = groupMenu.group.rect;
+              setSel({ anchor: { r: g.r1, c: g.c1 }, focus: { r: g.r0, c: g.c0 } });
+            }}
+          >
+            Seleccionar el grupo ({rectLabel(groupMenu.group.rect)})
+          </button>
+          <button type="button" onClick={() => ungroup(sheet, groupMenu.group.id, edit)}>
+            Desagrupar
+          </button>
+        </ContextMenu>
+      )}
       {paletteOpen && <CommandPalette commands={commands} goToCell={goToCell} onClose={() => setPaletteOpen(false)} />}
     </div>
   );

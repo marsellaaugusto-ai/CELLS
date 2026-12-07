@@ -166,6 +166,10 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Zoom** en la hoja (10 % a 400 %, como Excel) y en el esquema: − / +, Ctrl + Alt + más/menos, Ctrl + rueda o
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
   propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho.
+- **Grupos** (Datos, o Ctrl+K «Agrupar»): un bloque de celdas protegido de cambios sin querer. Sigue calculando
+  (recibe datos y devuelve resultados), pero escribir, borrar, pegar, rellenar, ordenar o dar formato sobre él no hace
+  nada y avisa por qué. Doble clic sobre el grupo → «Editar grupo» lo abre; se cierra con Esc, «Cerrar grupo» o
+  eligiendo una celda fuera de él. Útil para entregar una hoja a alumnos o a quien no la armó.
 - **Historial de versiones** (Archivo): Cells guarda una versión sola al empezar a editar un libro y después como
   mucho una cada 10 minutos (se van raleando con el tiempo: todas las del día, una por hora en la semana, una por día
   antes); también se guardan con nombre. Cada una dice qué celdas cambiaron respecto de ahora y se puede volver a ella
