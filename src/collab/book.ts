@@ -39,6 +39,12 @@ function sheetFromY(y: YSheet): Sheet {
   return sheet;
 }
 
+/**
+ * The book-wide settings, each kept whole under its own key of the document's meta map. Any new
+ * optional field of Workbook that is not a sheet goes here, or its edits are lost.
+ */
+const BOOK_SETTINGS = ['names', 'defaultFont', 'vars', 'calc'] as const satisfies readonly (keyof Workbook)[];
+
 export function workbookFromDoc(doc: Y.Doc): Workbook {
   const meta = doc.getMap<unknown>('meta');
   const wb: Workbook = {
@@ -47,12 +53,10 @@ export function workbookFromDoc(doc: Y.Doc): Workbook {
     updatedAt: (meta.get('updatedAt') as string) ?? '',
     sheets: doc.getArray<YSheet>('sheets').toArray().map(sheetFromY),
   };
-  const names = meta.get('names') as Workbook['names'];
-  if (names) wb.names = names;
-  const defaultFont = meta.get('defaultFont') as Workbook['defaultFont'];
-  if (defaultFont) wb.defaultFont = defaultFont;
-  const vars = meta.get('vars') as Workbook['vars'];
-  if (vars) wb.vars = vars;
+  for (const key of BOOK_SETTINGS) {
+    const v = meta.get(key);
+    if (v) Object.assign(wb, { [key]: v });
+  }
   return wb;
 }
 
@@ -69,9 +73,7 @@ export function docStateFromWorkbook(wb: Workbook): Uint8Array {
     meta.set('id', wb.id);
     meta.set('name', wb.name);
     meta.set('updatedAt', wb.updatedAt);
-    if (wb.names) meta.set('names', wb.names);
-    if (wb.defaultFont) meta.set('defaultFont', wb.defaultFont);
-    if (wb.vars) meta.set('vars', wb.vars);
+    for (const key of BOOK_SETTINGS) if (wb[key]) meta.set(key, wb[key]);
     doc.getArray<YSheet>('sheets').push(wb.sheets.map(sheetToY));
   });
   const state = Y.encodeStateAsUpdate(doc);
@@ -83,8 +85,7 @@ export function docStateFromWorkbook(wb: Workbook): Uint8Array {
 function writeDiff(doc: Y.Doc, before: Workbook, after: Workbook) {
   const meta = doc.getMap<unknown>('meta');
   if (before.name !== after.name) meta.set('name', after.name);
-  if (before.names !== after.names) meta.set('names', after.names ?? null);
-  if (before.vars !== after.vars) meta.set('vars', after.vars ?? null);
+  for (const key of BOOK_SETTINGS) if (before[key] !== after[key]) meta.set(key, after[key] ?? null);
 
   const ySheets = doc.getArray<YSheet>('sheets');
   const keep = new Set(after.sheets.map((s) => s.id));

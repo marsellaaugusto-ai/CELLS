@@ -20,6 +20,22 @@ function sync(a: Book, b: Book) {
 const cells = (b: Book) => b.snapshot.sheets[0].cells;
 
 describe('Book', () => {
+  it('keeps every book-wide setting, when opened and when edited (and undoes it)', () => {
+    const wb: Workbook = {
+      ...base(),
+      names: { Precio: "'Hoja 1'!$A$1" },
+      defaultFont: { name: 'Arial', size: 11 },
+      vars: { 'x!B4': { symbol: 'T' } },
+      calc: { on: true, maxIterations: 50 },
+    };
+    const book = Book.fromWorkbook(wb);
+    expect(book.snapshot).toEqual(wb);
+    book.edit({ type: 'setCalc', patch: { on: false } });
+    expect(book.snapshot.calc).toEqual({ on: false, maxIterations: 50 });
+    book.undo();
+    expect(book.snapshot.calc?.on).toBe(true);
+  });
+
   it('two people converting the same saved workbook end with one copy, not two', () => {
     const wb = base();
     const a = Book.fromWorkbook(wb);
