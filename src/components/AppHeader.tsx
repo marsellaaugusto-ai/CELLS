@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import ICON from '../assets/icon.svg';
 import { APP_VERSION, CHANGES } from '../version';
+import { UI_SCALES, type UiScalePref } from '../uiScale';
 
 // The bar on top: the app's symbol and name, the file's name (click to rename it), and today's
 // date and the time. And, for the bar at the bottom, the version with what each one brought.
@@ -24,7 +25,12 @@ function useNow(): Date {
 const DAY = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const TIME = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-export function AppHeader({ fileName, onRename }: { fileName: string; onRename(name: string): void }) {
+export function AppHeader({ fileName, onRename, scale }: {
+  fileName: string;
+  onRename(name: string): void;
+  /** The size of the whole app: chosen (a size or Automático), in use now, and choosing it. */
+  scale: { pref: UiScalePref; now: number; set(s: UiScalePref): void };
+}) {
   const now = useNow();
   const [draft, setDraft] = useState<string | null>(null);
   const save = () => {
@@ -56,11 +62,54 @@ export function AppHeader({ fileName, onRename }: { fileName: string; onRename(n
           }}
         />
       )}
+      <AppScale {...scale} />
       <time className="app-head-time" dateTime={now.toISOString()}>
         <span className="app-head-day">{DAY.format(now)}</span>
         <b>{TIME.format(now)}</b>
       </time>
     </header>
+  );
+}
+
+/** The size of the whole app, left of the date: its percentage opens the sizes (and Automático). */
+function AppScale({ pref, now, set }: { pref: UiScalePref; now: number; set(s: UiScalePref): void }) {
+  const [open, setOpen] = useState(false);
+  const pick = (s: UiScalePref) => {
+    set(s);
+    setOpen(false);
+  };
+  return (
+    <span className="app-scale">
+      <button
+        type="button"
+        className="app-scale-btn"
+        title="Tamaño de toda la app (para pantallas angostas o muy anchas)"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+          <rect x="1" y="1" width="12" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M4 10 L10 4 M7 4 H10 V7" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+        {Math.round(now * 100)} %{pref === 'auto' ? ' · auto' : ''}
+      </button>
+      {open && (
+        <>
+          <span className="zoom-back" onMouseDown={() => setOpen(false)} />
+          <span className="zoom-menu app-scale-menu" role="menu" aria-label="Tamaño de la app">
+            <button type="button" role="menuitemradio" aria-checked={pref === 'auto'} onClick={() => pick('auto')}>
+              Automático (según la pantalla)
+            </button>
+            {UI_SCALES.map((s) => (
+              <button key={s} type="button" role="menuitemradio" aria-checked={pref === s} onClick={() => pick(s)}>
+                {Math.round(s * 100)} %
+              </button>
+            ))}
+          </span>
+        </>
+      )}
+    </span>
   );
 }
 

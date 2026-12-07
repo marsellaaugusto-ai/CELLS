@@ -999,3 +999,19 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
 .unit-chips { flex-wrap: wrap; gap: 4px; }
 .unit-chips .pill { min-height: 26px; padding: 2px 9px; font-size: 12px; }
 .unit-chips .pill[aria-pressed='true'] { border-color: var(--mode); color: var(--mode); }
+
+/* The size of the whole app, in the header. */
+.app-scale { position: relative; margin-left: auto; }
+.app-scale + .app-head-time { margin-left: 12px; }
+.app-scale-btn {
+  display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; color: var(--muted);
+  background: none; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.app-scale-btn:hover { color: var(--text); background: var(--hover); }
+.app-scale-menu { min-width: 200px; }
+.app-scale-menu button {
+  font: inherit; font-size: 13px; text-align: left; color: var(--text); background: none; border: 0;
+  padding: 6px 10px; border-radius: 5px; cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.app-scale-menu button:hover { background: var(--hover); }
+.app-scale-menu button[aria-checked='true'] { color: var(--mode); font-weight: 700; }

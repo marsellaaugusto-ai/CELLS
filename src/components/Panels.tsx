@@ -29,7 +29,7 @@ import { edgeDashes } from '../equations/lines';
 import { allFormulas, finalFormulas, formulasIn, safeFileName } from '../equations/report';
 import { exportMany, exportPicture } from '../equations/exportDiagrams';
 import { download } from '../model/csv';
-import { UI_SCALES, type UiScalePref } from '../uiScale';
+import type { UiScalePref } from '../uiScale';
 import { HistoryCard } from './History';
 import { GroupsCard } from './GroupsCard';
 import { UnitCard } from './UnitCard';
@@ -811,16 +811,6 @@ export function VistaPanel(p: PanelProps) {
           ))}
         </div>
         <p>Automático sigue la configuración de tu computadora. También podés cambiarlo con el botón de abajo del menú.</p>
-      </Card>
-      <Card title="Tamaño de la app">
-        <div className="choice" role="group" aria-label="Tamaño de la app">
-          {(['auto', ...UI_SCALES] as const).map((s) => (
-            <button key={s} type="button" aria-pressed={p.uiScale === s} onClick={() => p.setUiScale(s)}>
-              {s === 'auto' ? 'Automático' : `${Math.round(s * 100)} %`}
-            </button>
-          ))}
-        </div>
-        <p>Achica o agranda todo: paneles, menús y hoja. Automático la achica en pantallas angostas para que entren los paneles. El zoom de la hoja (arriba a la derecha) se suma a este.</p>
       </Card>
       <Card title="Espacio entre celdas">
         <div className="choice" role="group" aria-label="Espacio entre celdas">

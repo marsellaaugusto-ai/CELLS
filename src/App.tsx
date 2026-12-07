@@ -246,12 +246,18 @@ export default function App() {
   };
   const theme = useResolvedTheme(themePref);
   const [uiScalePref, setUiScalePrefState] = useState<UiScalePref>(() => readPref<UiScalePref>('cells:uiScale', 'auto'));
+  /** The size in use now (Automático follows the window). */
+  const [uiScaleNow, setUiScaleNow] = useState(1);
   const setUiScalePref = (s: UiScalePref) => {
     setUiScalePrefState(s);
     writePref('cells:uiScale', s);
   };
   useEffect(() => {
-    const apply = () => setUiScale(uiScalePref === 'auto' ? autoScale(window.innerWidth) : uiScalePref);
+    const apply = () => {
+      const s = uiScalePref === 'auto' ? autoScale(window.innerWidth) : uiScalePref;
+      setUiScale(s);
+      setUiScaleNow(s);
+    };
     apply();
     if (uiScalePref !== 'auto') return;
     window.addEventListener('resize', apply);
@@ -967,7 +973,11 @@ export default function App() {
       )}
 
       <main className="main">
-        <AppHeader fileName={wb.name} onRename={(name) => edit({ type: 'renameBook', name })} />
+        <AppHeader
+          fileName={wb.name}
+          onRename={(name) => edit({ type: 'renameBook', name })}
+          scale={{ pref: uiScalePref, now: uiScaleNow, set: setUiScalePref }}
+        />
         {show.toolbar && (
           <Toolbar
             sheet={sheet}

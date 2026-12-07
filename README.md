@@ -188,7 +188,7 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   mucho una cada 10 minutos (se van raleando con el tiempo: todas las del día, una por hora en la semana, una por día
   antes); también se guardan con nombre. Cada una dice qué celdas cambiaron respecto de ahora y se puede volver a ella
   (en un paso que Ctrl+Z deshace) o abrirla como copia. Quedan en este navegador.
-- **Tamaño de la app** (Vista): 75 % a 125 %, o Automático, que la achica en pantallas angostas para que entren los
+- **Tamaño de la app** (arriba a la derecha, junto a la fecha): 75 % a 125 %, o Automático, que la achica en pantallas angostas para que entren los
   paneles; se suma al zoom de la hoja.
 - **Encabezado** con el nombre del archivo (clic para cambiarlo), la fecha y la hora; abajo a la derecha, la
   **versión** de Cells (clic: qué trajo cada una). Sube con cada cambio importante, no con arreglos (`src/version.ts`).
