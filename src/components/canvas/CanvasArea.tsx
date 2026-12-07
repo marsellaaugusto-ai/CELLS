@@ -1,10 +1,11 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import type { Sheet, Workbook } from '../../model/types';
 import type { Edit } from '../../state/workbook';
 import type { Evaluation } from '../../engine/evaluate';
 import type { CanvasPlace, CanvasSpec } from '../../canvas/types';
 import type { Context } from '../../canvas/layers';
-import { CanvasFrame } from './CanvasFrame';
+// The canvas itself (its drawing, layers and math) loads the first time a canvas is shown.
+const CanvasFrame = lazy(() => import('./CanvasFrame').then((m) => ({ default: m.CanvasFrame })));
 import { FloatingCanvas } from './FloatingCanvas';
 import { complexValue } from '../../engine/complex';
 import { parseKey, toKey } from '../../model/address';
@@ -77,36 +78,38 @@ function useContext(env: CanvasEnv): Context {
 
 function Frame({ env, ctx, spec, place, sideAlways, onGrab, grow }: { env: CanvasEnv; ctx: Context; spec: CanvasSpec; place: CanvasPlace; sideAlways?: boolean; onGrab?: (e: React.PointerEvent) => void; grow?: (w: number, h: number) => void }) {
   return (
-    <CanvasFrame
-      spec={spec}
-      ctx={ctx}
-      place={place}
-      index={canvasesOf(env.sheet).findIndex((c) => c.id === spec.id)}
-      change={(fn) => updateCanvas(env, spec.id, fn)}
-      remove={() => removeCanvas(env, spec.id)}
-      setCells={(kx, ky, x, y) => {
-        // Only numbers typed in the sheet move; a point computed by a formula stays put.
-        const raw = (k: string) => env.sheet.cells[k]?.raw ?? '';
-        // A complex number lives in one cell: it is written back as a+bi.
-        if (kx === ky) {
-          if (!raw(kx).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: kx, raw: String(complexValue({ re: x, im: y })) });
-          return;
-        }
-        if (!raw(kx).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: kx, raw: String(x) });
-        if (!raw(ky).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: ky, raw: String(y) });
-      }}
-      setCell={(key, raw) => {
-        if ((env.sheet.cells[key]?.raw ?? '').startsWith('=')) return false;
-        env.edit({ type: 'setCell', sheetId: env.sheet.id, key, raw });
-        return true;
-      }}
-      writeCells={(cells) => void writeCells(env, cells)}
-      selection={env.selection}
-      activeKey={env.activeKey}
-      sideAlways={sideAlways}
-      onGrab={onGrab}
-      grow={grow}
-    />
+    <Suspense fallback={<div className="cv-loading">Cargando el lienzo…</div>}>
+      <CanvasFrame
+        spec={spec}
+        ctx={ctx}
+        place={place}
+        index={canvasesOf(env.sheet).findIndex((c) => c.id === spec.id)}
+        change={(fn) => updateCanvas(env, spec.id, fn)}
+        remove={() => removeCanvas(env, spec.id)}
+        setCells={(kx, ky, x, y) => {
+          // Only numbers typed in the sheet move; a point computed by a formula stays put.
+          const raw = (k: string) => env.sheet.cells[k]?.raw ?? '';
+          // A complex number lives in one cell: it is written back as a+bi.
+          if (kx === ky) {
+            if (!raw(kx).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: kx, raw: String(complexValue({ re: x, im: y })) });
+            return;
+          }
+          if (!raw(kx).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: kx, raw: String(x) });
+          if (!raw(ky).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: ky, raw: String(y) });
+        }}
+        setCell={(key, raw) => {
+          if ((env.sheet.cells[key]?.raw ?? '').startsWith('=')) return false;
+          env.edit({ type: 'setCell', sheetId: env.sheet.id, key, raw });
+          return true;
+        }}
+        writeCells={(cells) => void writeCells(env, cells)}
+        selection={env.selection}
+        activeKey={env.activeKey}
+        sideAlways={sideAlways}
+        onGrab={onGrab}
+        grow={grow}
+      />
+    </Suspense>
   );
 }
 

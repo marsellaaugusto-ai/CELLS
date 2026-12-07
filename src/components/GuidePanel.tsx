@@ -19,7 +19,7 @@ export function GuidePanel(p: PanelProps) {
                 <b>{ex.title}</b>
                 <p>{ex.about}</p>
               </div>
-              <button type="button" className="pill" onClick={() => p.openExample(ex.build())}>
+              <button type="button" className="pill" onClick={() => void ex.build().then(p.openExample)}>
                 Abrir
               </button>
             </div>

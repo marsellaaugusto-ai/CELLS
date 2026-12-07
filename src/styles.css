@@ -838,3 +838,4 @@ body.moving { user-select: none; cursor: move; }
 }
 .notice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .notice.question { border-color: var(--accent); }
+.cv-loading, .eq-loading { padding: 16px; color: var(--muted); font-size: 13px; }

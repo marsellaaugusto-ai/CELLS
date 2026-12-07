@@ -9,8 +9,8 @@ import { lidCavity } from './flow';
 
 describe('examples', () => {
   for (const ex of EXAMPLES)
-    it(`${ex.title} calculates without errors${ex.id === 'cavidad' ? '' : ''}`, () => {
-      const wb = ex.build();
+    it(`${ex.title} calculates without errors${ex.id === 'cavidad' ? '' : ''}`, async () => {
+      const wb = await ex.build();
       let ev = evaluateWorkbook(wb);
       // Loops may need a few recalculations to settle, as pressing F9 in Excel.
       for (let i = 0; i < 5 && ev.iteration && !ev.iteration.converged; i++) ev = evaluateWorkbook(wb, ev.values);

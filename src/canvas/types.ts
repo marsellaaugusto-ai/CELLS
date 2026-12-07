@@ -108,6 +108,9 @@ export function newLayer(kind: LayerKind, color: number, patch: Partial<Layer> =
   }
 }
 
+/** A canvas's name: its title, or "Lienzo 2" for the second one without a title. */
+export const canvasTitle = (spec: CanvasSpec, index: number) => spec.title || `Lienzo ${index + 1}`;
+
 export function newCanvas(layers: Layer[], place: CanvasPlace = 'float'): CanvasSpec {
   return { id: newId(), axes: 'cartesian', place, layers, marks: true };
 }

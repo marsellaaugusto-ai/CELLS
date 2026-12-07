@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { EQ_ZOOM } from './eqZoom';
 import { notify } from './Notices';
 import { ContextMenu } from './ContextMenu';
 import { createPortal } from 'react-dom';
@@ -40,7 +41,6 @@ interface Props {
   setZoom?(z: number): void;
 }
 
-export const EQ_ZOOM = { min: 0.25, max: 3 };
 
 type Param = { value: number; symbol: string; label: string };
 type Formula = { name: string; symbol: string; label: string; color: { light: string; dark: string } };

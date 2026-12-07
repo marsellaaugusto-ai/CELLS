@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { Notices, notify } from './components/Notices';
 import { parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
 import { download, toCsv } from './model/csv';
@@ -25,12 +25,13 @@ import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared
 import { SheetChart } from './components/SheetChart';
 import { afterRelease } from './components/afterRelease';
 import { CanvasTab, RightPanel, SheetCanvases, saveCanvas, tabCanvases, type CanvasEnv } from './components/canvas/CanvasArea';
-import { canvasTitle } from './components/canvas/CanvasFrame';
-import type { CanvasSpec } from './canvas/types';
+import { canvasTitle, type CanvasSpec } from './canvas/types';
 import { DEFAULT_LINES, type LineOptions } from './equations/lines';
 import { exportPicture, fitZoom } from './equations/exportDiagrams';
 import { ZoomControl, clampZoom } from './components/Zoom';
-import { EquationView, EQ_ZOOM } from './components/EquationView';
+import { EQ_ZOOM } from './components/eqZoom';
+// The equation map loads when it is first shown: it doesn't weigh on opening the app.
+const EquationView = lazy(() => import('./components/EquationView').then((m) => ({ default: m.EquationView })));
 import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
 import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
@@ -982,24 +983,26 @@ export default function App() {
                 </button>
               </span>
             </div>
-            <EquationView
-              wb={wb}
-              evaluation={evaluation}
-              root={{ sheetId: sheet.id, key: activeKey }}
-              roots={eqRoots}
-              depth={eqDepth}
-              theme={theme}
-              lines={eqLines}
-              plot={eqPlot}
-              setPlot={setEqPlot}
-              sparksAll={eqSparksAll}
-              charts={eqCharts}
-              setCharts={setEqCharts}
-              onLayout={onEqLayout}
-              onSelect={(cell) => goTo(cell.sheetId, cell.key)}
-              zoom={eqZoom}
-              setZoom={setEqZoom}
-            />
+            <Suspense fallback={<p className="eq-loading">Cargando el esquema…</p>}>
+              <EquationView
+                wb={wb}
+                evaluation={evaluation}
+                root={{ sheetId: sheet.id, key: activeKey }}
+                roots={eqRoots}
+                depth={eqDepth}
+                theme={theme}
+                lines={eqLines}
+                plot={eqPlot}
+                setPlot={setEqPlot}
+                sparksAll={eqSparksAll}
+                charts={eqCharts}
+                setCharts={setEqCharts}
+                onLayout={onEqLayout}
+                onSelect={(cell) => goTo(cell.sheetId, cell.key)}
+                zoom={eqZoom}
+                setZoom={setEqZoom}
+              />
+            </Suspense>
           </section>
         )}
 

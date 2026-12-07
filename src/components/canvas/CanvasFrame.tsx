@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { notify } from '../Notices';
-import { CANVAS_PLACES, type CanvasPlace, type CanvasSpec, type Layer } from '../../canvas/types';
+import { CANVAS_PLACES, canvasTitle, type CanvasPlace, type CanvasSpec, type Layer } from '../../canvas/types';
 import { prepare, type Context, type Ready } from '../../canvas/layers';
 import { CALC_TOOLS, paramCell, sliderPos, sliderValue, type CalcKind } from '../../canvas/calcTools';
 import { constant } from '../../canvas/expr';
@@ -53,7 +53,6 @@ function readView(id: string): View | null {
   }
 }
 
-export const canvasTitle = (spec: CanvasSpec, index: number) => spec.title || `Lienzo ${index + 1}`;
 
 export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCell, writeCells, selection, activeKey, sideAlways, onGrab, grow, index }: Props) {
   const [view, setViewState] = useState<View>(() => readView(spec.id) ?? DEFAULT_VIEW);
