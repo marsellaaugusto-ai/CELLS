@@ -187,12 +187,29 @@ function landingSide(sym, glyphs, fromX) {
     (g) => g.right > sym.left + 1 && g.left < sym.right - 1 && g.top < sym.top - 2,
   );
   if (!above) return { side: "top" };
-  const rightY = sideRunY(sym, glyphs, "right");
-  const leftY = sideRunY(sym, glyphs, "left");
   const preferRight = fromX >= (sym.left + sym.right) / 2;
-  if (rightY !== null && (preferRight || leftY === null)) return { side: "right", y: rightY };
+  // First a run that touches nothing; failing that (a fraction inside parentheses, a bracket
+  // around a matrix), one that crosses only the tall delimiters around the symbol: crossing a
+  // parenthesis hides much less than landing from above across a numerator.
+  const strictRight = sideRunY(sym, glyphs, "right");
+  const strictLeft = sideRunY(sym, glyphs, "left");
+  if (strictRight !== null && (preferRight || strictLeft === null)) return { side: "right", y: strictRight };
+  if (strictLeft !== null) return { side: "left", y: strictLeft };
+  // Through a delimiter, from the side where the run inside the formula is shorter.
+  const open = glyphs.filter((g) => !isTallDelimiter(g, sym));
+  const rightY = sideRunY(sym, open, "right");
+  const leftY = sideRunY(sym, open, "left");
+  const ink = union(glyphs) || sym;
+  const rightShorter = ink.right - sym.right <= sym.left - ink.left;
+  if (rightY !== null && (rightShorter || leftY === null)) return { side: "right", y: rightY };
   if (leftY !== null) return { side: "left", y: leftY };
   return { side: "top" };
+}
+
+// A parenthesis, bracket or bar sized to what it encloses: much taller than the symbol, and narrow.
+function isTallDelimiter(g, sym) {
+  const h = g.bottom - g.top;
+  return h > 1.6 * (sym.bottom - sym.top) && g.right - g.left < 0.5 * h;
 }
 
 // Is the notebook around `el` dark? Walk up the ancestors, crossing shadow
@@ -1116,6 +1133,22 @@ async function render({ model, el }) {
         const xs = [stems[src].x, ...laneXs, landing.x];
         arrows.push({ src, dst, row: rowOf[src], xs, landing });
       }
+    }
+    // Side landings on the same formula and side drop on lanes of their own, the lower landing
+    // further out, so their vertical runs neither merge into one line nor cross.
+    const sideGroups = {};
+    for (const a of arrows) {
+      if (a.landing.side === "top") continue;
+      (sideGroups[`${a.dst}|${a.landing.side}`] ||= []).push(a);
+    }
+    for (const group of Object.values(sideGroups)) {
+      if (group.length < 2) continue;
+      group.sort((p, q) => p.landing.tip.y - q.landing.tip.y);
+      group.forEach((a, k) => {
+        const out = a.landing.side === "right" ? 1 : -1;
+        a.landing.x += out * k * (NEAR_X + 2);
+        a.xs[a.xs.length - 1] = a.landing.x;
+      });
     }
     blocks = newBlocks;
 
