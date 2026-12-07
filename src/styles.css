@@ -841,3 +841,26 @@ body.moving { user-select: none; cursor: move; }
 .notice > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .notice.question { border-color: var(--accent); }
 .cv-loading, .eq-loading { padding: 16px; color: var(--muted); font-size: 13px; }
+
+/* The formula assistant: functions to choose, or the arguments of the call being typed. */
+.fx-assist {
+  position: fixed;
+  z-index: 60;
+  max-width: 360px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.35));
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  font-size: 13px;
+  padding: 4px;
+}
+.fx-item { padding: 5px 8px; border-radius: 5px; cursor: pointer; }
+.fx-item.on { background: var(--well); }
+.fx-name { font-family: var(--mono); font-weight: 600; }
+.fx-args { font-family: var(--mono); color: var(--muted); margin-left: 2px; }
+.fx-help { color: var(--muted); font-size: 12px; margin-top: 2px; white-space: normal; }
+.fx-keys { color: var(--muted); font-size: 11px; padding: 4px 8px 2px; border-top: 1px solid var(--line, rgba(127, 127, 127, 0.2)); margin-top: 2px; }
+.fx-sig { padding: 6px 10px; font-family: var(--mono); }
+.fx-sig .fx-help { font-family: inherit; }
+.fx-arg.on { font-weight: 700; color: var(--mode, var(--text)); text-decoration: underline; }

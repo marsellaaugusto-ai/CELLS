@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useFormulaAssist } from './components/FormulaAssist';
 import { Notices, notify } from './components/Notices';
 import { parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
 import { download, toCsv } from './model/csv';
@@ -506,6 +507,7 @@ export default function App() {
   // The formula bar's draft, read by its blur and by a click on another cell (both can come
   // before React shows the latest state).
   const draftRef = useRef<{ text: string; key: string; sheetId: string } | null>(null);
+  const barInput = useRef<HTMLInputElement>(null);
   const saveDraft = () => {
     const d = draftRef.current;
     draftRef.current = null;
@@ -711,6 +713,11 @@ export default function App() {
   const spillAnchor = activeRaw === '' ? spilled.get(activeKey) : evaluation.spills[sheet.id]?.[activeKey] ? activeKey : undefined;
   const spillArea = spillAnchor ? spillRect(spillAnchor, evaluation.spills[sheet.id][spillAnchor]) : null;
   const ghostFormula = spillAnchor && spillAnchor !== activeKey && formulaDraft === null ? sheet.cells[spillAnchor]?.raw : undefined;
+  const typeInBar = (text: string) => {
+    setFormulaDraft(text);
+    draftRef.current = { text, key: activeKey, sheetId: sheet.id };
+  };
+  const barAssist = useFormulaAssist(barInput, ghostFormula ?? formulaValue, typeInBar);
 
   return (
     <div className={`app${panelOpen ? '' : ' panel-hidden'}`} data-spacing={show.spacing} style={appStyle}>
@@ -790,21 +797,21 @@ export default function App() {
             <span className="addr" title="Celda o rango seleccionado">{rectLabel(rect)}</span>
             <span className="fx" aria-hidden="true">fx</span>
             <input
+              ref={barInput}
               aria-label={`Contenido de ${activeKey}`}
               value={ghostFormula ?? formulaValue}
               className={ghostFormula ? 'spilled' : undefined}
               title={ghostFormula ? `Parte de la matriz que escribe ${spillAnchor}. Para cambiarla, editá ${spillAnchor}.` : undefined}
               placeholder="Escribí un valor o una fórmula que empiece con ="
               onFocus={() => ghostFormula && setFormulaDraft('')}
-              onChange={(e) => {
-                setFormulaDraft(e.target.value);
-                draftRef.current = { text: e.target.value, key: activeKey, sheetId: sheet.id };
-              }}
+              onChange={(e) => typeInBar(e.target.value)}
+              onSelect={barAssist.onSelect}
               onBlur={() => {
                 saveDraft();
                 setFormulaDraft(null);
               }}
               onKeyDown={(e) => {
+                if (barAssist.onKeyDown(e)) return;
                 // Enter saves, Escape drops the draft; either way the keyboard goes back to the sheet.
                 if (e.key === 'Escape') draftRef.current = null;
                 if (e.key === 'Enter' || e.key === 'Escape') {
@@ -814,6 +821,7 @@ export default function App() {
                 }
               }}
             />
+            {barAssist.popup}
             <button
               type="button"
               className="nt-toggle"

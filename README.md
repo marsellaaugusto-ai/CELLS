@@ -14,6 +14,9 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
 - Hojas largas fluidas: solo se dibujan las filas a la vista.
 - Más de 250 funciones. Acepta nombres en español (`SUMA`, `SI`, `BUSCARV`…) o en inglés, y `;` o `,` como separador.
   En las fórmulas en español la coma decimal vale como en Excel: `=REDONDEAR(2,345;2)`, `=A1*1,5`.
+- **Autocompletar**: al escribir `=SU` aparecen las funciones que empiezan así, con sus argumentos en español
+  (`SUMA(número1; [número2]; …)`); ↑ ↓ eligen, Tab o Enter la escriben. Dentro de una función se ve cuál argumento
+  se está escribiendo. Funciona en la celda y en la barra de fórmula.
 - Referencias a otras hojas (`'Hoja 2'!A1`) y errores explicados al pasar el mouse.
 - **Cálculo iterativo**: las fórmulas que dependen de sí mismas (una placa donde cada temperatura es el
   promedio de sus vecinas) se resuelven iterando hasta que convergen, como en Excel. Se configura en
@@ -278,7 +281,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 
 | Carpeta | Contenido |
 |---|---|
-| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), álgebra lineal (`linalg.ts`, `matrixFunctions.ts`, descomposiciones en `decompositions.ts`, Gauss paso a paso en `gaussSteps.ts`, vectores y Aᵏx en `vectors.ts`), números complejos (`complex.ts`, `complexFunctions.ts`), cónicas (`conics.ts`), sistemas por Rouché–Frobenius (`systems.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
+| `src/engine` | Motor de fórmulas, traducción del español, catálogo de funciones con sus argumentos (`functionCatalog.ts`), formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), álgebra lineal (`linalg.ts`, `matrixFunctions.ts`, descomposiciones en `decompositions.ts`, Gauss paso a paso en `gaussSteps.ts`, vectores y Aᵏx en `vectors.ts`), números complejos (`complex.ts`, `complexFunctions.ts`), cónicas (`conics.ts`), sistemas por Rouché–Frobenius (`systems.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
 | `src/examples` | Los ejemplos de la Guía, uno por archivo (ver su README) |
 | `src/state` | Cambios al libro (insertar, formatear, ordenar, pegar…) |
 | `src/io` | Abrir y guardar archivos de Excel |

@@ -6,6 +6,7 @@ import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/ad
 import type { CellFormat, Sheet, Value } from '../model/types';
 import { isError } from '../model/types';
 import { fitGeneral, formatValue } from '../engine/format';
+import { useFormulaAssist } from './FormulaAssist';
 import { openLink } from '../model/csv';
 import { ensureFont, fontStack } from '../model/fonts';
 import { cellLook, richRunLook, type ThemeName } from './cellStyle';
@@ -603,6 +604,7 @@ function CellEditor({ initial, options, actions, api, typed }: { initial: string
   const done = useRef(false);
   const textRef = useRef(text);
   textRef.current = text;
+  const assist = useFormulaAssist(input, text, setText);
   const finish = (move: Move) => {
     if (done.current) return;
     done.current = true;
@@ -649,10 +651,12 @@ function CellEditor({ initial, options, actions, api, typed }: { initial: string
       aria-label="Editar celda"
       value={text}
       onChange={(e) => setText(e.target.value)}
+      onSelect={assist.onSelect}
       // Saved once the press that took the focus is released, so the button pressed still gets its click.
       onBlur={() => afterRelease(() => finish('none'))}
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
+        if (assist.onKeyDown(e)) return;
         if (e.key === 'Enter') { e.preventDefault(); finish(e.shiftKey ? 'up' : 'down'); }
         else if (e.key === 'Tab') { e.preventDefault(); finish(e.shiftKey ? 'left' : 'right'); }
         else if (e.key === 'Escape') { e.preventDefault(); done.current = true; actions.cancelEdit(); }
@@ -663,6 +667,7 @@ function CellEditor({ initial, options, actions, api, typed }: { initial: string
         }
       }}
     />
+    {assist.popup}
     </>
   );
 }

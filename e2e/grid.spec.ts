@@ -94,3 +94,32 @@ test('the formula bar: Enter saves, Escape drops the draft', async ({ page }) =>
   expect(await shown(page, 'B1')).toBe('86');
   expect(problems).toEqual([]);
 });
+
+test('formula autocomplete: suggests, writes the name and shows the arguments', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await cell(page, 'A1').click();
+  await page.keyboard.type('4');
+  await page.keyboard.press('Enter');
+  await cell(page, 'B1').click();
+  await page.keyboard.type('=rai');
+  const list = page.getByRole('listbox', { name: 'Funciones' });
+  await expect(list).toContainText('RAIZ(número)');
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Editar celda')).toHaveValue('=RAIZ(');
+  await expect(page.getByRole('tooltip')).toContainText('RAIZ(número)');
+  // Esc closes the help first, and the edit stays open.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await page.keyboard.type('A1)');
+  await page.keyboard.press('Enter');
+  await expect(cell(page, 'B1')).toHaveText('2');
+  // A click on a suggestion writes it too.
+  await cell(page, 'C1').click();
+  await page.keyboard.type('=1+ab');
+  await list.getByRole('option', { name: /ABS/ }).click();
+  await page.keyboard.type('-3)');
+  await page.keyboard.press('Enter');
+  await expect(cell(page, 'C1')).toHaveText('4');
+  expect(problems).toEqual([]);
+});
