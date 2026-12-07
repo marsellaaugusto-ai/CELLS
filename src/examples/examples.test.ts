@@ -83,3 +83,23 @@ describe('the function canvas example', () => {
     for (const c of sheet.layout!.canvases!) for (const l of c.layers) expect(prepare(ctx, l).kind).not.toBe('error');
   });
 });
+
+describe('the complex numbers example', () => {
+  it('computes the operations, CCR and the roots, and draws them', async () => {
+    const { complexNumbers } = await import('./complex');
+    const { prepare } = await import('../canvas/layers');
+    const wb = complexNumbers();
+    const ev = evaluateWorkbook(wb);
+    const sheet = wb.sheets[0];
+    const v = ev.values[sheet.id];
+    expect([v.B9, v.B10, v.B11, v.B12]).toEqual(['4+i', '5-i', '0.5+2.5i', '3-2i']);
+    expect([v.B19, v.B20]).toEqual([5, 0]);
+    expect(v.B30).toBeTruthy(); // five roots spill down from B26
+    expect(v.B31).toBeUndefined();
+    const ctx = { wb, sheetId: sheet.id, values: v, computed: ev.values, spills: ev.spills };
+    const ready = sheet.layout!.canvases!.flatMap((c) => c.layers.map((l) => prepare(ctx, l)));
+    expect(ready.map((r) => r.kind)).toEqual(['complex', 'complex', 'complex']);
+    const roots = ready[2];
+    expect(roots.kind === 'complex' && roots.points.length === 5 && roots.polygon).toBe(true);
+  });
+});

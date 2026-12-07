@@ -5,6 +5,7 @@
 import { parseKey, toKey } from '../model/address';
 import type { Value } from '../model/types';
 import { parseRange } from '../model/charts';
+import { complexLabel, parseComplex } from '../engine/complex';
 
 type F = (x: number) => number;
 
@@ -136,6 +137,38 @@ export function readPoints(values: Record<string, Value>, range: string | undefi
     if (Number.isFinite(x) && Number.isFinite(y)) out.push({ x, y, kx, ky });
   }
   return out;
+}
+
+export interface ComplexPoint extends SheetPoint {
+  /** Short, for labels: "3+2i", "−1,442+0,4684i". */
+  text: string;
+}
+
+/** Every complex number in a range (any shape), as points of the Argand plane; kx = ky is its cell. */
+export function readComplex(values: Record<string, Value>, range: string | undefined): ComplexPoint[] {
+  const rect = range ? parseRange(range) : null;
+  if (!rect) return [];
+  const out: ComplexPoint[] = [];
+  for (let r = rect.r0; r <= rect.r1; r++)
+    for (let c = rect.c0; c <= rect.c1; c++) {
+      const key = toKey(r, c);
+      const z = values[key] === '' || values[key] === null || values[key] === undefined ? null : parseComplex(values[key]);
+      if (z) out.push({ x: z.re, y: z.im, kx: key, ky: key, text: complexLabel(z) });
+    }
+  return out;
+}
+
+/**
+ * Whether the numbers are the vertices of a regular polygon centred at the origin (the n-th roots
+ * of something): same modulus, angles evenly spaced.
+ */
+export function isRegularPolygon(ps: { x: number; y: number }[]): boolean {
+  if (ps.length < 3) return false;
+  const r = Math.hypot(ps[0].x, ps[0].y);
+  if (r < 1e-12 || ps.some((p) => Math.abs(Math.hypot(p.x, p.y) - r) > 1e-6 * r)) return false;
+  const angles = ps.map((p) => Math.atan2(p.y, p.x)).sort((a, b) => a - b);
+  const step = (2 * Math.PI) / ps.length;
+  return angles.every((a, i) => i === 0 || Math.abs(a - angles[i - 1] - step) < 1e-6);
 }
 
 export interface VectorsInfo {

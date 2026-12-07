@@ -5,7 +5,7 @@ import type { Workbook, Value } from '../model/types';
 import type { Spills } from '../engine/spill';
 import { buildDag } from '../equations/dag';
 import { constant, tryCompile } from './expr';
-import { cellRef, conicInfo, readMatrix, readPoints, type ConicInfo, type SheetPoint } from './analysis';
+import { cellRef, conicInfo, isRegularPolygon, readComplex, readMatrix, readPoints, type ComplexPoint, type ConicInfo, type SheetPoint } from './analysis';
 import { conicForm } from './plane';
 import { classify, type SystemInfo } from '../engine/systems';
 import type { Layer } from './types';
@@ -15,6 +15,8 @@ export type Ready =
   | { kind: 'curve'; layer: Layer; fx: (t: number) => number; fy: (t: number) => number; t0: number; t1: number }
   | { kind: 'implicit'; layer: Layer; F: (x: number, y: number) => number; conic?: ConicInfo }
   | { kind: 'points'; layer: Layer; points: SheetPoint[]; vectors: boolean }
+  /** Complex numbers on the Argand plane; `polygon` when they are the vertices of a regular n-gon (roots). */
+  | { kind: 'complex'; layer: Layer; points: ComplexPoint[]; polygon: boolean }
   /** A 2×2 matrix acting on the plane; `columns` are A·e₁ and A·e₂ with their cells. */
   | { kind: 'transform'; layer: Layer; m: number[][]; columns: SheetPoint[] }
   /** Lines a·x + b·y = c, one per row, and what Rouché–Frobenius says about them. */
@@ -103,6 +105,11 @@ export function prepare(ctx: Context, layer: Layer): Ready {
       if (m[0].length !== 3) return { kind: 'error', layer, message: `Para dibujarlo cada fila tiene tres números, a·x + b·y = c (${layer.range} tiene ${m[0].length} columnas).` };
       if (!m.flat().every(Number.isFinite)) return { kind: 'error', layer, message: `Hay celdas sin número en ${layer.range}.` };
       return { kind: 'lines', layer, rows: m, info: classify(m) };
+    }
+    case 'complex': {
+      if (!layer.range) return { kind: 'error', layer, message: 'Elegí un rango con números complejos: 3+2i, -i, 4…' };
+      const points = readComplex(ctx.values, layer.range);
+      return points.length ? { kind: 'complex', layer, points, polygon: isRegularPolygon(points) } : { kind: 'error', layer, message: `No hay números complejos en ${layer.range} (se escriben como 3+2i).` };
     }
     case 'points':
     case 'vectors': {

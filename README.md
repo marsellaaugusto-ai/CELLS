@@ -162,6 +162,7 @@ Un plano donde se dibujan, leyendo de la hoja:
 - **La cónica de una matriz 3×3** M: [x y 1]·M·[x y 1]ᵀ = 0, con su tipo (por Δ = det M y δ), centro, giro de los ejes, semiejes y ecuación reducida.
 - **La transformación de una matriz 2×2** A: la cuadrícula del plano deformada, el cuadrado unidad (pasa a tener área |det A|), el círculo unidad convertido en elipse, las direcciones de los autovectores y Aî, Aĵ (las columnas), que se arrastran para cambiar la matriz. Al lado dice qué hace: rotación, reflexión, cizalla, escala, estiramiento según sus autovectores, o si aplasta el plano.
 - **Un sistema de ecuaciones**: cada fila a b c es la recta a·x + b·y = c; se marca la solución y se lo clasifica por Rouché–Frobenius.
+- **Números complejos** en el plano de Argand (ejes Re e Im): un rango con 3+2i, -i, 4… se dibuja como flechas desde 0, con su módulo, argumento, forma polar y CCR al lado; si son las raíces n-ésimas de un número se unen en su polígono regular. Arrastrar uno escribe a+bi en su celda.
 - **Puntos** (un rango de dos columnas) y **vectores** (las columnas de una matriz de dos filas), con módulos, ángulo y det [u v]. Arrastrar un punto escribe en sus celdas; los que vienen de una fórmula no se mueven.
 - **La hoja es la función**: una celda hace de x y otra da y; el lienzo recalcula la cadena de fórmulas para cada x.
 
@@ -170,6 +171,17 @@ Al lado de cada capa se leen sus datos en la parte visible: raíces, máximos y 
 Se crea desde **Gráficos → Nuevo lienzo**: con una matriz 3×3 seleccionada abre su cónica; con una 2×2, su transformación; con filas de tres números, el sistema; con una de dos filas, sus vectores.
 
 En la hoja también están **TIPO.CONICA**, **CENTRO.CONICA** y **CONICA.REDUCIDA** (de la matriz 3×3 de una cónica), y **CLASIFICAR.SISTEMA** y **RESOLVER.SISTEMA** (de A y b, o de la matriz ampliada [A | b]). Con **clic derecho** (o ⋯) se elige dónde verlo: **flotando** sobre la hoja, como **carta a la derecha**, en el **panel derecho** (se pliega y se ensancha como el izquierdo) o en una **pestaña** propia junto a las hojas. Los lienzos se guardan en la hoja; la parte del plano en vista y la posición de los flotantes son de cada persona.
+
+## Números complejos
+
+Se escriben como en Excel: `3+2i`, `1-i`, `-i`, `0.5-2j`. Funciones (nombres de Excel en español):
+
+- **CCR** (coeficiente conjunto real): `CCR(a+bi) = a + b`, porque a + (bi)/i = a + b. Igual en los dos idiomas.
+- **COMPLEJO**, **IM.REAL**, **IMAGINARIO**, **IM.ABS** (módulo), **IM.ANGULO** (argumento en radianes), **IM.CONJUGADA**.
+- **IM.SUM**, **IM.SUSTR**, **IM.PRODUCT**, **IM.DIV**, **IM.POT** (De Moivre), **IM.RAIZ2**, **IM.EXP**, **IM.LN**, **IM.SENO**, **IM.COS**.
+- Para el plano de Argand: **IM.RAICES**(z; n) da las n raíces en una columna (un polígono regular), **IM.POLAR** escribe r∠θ°, y **COMPLEJO.POLAR**(r; θ; [en grados]) vuelve a la forma binómica.
+
+Un resultado sin parte imaginaria es un número (IM.POT("i";2) da −1), y los autovalores complejos de AUTOVALORES se escriben igual.
 
 ## Usarla con un link de claude.ai
 
@@ -209,7 +221,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 
 | Carpeta | Contenido |
 |---|---|
-| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), álgebra lineal (`linalg.ts`, `matrixFunctions.ts`), cónicas (`conics.ts`), sistemas por Rouché–Frobenius (`systems.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
+| `src/engine` | Motor de fórmulas, traducción del español, formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), álgebra lineal (`linalg.ts`, `matrixFunctions.ts`), números complejos (`complex.ts`, `complexFunctions.ts`), cónicas (`conics.ts`), sistemas por Rouché–Frobenius (`systems.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
 | `src/examples` | Los ejemplos de la Guía, uno por archivo (ver su README) |
 | `src/state` | Cambios al libro (insertar, formatear, ordenar, pegar…) |
 | `src/io` | Abrir y guardar archivos de Excel |

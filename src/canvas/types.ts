@@ -13,7 +13,7 @@ export const CANVAS_PLACES: { id: CanvasPlace; label: string }[] = [
 
 export type Axes = 'cartesian' | 'polar';
 
-export type LayerKind = 'function' | 'polar' | 'parametric' | 'implicit' | 'conic' | 'transform' | 'system' | 'points' | 'vectors' | 'sheet';
+export type LayerKind = 'function' | 'polar' | 'parametric' | 'implicit' | 'conic' | 'transform' | 'system' | 'complex' | 'points' | 'vectors' | 'sheet';
 
 export interface Layer {
   id: string;
@@ -55,6 +55,7 @@ export const LAYER_KINDS: { id: LayerKind; label: string; hint: string }[] = [
   { id: 'conic', label: 'Cónica (matriz 3×3)', hint: '[x y 1]·M·[x y 1]ᵀ = 0' },
   { id: 'transform', label: 'Transformación (matriz 2×2)', hint: 'la cuadrícula, el cuadrado y el círculo unidad transformados' },
   { id: 'system', label: 'Sistema de ecuaciones', hint: 'filas a b c: cada una es la recta a·x + b·y = c' },
+  { id: 'complex', label: 'Números complejos', hint: 'un rango con 3+2i, -i, 4… en el plano de Argand' },
   { id: 'points', label: 'Puntos', hint: 'un rango de dos columnas (x, y)' },
   { id: 'vectors', label: 'Vectores', hint: 'las columnas de una matriz de dos filas' },
   { id: 'sheet', label: 'De la hoja', hint: 'una celda es x y otra da y' },

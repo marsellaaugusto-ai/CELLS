@@ -551,6 +551,23 @@ const FUNCTION_GROUPS: { title: string; items: { name: string; help: string }[] 
       { name: 'RESOLVER.SISTEMA', help: 'La solución de A·x = b en una columna (con parámetros libres, la que los pone en 0)' },
     ],
   },
+  {
+    title: 'Números complejos',
+    items: [
+      { name: 'CCR', help: 'Coeficiente conjunto real: CCR(a+bi) = a + b, porque a + (bi)/i = a + b' },
+      { name: 'COMPLEJO', help: 'COMPLEJO(a; b) escribe a+bi. Los complejos se escriben como en Excel: 3+2i, -i, 0.5-2j' },
+      { name: 'IM.REAL', help: 'Parte real; IMAGINARIO da la parte imaginaria' },
+      { name: 'IM.ABS', help: 'Módulo |z| = √(a² + b²)' },
+      { name: 'IM.ANGULO', help: 'Argumento de z en radianes (con GRADOS, en grados)' },
+      { name: 'IM.CONJUGADA', help: 'Conjugado: a − bi' },
+      { name: 'IM.SUM', help: 'Suma; también IM.SUSTR, IM.PRODUCT, IM.DIV' },
+      { name: 'IM.POT', help: 'Potencia zⁿ (De Moivre); IM.RAIZ2 es la raíz cuadrada principal' },
+      { name: 'IM.RAICES', help: 'Las n raíces n-ésimas de z en una columna: los vértices de un polígono regular' },
+      { name: 'IM.POLAR', help: 'Forma polar r∠θ° (módulo y argumento en grados)' },
+      { name: 'COMPLEJO.POLAR', help: 'De polar a binómica: COMPLEJO.POLAR(r; θ; [VERDADERO si θ está en grados])' },
+      { name: 'IM.EXP', help: 'e^z; también IM.LN, IM.SENO, IM.COS' },
+    ],
+  },
 ];
 
 export function FormulasPanel(p: PanelProps) {

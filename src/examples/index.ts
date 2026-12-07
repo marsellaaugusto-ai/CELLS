@@ -7,6 +7,7 @@ import { coffeeCooling } from './cooling';
 import { numberTable } from './numbers';
 import { linearAlgebra } from './linear';
 import { functionCanvas } from './canvas';
+import { complexNumbers } from './complex';
 
 // The examples offered in the Guía panel. Each opens as a new workbook of its own.
 // They are kept small (a few hundred cells in a loop at most) so a modest computer runs them.
@@ -84,6 +85,13 @@ export const EXAMPLES: Example[] = [
     subject: 'Cálculo y álgebra lineal',
     about: 'Una parábola con su recta tangente, la cónica de una matriz, dos vectores y una rosa polar, dibujados desde la hoja.',
     build: functionCanvas,
+  },
+  {
+    id: 'complejos',
+    title: 'Números complejos',
+    subject: 'Álgebra',
+    about: 'Suma, producto, módulo, argumento, forma polar y CCR en el plano de Argand, y las raíces n-ésimas como un polígono regular.',
+    build: complexNumbers,
   },
   {
     id: 'inventario',

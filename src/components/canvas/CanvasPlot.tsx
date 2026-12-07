@@ -27,7 +27,7 @@ interface Props {
 
 const fmt = (v: number, step: number) => tickLabel(+v.toPrecision(12), step / 100);
 
-function Grid({ view, box, axes }: { view: View; box: Box; axes: Axes }) {
+function Grid({ view, box, axes, argand }: { view: View; box: Box; axes: Axes; /** Name the axes Re and Im. */ argand?: boolean }) {
   const step = gridStep(view.ppu);
   const { x0, x1, y0, y1 } = bounds(view, box);
   const [ox, oy] = toPx(view, box, 0, 0);
@@ -64,6 +64,11 @@ function Grid({ view, box, axes }: { view: View; box: Box; axes: Axes }) {
       if (a % 30 === 0 && a !== 0 && L > 40) labels.push(<text key={`ta${a}`} x={ox + (L + 10) * Math.cos(t)} y={oy - (L + 10) * Math.sin(t) + 4} textAnchor="middle">{a}°</text>);
     }
   }
+  if (argand) {
+    // On the Argand plane the axes are the real and the imaginary parts.
+    labels.push(<text key="re" x={box.w - 8} y={Math.min(box.h - 6, Math.max(14, oy - 6))} textAnchor="end" className="cv-axis-name">Re</text>);
+    labels.push(<text key="im" x={Math.min(box.w - 20, Math.max(8, ox + 6))} y={14} className="cv-axis-name">Im</text>);
+  }
   return (
     <g>
       {lines}
@@ -88,6 +93,17 @@ function Arrow({ a, b, color }: { a: [number, number]; b: [number, number]; colo
 }
 
 const DASHES = ['', '7 4', '2 4', '10 3 2 3'];
+
+/** A label beside a point, flipped to the other side near the right or top edge so it stays in view. */
+function Tag({ at, box, color, text }: { at: [number, number]; box: Box; color: string; text: string }) {
+  const left = at[0] > box.w - 8 - text.length * 7.5;
+  const below = at[1] < 22;
+  return (
+    <text x={at[0] + (left ? -8 : 8)} y={at[1] + (below ? 20 : -8)} textAnchor={left ? 'end' : 'start'} className="cv-tag" fill={color}>
+      {text}
+    </text>
+  );
+}
 
 /**
  * A 2×2 matrix acting on the plane: the image of the unit grid, of the unit square (its area is
@@ -132,7 +148,7 @@ function TransformLayer({ r, view, box, onDragStart }: { r: Extract<Ready, { kin
       {tips.map((p) => (
         <g key={p.kx}>
           <Arrow a={o} b={p.px} color={color} />
-          <text x={p.px[0] + 8} y={p.px[1] - 8} className="cv-tag" fill={color}>{p.name}</text>
+          <Tag at={p.px} box={box} color={color} text={p.name} />
           <circle cx={p.px[0]} cy={p.px[1]} r={8} fill="transparent" className="cv-handle" onPointerDown={(e) => onDragStart(e, p.kx, p.ky)}>
             <title>{p.name} = ({+p.x.toPrecision(5)}; {+p.y.toPrecision(5)}) · columna {p.kx}:{p.ky} · arrastrá para cambiar la matriz</title>
           </circle>
@@ -169,6 +185,26 @@ function Layer({ r, view, box, onDragStart }: { r: Ready; view: View; box: Box; 
           ))}
         </g>
       );
+    case 'complex': {
+      // The Argand plane: each z as an arrow from 0, with its value; roots joined as their polygon.
+      const o = toPx(view, box, 0, 0);
+      const pts = r.points.map((p) => ({ ...p, px: toPx(view, box, p.x, p.y) }));
+      const ring = [...pts].sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
+      return (
+        <g>
+          {r.polygon && <polygon points={ring.map((p) => p.px.join(',')).join(' ')} fill={color} opacity={0.12} stroke={color} strokeDasharray="5 4" />}
+          {pts.map((p) => (
+            <g key={p.kx}>
+              <Arrow a={o} b={p.px} color={color} />
+              <Tag at={p.px} box={box} color={color} text={p.text} />
+              <circle cx={p.px[0]} cy={p.px[1]} r={8} fill="transparent" className="cv-handle" onPointerDown={(e) => onDragStart(e, p.kx, p.ky)}>
+                <title>{p.kx}: z = {p.text} · |z| = {+Math.hypot(p.x, p.y).toPrecision(5)} · arrastrá para cambiarlo</title>
+              </circle>
+            </g>
+          ))}
+        </g>
+      );
+    }
     case 'points': {
       const o = toPx(view, box, 0, 0);
       const pts = r.points.map((p) => ({ ...p, px: toPx(view, box, p.x, p.y) }));
@@ -317,7 +353,7 @@ export function CanvasPlot({ ready, axes, view, setView, marks, onMovePoint, onB
           onDoubleClick={onFit}
         >
           <rect width={box.w} height={box.h} className="cv-bg" />
-          <Grid view={view} box={box} axes={axes} />
+          <Grid view={view} box={box} axes={axes} argand={ready.some((r) => r.kind === 'complex' && !r.layer.hidden)} />
           {drawn}
           {marks.map((m, i) => {
             const [px, py] = toPx(view, box, m.x, m.y);

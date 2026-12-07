@@ -6,6 +6,7 @@ import type { CanvasPlace, CanvasSpec } from '../../canvas/types';
 import type { Context } from '../../canvas/layers';
 import { CanvasFrame } from './CanvasFrame';
 import { FloatingCanvas } from './FloatingCanvas';
+import { complexValue } from '../../engine/complex';
 
 // Where canvases show around the sheet: floating over it, as cards to its right, in the right
 // panel, or in a tab of their own. Each canvas says where it goes (spec.place); a right click on
@@ -58,6 +59,11 @@ function Frame({ env, ctx, spec, place, sideAlways, onGrab }: { env: CanvasEnv; 
       setCells={(kx, ky, x, y) => {
         // Only numbers typed in the sheet move; a point computed by a formula stays put.
         const raw = (k: string) => env.sheet.cells[k]?.raw ?? '';
+        // A complex number lives in one cell: it is written back as a+bi.
+        if (kx === ky) {
+          if (!raw(kx).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: kx, raw: String(complexValue({ re: x, im: y })) });
+          return;
+        }
         if (!raw(kx).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: kx, raw: String(x) });
         if (!raw(ky).startsWith('=')) env.edit({ type: 'setCell', sheetId: env.sheet.id, key: ky, raw: String(y) });
       }}

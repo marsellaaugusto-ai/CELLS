@@ -105,6 +105,27 @@ export function formulaTex(tree: Node, w: TexWriter): string {
           case 'ISORTHOGONAL': return `\\text{¿}${base(args[0])}^{\\mathsf{T}} ${go(args[0])} = \\boldsymbol{I}\\text{?}`;
           case 'ISDIAGONALIZABLE': return `\\text{¿}${go(args[0])} \\text{ diagonalizable?}`;
           case 'ISPOSDEF': return `\\text{¿}${go(args[0])} \\succ 0\\text{?}`;
+          // Complex numbers, as written in a course: Re z, Im z, |z|, arg z, z̄, e^z…
+          case 'COMPLEX': return `${wrap(args[0])} + ${wrap(args[1] ?? { t: 'num', v: 0 } as Node)}\\,i`;
+          case 'IMREAL': return `\\operatorname{Re}\\left(${go(args[0])}\\right)`;
+          case 'IMAGINARY': return `\\operatorname{Im}\\left(${go(args[0])}\\right)`;
+          case 'IMABS': return `\\left|${go(args[0])}\\right|`;
+          case 'IMARGUMENT': return `\\arg\\left(${go(args[0])}\\right)`;
+          case 'IMCONJUGATE': return `\\overline{${go(args[0])}}`;
+          case 'IMSUM': return args.map(wrap).join(' + ');
+          case 'IMSUB': return `${wrap(args[0])} - ${wrap(args[1])}`;
+          case 'IMPRODUCT': return args.map(wrap).join(' \\cdot ');
+          case 'IMDIV': return `\\dfrac{${go(args[0])}}{${go(args[1])}}`;
+          case 'IMPOWER': return `${base(args[0])}^{${inner(args[1])}}`;
+          case 'IMSQRT': return `\\sqrt{${go(args[0])}}`;
+          case 'IMEXP': return `e^{${inner(args[0])}}`;
+          case 'IMLN': return `\\ln\\left(${go(args[0])}\\right)`;
+          case 'IMSIN': return `\\sin\\left(${go(args[0])}\\right)`;
+          case 'IMCOS': return `\\cos\\left(${go(args[0])}\\right)`;
+          case 'CCR': return `\\operatorname{CCR}\\left(${go(args[0])}\\right)`;
+          case 'IMROOTS': return `\\sqrt[${inner(args[1])}]{${go(args[0])}}`;
+          case 'IMPOLAR': return `\\left|${go(args[0])}\\right|\\angle\\arg\\left(${go(args[0])}\\right)`;
+          case 'IMFROMPOLAR': return `${wrap(args[0])}\\,e^{i\\,${inner(args[1])}}`;
           // Conics by their matrix and linear systems A·x = b.
           case 'CONICTYPE': return `\\operatorname{tipo}\\left(${go(args[0])}\\right)`;
           case 'CONICCENTER': return `\\operatorname{centro}\\left(${go(args[0])}\\right)`;

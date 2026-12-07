@@ -2,6 +2,7 @@ import FormulaParser from 'fast-formula-parser';
 import * as la from './linalg';
 import { conicInfo, CONIC_NAMES } from './conics';
 import { augment, classify, systemText } from './systems';
+import { complexValue } from './complex';
 
 // Matrix functions for the sheet, on top of linalg.ts. Those that return a matrix, a row or a
 // column (MINVERSA, AUTOVALORES, FORMA.JORDAN…) spill it into the cells beside the formula.
@@ -43,13 +44,8 @@ function run<T>(f: () => T): T {
 
 const short = (x: number) => String(Number(x.toPrecision(10)));
 
-/** A complex number as Excel writes it: 3+2i, 3-2i, 2i, -i. A real one stays a number. */
-export function complexValue(z: la.Complex): number | string {
-  if (z.im === 0) return z.re;
-  const im = Math.abs(z.im) === 1 ? '' : short(Math.abs(z.im));
-  if (z.re === 0) return `${z.im < 0 ? '-' : ''}${im}i`;
-  return `${short(z.re)}${z.im < 0 ? '-' : '+'}${im}i`;
-}
+// Complex eigenvalues are written like the IM functions write them (complex.ts).
+export { complexValue };
 
 const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 const sup = (k: number) => String(k).split('').map((d) => SUPERSCRIPT[Number(d)]).join('');
@@ -97,7 +93,7 @@ export const MATRIX_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
       return basis[0].map((_, i) => basis.map((v) => v[i][0]));
     }),
   /** Eigenvalues in a column, each as many times as its multiplicity; complex ones as text (1+2i). */
-  EIGENVALUES: (m) => run(() => column(la.eigenvalueList(matrix(m)).map(complexValue))),
+  EIGENVALUES: (m) => run(() => column(la.eigenvalueList(matrix(m)).map((z) => complexValue(z)))),
   /** Eigenvectors of the real eigenvalues, as columns (unit length), in the order of AUTOVALORES. */
   EIGENVECTORS: (m) => run(() => la.eigenvectors(matrix(m)).vectors),
   /**

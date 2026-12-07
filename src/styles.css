@@ -779,3 +779,4 @@ body.moving { user-select: none; cursor: move; }
 .cv-unit { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 3 4; opacity: 0.7; }
 .cv-eigen { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 10 5; opacity: 0.5; }
 .cv-tag { font-size: 12px; font-weight: 700; font-family: var(--sans); }
+.cv-axis-name { font-weight: 700; font-style: italic; font-size: 12px; }

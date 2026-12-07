@@ -5,6 +5,7 @@ import FormulaParser from 'fast-formula-parser';
 
 import { NUMBER_THEORY_FUNCTIONS } from './numberTheory';
 import { MATRIX_FUNCTIONS } from './matrixFunctions';
+import { COMPLEX_FUNCTIONS } from './complexFunctions';
 
 const { FormulaError } = FormulaParser;
 
@@ -493,4 +494,5 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   },
   ...NUMBER_THEORY_FUNCTIONS,
   ...MATRIX_FUNCTIONS,
+  ...COMPLEX_FUNCTIONS,
 };

@@ -4,6 +4,7 @@
 import { CONIC_NAMES, crossings, extrema, roots, vectorsInfo } from './analysis';
 import type { Ready } from './layers';
 import { transform2 } from './transform';
+import { polarText } from '../engine/complex';
 import { systemText } from '../engine/systems';
 
 export interface Mark {
@@ -70,6 +71,16 @@ export function canvasFacts(ready: Ready[], x0: number, x1: number): { marks: Ma
         if (v.angle !== undefined) facts.push({ label: 'Ángulo entre los vectores', value: `${show(v.angle)}°` });
         if (v.det !== undefined) facts.push({ label: '¿Son linealmente independientes?', value: Math.abs(v.det) > 1e-12 ? 'sí: forman una base del plano' : 'no: son paralelos' });
       } else facts.push({ label: 'Puntos', value: list(r.points.map((p) => pt(p.x, p.y))) });
+    } else if (r.kind === 'complex') {
+      for (const p of r.points.slice(0, MAX_LISTED)) {
+        const z = { re: p.x, im: p.y };
+        facts.push({
+          label: `${p.kx}: z = ${p.text}`,
+          value: `|z| = ${show(Math.hypot(p.x, p.y))} · arg z = ${show((Math.atan2(p.y, p.x) * 180) / Math.PI)}° · ${polarText(z)} · CCR = ${show(p.x + p.y)}`,
+        });
+      }
+      if (r.points.length > MAX_LISTED) facts.push({ label: 'Y además', value: `${r.points.length - MAX_LISTED} números más` });
+      if (r.polygon) facts.push({ label: 'Forman un polígono regular', value: `son las ${r.points.length} raíces ${r.points.length}-ésimas de ${show(Math.hypot(r.points[0].x, r.points[0].y) ** r.points.length)}·e^(i·${show(((Math.atan2(r.points[0].y, r.points[0].x) * r.points.length * 180) / Math.PI) % 360)}°)` });
     } else if (r.kind === 'transform') {
       const t = transform2(r.m);
       facts.push({ label: 'Qué hace', value: t.what });
@@ -123,6 +134,9 @@ export function contentBounds(ready: Ready[]): { x0: number; x1: number; y0: num
       if (r.vectors) add(0, 0);
       // Two vectors: the far corner of the parallelogram they span.
       if (r.vectors && r.points.length === 2) add(r.points[0].x + r.points[1].x, r.points[0].y + r.points[1].y);
+    } else if (r.kind === 'complex') {
+      r.points.forEach((p) => add(p.x, p.y));
+      add(0, 0);
     } else if (r.kind === 'curve') {
       for (let i = 0; i <= 400; i++) {
         const t = r.t0 + ((r.t1 - r.t0) * i) / 400;
