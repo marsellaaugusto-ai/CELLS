@@ -21,6 +21,9 @@ import { addMember, cloudStore, listMembers, removeMember, supabase } from './st
 import type { Store, StoredBook } from './storage/store';
 import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared';
 import { SheetChart } from './components/SheetChart';
+import { CanvasTab, RightPanel, SheetCanvases, saveCanvas, tabCanvases, type CanvasEnv } from './components/canvas/CanvasArea';
+import { canvasTitle } from './components/canvas/CanvasFrame';
+import type { CanvasSpec } from './canvas/types';
 import { DEFAULT_LINES, type LineOptions } from './equations/lines';
 import { exportPicture, fitZoom } from './equations/exportDiagrams';
 import { ZoomControl, clampZoom } from './components/Zoom';
@@ -271,6 +274,13 @@ export default function App() {
   const onEqLayout = useCallback((info: { crossings: number }) => setEqCrossings(info.crossings), []);
   // The sheet chart shown under the grid (charts are saved in the sheet, as in Excel and Sheets).
   const [chartId, setChartId] = useState<string | null>(null);
+  // Canvases: the one shown in its own tab (if a canvas tab is open) and the right panel's state.
+  const [canvasTab, setCanvasTab] = useState<string | null>(null);
+  const [rightOpen, setRightOpenState] = useState(() => readPref('cells:rightOpen', true));
+  const setRightOpen = (v: boolean) => {
+    setRightOpenState(v);
+    writePref('cells:rightOpen', v);
+  };
 
   const [ready, setReady] = useState(false);
   const [books, setBooks] = useState<WorkbookSummary[]>([]);
@@ -544,6 +554,16 @@ export default function App() {
     return `No se pudo enviar: ${error.message}`;
   };
 
+  const canvasEnv: CanvasEnv = { wb, sheet, evaluation, edit, selection: rectLabel(rect), activeKey };
+  const tabbed = tabCanvases(wb);
+  const openTab = tabbed.find((t) => t.spec.id === canvasTab && t.sheet.id === sheet.id);
+  /** Shows a canvas where it lives (and opens it if it was closed). */
+  const showCanvas = (spec: CanvasSpec) => {
+    saveCanvas(canvasEnv, sheet, { ...spec, closed: false });
+    if (spec.place === 'tab') setCanvasTab(spec.id);
+    if (spec.place === 'panel') setRightOpen(true);
+  };
+
   const panelProps: PanelProps = {
     wb,
     sheet,
@@ -604,6 +624,7 @@ export default function App() {
     setEqPlot,
     chartId,
     setChartId,
+    showCanvas,
     findings,
     runAudit: () => setFindings(auditWorkbook(wb, evaluation)),
     goTo,
@@ -790,6 +811,10 @@ export default function App() {
               <ZoomControl label="de la hoja" value={sheetZoom} onChange={setSheetZoom} min={SHEET_ZOOM.min} max={SHEET_ZOOM.max} />
             </span>
           </div>
+          {openTab ? (
+            <CanvasTab env={canvasEnv} spec={openTab.spec} />
+          ) : (
+          <SheetCanvases env={canvasEnv}>
           <Grid
             zoom={sheetZoom}
             setZoom={setSheetZoom}
@@ -811,6 +836,8 @@ export default function App() {
             spill={spillArea}
             matrices={matrices}
           />
+          </SheetCanvases>
+          )}
           {notationOn && <CellMathTip wb={wb} computed={evaluation.values} spills={evaluation.spills} sheet={sheet} hover={hoverCell} level={ntLevel} vars={ntVars} />}
         </section>
 
@@ -965,9 +992,12 @@ export default function App() {
                 key={s.id}
                 type="button"
                 className="tab"
-                aria-current={s.id === sheet.id ? 'page' : undefined}
+                aria-current={s.id === sheet.id && !openTab ? 'page' : undefined}
                 title="Doble clic para renombrar"
-                onClick={() => setSheetId(s.id)}
+                onClick={() => {
+                  setSheetId(s.id);
+                  setCanvasTab(null);
+                }}
                 onDoubleClick={() => setRenaming(s.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -978,6 +1008,22 @@ export default function App() {
               </button>
             ),
           )}
+          {tabbed.map(({ sheet: s, spec, index }) => (
+            <button
+              key={spec.id}
+              type="button"
+              className="tab canvas-tab"
+              aria-current={openTab?.spec.id === spec.id ? 'page' : undefined}
+              title={`Lienzo de la hoja ${s.name} · clic derecho en el lienzo para llevarlo a otro lugar`}
+              onClick={() => {
+                setSheetId(s.id);
+                setCanvasTab(spec.id);
+              }}
+            >
+              <span aria-hidden="true">∿ </span>
+              {canvasTitle(spec, index)}
+            </button>
+          ))}
           <button type="button" className="tab" aria-label="Nueva hoja" onClick={() => edit({ type: 'addSheet' })}>
             +
           </button>
@@ -1028,6 +1074,7 @@ export default function App() {
           </span>
         </div>
       </main>
+      <RightPanel env={canvasEnv} open={rightOpen} setOpen={setRightOpen} />
     </div>
   );
 }

@@ -1,0 +1,91 @@
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+
+// A canvas floating over the sheet, like a chart in Excel: moved by its title bar, resized from
+// its corner. Where it sits is each person's own and is remembered in this browser.
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const key = (id: string) => `cells:canvasFloat:${id}`;
+
+function read(id: string, index: number): Rect {
+  try {
+    const r = JSON.parse(localStorage.getItem(key(id)) ?? 'null');
+    if (r && [r.x, r.y, r.w, r.h].every(Number.isFinite)) return r;
+  } catch {
+    /* fall through */
+  }
+  return { x: 60 + index * 28, y: 40 + index * 28, w: 520, h: 380 };
+}
+
+function write(id: string, r: Rect) {
+  try {
+    localStorage.setItem(key(id), JSON.stringify(r));
+  } catch {
+    /* not remembered */
+  }
+}
+
+export function FloatingCanvas({ id, index, children }: { id: string; index: number; children(grab: (e: ReactPointerEvent) => void): ReactNode }) {
+  const [rect, setRect] = useState(() => read(id, index));
+  const el = useRef<HTMLDivElement>(null);
+  const rectRef = useRef(rect);
+  rectRef.current = rect;
+
+  // Keep it inside the sheet's area when that shrinks.
+  const clamp = (r: Rect): Rect => {
+    const host = el.current?.parentElement;
+    if (!host) return r;
+    const W = host.clientWidth, H = host.clientHeight;
+    return { ...r, x: Math.max(0, Math.min(r.x, W - 120)), y: Math.max(0, Math.min(r.y, H - 40)) };
+  };
+
+  // The size changes with the browser's resize corner; remember it.
+  useEffect(() => {
+    const node = el.current;
+    if (!node) return;
+    let t = 0;
+    const ro = new ResizeObserver(() => {
+      const w = node.offsetWidth, h = node.offsetHeight;
+      if (Math.abs(w - rectRef.current.w) < 1 && Math.abs(h - rectRef.current.h) < 1) return;
+      window.clearTimeout(t);
+      t = window.setTimeout(() => {
+        const next = { ...rectRef.current, w, h };
+        setRect(next);
+        write(id, next);
+      }, 200);
+    });
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [id]);
+
+  const grab = (e: ReactPointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('input, button')) return;
+    e.preventDefault();
+    const start = { x: e.clientX, y: e.clientY, r: rectRef.current };
+    const head = e.currentTarget as HTMLElement;
+    head.setPointerCapture(e.pointerId);
+    document.body.classList.add('moving');
+    const move = (ev: PointerEvent) => setRect(clamp({ ...start.r, x: start.r.x + ev.clientX - start.x, y: start.r.y + ev.clientY - start.y }));
+    const up = () => {
+      head.removeEventListener('pointermove', move);
+      head.removeEventListener('pointerup', up);
+      head.removeEventListener('pointercancel', up);
+      document.body.classList.remove('moving');
+      write(id, rectRef.current);
+    };
+    head.addEventListener('pointermove', move);
+    head.addEventListener('pointerup', up);
+    head.addEventListener('pointercancel', up);
+  };
+
+  return (
+    <div ref={el} className="cv-float" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
+      {children(grab)}
+    </div>
+  );
+}

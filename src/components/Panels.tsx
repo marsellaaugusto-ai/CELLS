@@ -15,6 +15,9 @@ import { Card, PlayIcon, Toggle } from './ui';
 import type { Spacing } from './Grid';
 import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
 import { LINE_STYLES, PRODUCER_COLORS, DEFAULT_LINES, type LineOptions } from '../equations/lines';
+import type { CanvasSpec } from '../canvas/types';
+import { CANVAS_PLACES } from '../canvas/types';
+import { starterCanvas } from '../canvas/starter';
 import { CHART_TYPES, guessChartType, parseRange, currentRegion, type ChartSpec } from '../model/charts';
 import { DATA_BAR_COLORS, addDataBar, removeDataBars } from '../model/databars';
 import { COLOR_SCALES, addColorScale, removeColorScales } from '../model/colorScales';
@@ -85,6 +88,8 @@ export interface PanelProps {
   setEqPlot(v: boolean): void;
   chartId: string | null;
   setChartId(id: string | null): void;
+  /** Shows a canvas where it is placed, opening it if it was closed. */
+  showCanvas(spec: CanvasSpec): void;
   findings: Finding[] | null;
   runAudit(): void;
   goTo(sheetId: string, key: string): void;
@@ -584,6 +589,7 @@ export function GraficosPanel(p: PanelProps) {
   };
   return (
     <>
+      <CanvasCard {...p} />
       <Card title="Insertar gráfico">
         <button type="button" className="btn-primary" onClick={insert}>
           Insertar gráfico con {single ? 'los datos alrededor' : rectLabel(p.rect)}
@@ -1200,6 +1206,38 @@ function ExportCard(p: PanelProps) {
       )}
       {msg && <p>{msg}</p>}
       <p className="hint">Salen con los colores que ves: pasá a tema claro (☀ abajo a la izquierda) para fondo blanco.</p>
+    </Card>
+  );
+}
+
+/** Gráficos panel: the canvases of the sheet (functions, conics, points and vectors). */
+function CanvasCard(p: PanelProps) {
+  const canvases = p.sheet.layout?.canvases ?? [];
+  const single = p.rect.r0 === p.rect.r1 && p.rect.c0 === p.rect.c1;
+  const create = () => p.showCanvas(starterCanvas(p.values, p.rect));
+  return (
+    <Card title="Lienzo de funciones">
+      <button type="button" className="btn-primary" onClick={create}>
+        Nuevo lienzo{single ? '' : ` con ${rectLabel(p.rect)}`}
+      </button>
+      <p>
+        Un plano para dibujar funciones y = f(x), curvas polares y paramétricas, ecuaciones como x² + y² = 4, la cónica de
+        una matriz de 3×3, y puntos o vectores tomados de la hoja. Una matriz de 3×3 seleccionada abre su cónica; una de dos
+        filas, sus vectores columna. Con clic derecho en el lienzo elegís dónde verlo: flotando, como carta a la derecha, en
+        el panel derecho o en una pestaña.
+      </p>
+      {canvases.length > 0 && (
+        <div className="list">
+          {canvases.map((c, i) => (
+            <div key={c.id} className="row">
+              <button type="button" className="pill" onClick={() => p.showCanvas(c)} title={c.closed ? 'Abrir' : 'Mostrar'}>
+                {c.title || `Lienzo ${i + 1}`}
+              </button>
+              <span className="hint">{c.closed ? 'cerrado' : CANVAS_PLACES.find((x) => x.id === c.place)?.label.toLowerCase()}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }

@@ -1,0 +1,284 @@
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import type { Axes } from '../../canvas/types';
+import { layerColor } from '../../canvas/types';
+import type { Ready } from '../../canvas/layers';
+import { bounds, curveLines, functionLines, gridStep, implicitSegments, pathOf, tickLabel, toPx, toWorld, zoomAt, type Box, type View } from '../../canvas/plane';
+import type { Mark } from '../../canvas/facts';
+
+// The canvas's drawing: a grid (cartesian or polar), the layers, and the marks (roots, highs and
+// lows, crossings). Drag the background to move, the wheel or the buttons to zoom, and drag a
+// point or a vector's tip to change the cells it comes from.
+
+interface Props {
+  ready: Ready[];
+  axes: Axes;
+  view: View;
+  setView(v: View): void;
+  marks: Mark[];
+  /** A point was dragged: write its coordinates in these cells. */
+  onMovePoint?(kx: string, ky: string, x: number, y: number): void;
+  /** Called once with the canvas's size, to fit the view. */
+  onBox?(b: Box): void;
+  onContextMenu?(e: ReactMouseEvent): void;
+  onFit?(): void;
+  svgRef?: React.Ref<SVGSVGElement>;
+}
+
+const fmt = (v: number, step: number) => tickLabel(+v.toPrecision(12), step / 100);
+
+function Grid({ view, box, axes }: { view: View; box: Box; axes: Axes }) {
+  const step = gridStep(view.ppu);
+  const { x0, x1, y0, y1 } = bounds(view, box);
+  const [ox, oy] = toPx(view, box, 0, 0);
+  // Labels stay on screen when the axis itself is out of view.
+  const lx = Math.min(box.w - 4, Math.max(30, ox)), ly = Math.min(box.h - 16, Math.max(14, oy));
+  const lines: ReactNode[] = [];
+  const labels: ReactNode[] = [];
+  if (axes === 'cartesian') {
+    for (let k = Math.ceil(x0 / step); k * step <= x1; k++) {
+      const [px] = toPx(view, box, k * step, 0);
+      lines.push(<line key={`x${k}`} x1={px} x2={px} y1={0} y2={box.h} className={k === 0 ? 'cv-axis' : k % 5 === 0 ? 'cv-grid strong' : 'cv-grid'} />);
+      if (k !== 0) labels.push(<text key={`tx${k}`} x={px} y={ly + 13} textAnchor="middle">{tickLabel(k * step, step)}</text>);
+    }
+    for (let k = Math.ceil(y0 / step); k * step <= y1; k++) {
+      const [, py] = toPx(view, box, 0, k * step);
+      lines.push(<line key={`y${k}`} y1={py} y2={py} x1={0} x2={box.w} className={k === 0 ? 'cv-axis' : k % 5 === 0 ? 'cv-grid strong' : 'cv-grid'} />);
+      if (k !== 0) labels.push(<text key={`ty${k}`} x={lx - 5} y={py + 4} textAnchor="end">{tickLabel(k * step, step)}</text>);
+    }
+  } else {
+    // Polar: circles every step around the pole and rays every 15° or 30°.
+    const far = Math.max(...[[x0, y0], [x0, y1], [x1, y0], [x1, y1]].map(([x, y]) => Math.hypot(x, y)));
+    const near = ox >= 0 && ox <= box.w && oy >= 0 && oy <= box.h ? 0 : Math.hypot(Math.max(x0, Math.min(0, x1)), Math.max(y0, Math.min(0, y1)));
+    for (let k = Math.max(1, Math.floor(near / step)); k * step <= far && k < 400; k++) {
+      const r = k * step * view.ppu;
+      lines.push(<circle key={`r${k}`} cx={ox} cy={oy} r={r} className={k % 5 === 0 ? 'cv-grid strong' : 'cv-grid'} fill="none" />);
+      labels.push(<text key={`tr${k}`} x={ox + r + 3} y={oy + 13}>{tickLabel(k * step, step)}</text>);
+    }
+    const every = far * view.ppu > 500 ? 15 : 30;
+    for (let a = 0; a < 360; a += every) {
+      const t = (a * Math.PI) / 180;
+      const R = far * view.ppu;
+      lines.push(<line key={`a${a}`} x1={ox} y1={oy} x2={ox + R * Math.cos(t)} y2={oy - R * Math.sin(t)} className={a % 90 === 0 ? 'cv-axis' : 'cv-grid'} />);
+      const L = Math.min(Math.max(0, Math.min(box.w, box.h) / 2 - 24), R);
+      if (a % 30 === 0 && a !== 0 && L > 40) labels.push(<text key={`ta${a}`} x={ox + (L + 10) * Math.cos(t)} y={oy - (L + 10) * Math.sin(t) + 4} textAnchor="middle">{a}°</text>);
+    }
+  }
+  return (
+    <g>
+      {lines}
+      <g className="cv-labels">{labels}</g>
+    </g>
+  );
+}
+
+/** An arrow from (ax, ay) to (bx, by) in pixels, its head drawn as a small triangle. */
+function Arrow({ a, b, color }: { a: [number, number]; b: [number, number]; color: string }) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (len < 1) return null;
+  const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+  const head = Math.min(12, len * 0.4), wide = head * 0.5;
+  const base: [number, number] = [b[0] - ux * head, b[1] - uy * head];
+  return (
+    <g>
+      <line x1={a[0]} y1={a[1]} x2={base[0]} y2={base[1]} stroke={color} strokeWidth={2.5} />
+      <polygon points={`${b[0]},${b[1]} ${base[0] - uy * wide},${base[1] + ux * wide} ${base[0] + uy * wide},${base[1] - ux * wide}`} fill={color} />
+    </g>
+  );
+}
+
+function Layer({ r, view, box, onDragStart }: { r: Ready; view: View; box: Box; onDragStart(e: React.PointerEvent, kx: string, ky: string): void }) {
+  const color = layerColor(r.layer.color);
+  switch (r.kind) {
+    case 'graph': {
+      if (r.costly) {
+        // Each value recalculates part of the sheet: 160 samples across the view are enough.
+        const { x0, x1 } = bounds(view, box);
+        return <path d={pathOf(curveLines((t) => t, r.f, x0, x1, view, box, 160))} stroke={color} className="cv-curve" />;
+      }
+      return <path d={pathOf(functionLines(({ x }) => r.f(x), view, box))} stroke={color} className="cv-curve" />;
+    }
+    case 'curve':
+      return <path d={pathOf(curveLines(r.fx, r.fy, r.t0, r.t1, view, box))} stroke={color} className="cv-curve" />;
+    case 'implicit':
+      return <path d={implicitSegments(r.F, view, box, box.w * box.h > 400_000 ? 6 : 4)} stroke={color} className="cv-curve" />;
+    case 'points': {
+      const o = toPx(view, box, 0, 0);
+      const pts = r.points.map((p) => ({ ...p, px: toPx(view, box, p.x, p.y) }));
+      return (
+        <g>
+          {r.vectors && pts.length === 2 && (
+            // The parallelogram two vectors span: its area is |det|.
+            <polygon
+              points={[o, pts[0].px, toPx(view, box, pts[0].x + pts[1].x, pts[0].y + pts[1].y), pts[1].px].map((p) => p.join(',')).join(' ')}
+              fill={color}
+              opacity={0.12}
+            />
+          )}
+          {r.vectors && pts.map((p) => <Arrow key={p.kx} a={o} b={p.px} color={color} />)}
+          {pts.map((p) => (
+            <circle
+              key={`${p.kx}${p.ky}`}
+              cx={p.px[0]}
+              cy={p.px[1]}
+              r={r.vectors ? 7 : 5}
+              fill={r.vectors ? 'transparent' : color}
+              stroke={r.vectors ? 'transparent' : 'var(--well)'}
+              strokeWidth={1.5}
+              className="cv-handle"
+              onPointerDown={(e) => onDragStart(e, p.kx, p.ky)}
+            >
+              <title>
+                ({fmt(p.x, gridStep(view.ppu))}; {fmt(p.y, gridStep(view.ppu))}) · {p.kx}, {p.ky} · arrastrá para cambiarlo
+              </title>
+            </circle>
+          ))}
+        </g>
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+export function CanvasPlot({ ready, axes, view, setView, marks, onMovePoint, onBox, onContextMenu, onFit, svgRef }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<Box>({ w: 0, h: 0 });
+  const [hover, setHover] = useState<[number, number] | null>(null);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const boxRef = useRef(box);
+  boxRef.current = box;
+  const told = useRef(false);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const b = { w: el.clientWidth, h: el.clientHeight };
+      setBox(b);
+      if (!told.current && b.w > 0) {
+        told.current = true;
+        onBox?.(b);
+      }
+    });
+    ro.observe(el);
+    // The wheel zooms around the pointer (a listener that can cancel the page's scroll).
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      setView(zoomAt(viewRef.current, boxRef.current, e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('wheel', wheel);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const drawn = useMemo(
+    () => (box.w > 0 ? ready.filter((r) => !r.layer.hidden).map((r) => <Layer key={r.layer.id} r={r} view={view} box={box} onDragStart={dragPoint} />) : null),
+    [ready, view, box], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  function local(e: { clientX: number; clientY: number }): [number, number] {
+    const r = host.current!.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  function drag(e: React.PointerEvent, onMove: (px: number, py: number) => void) {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.currentTarget as Element;
+    el.setPointerCapture(e.pointerId);
+    let frame = 0;
+    let last: [number, number] | null = null;
+    const move = (ev: PointerEvent) => {
+      last = local(ev);
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (last) onMove(...last);
+      });
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move as EventListener);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      if (frame) cancelAnimationFrame(frame);
+      if (last) onMove(...last);
+    };
+    el.addEventListener('pointermove', move as EventListener);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+
+  function dragPoint(e: React.PointerEvent, kx: string, ky: string) {
+    if (e.button !== 0 || !onMovePoint) return;
+    drag(e, (px, py) => {
+      const [x, y] = toWorld(viewRef.current, boxRef.current, px, py);
+      // Rounded to a tenth of the grid, so the cells get tidy numbers.
+      const q = gridStep(viewRef.current.ppu) / 10;
+      const round = (v: number) => +(Math.round(v / q) * q).toPrecision(10);
+      onMovePoint(kx, ky, round(x), round(y));
+    });
+  }
+
+  function pan(e: React.PointerEvent) {
+    if (e.button !== 0) return;
+    const start = local(e);
+    const v0 = viewRef.current;
+    drag(e, (px, py) => setView({ ...v0, cx: v0.cx - (px - start[0]) / v0.ppu, cy: v0.cy + (py - start[1]) / v0.ppu }));
+  }
+
+  const zoomBy = (f: number) => setView(zoomAt(view, box, box.w / 2, box.h / 2, f));
+  const w = hover && box.w ? toWorld(view, box, hover[0], hover[1]) : null;
+  const step = gridStep(view.ppu);
+
+  return (
+    <div ref={host} className="cv-plot" onContextMenu={onContextMenu}>
+      {box.w > 0 && (
+        <svg
+          ref={svgRef}
+          width={box.w}
+          height={box.h}
+          viewBox={`0 0 ${box.w} ${box.h}`}
+          role="img"
+          aria-label="Lienzo de funciones"
+          onPointerDown={pan}
+          onPointerMove={(e) => setHover(local(e))}
+          onPointerLeave={() => setHover(null)}
+          onDoubleClick={onFit}
+        >
+          <rect width={box.w} height={box.h} className="cv-bg" />
+          <Grid view={view} box={box} axes={axes} />
+          {drawn}
+          {marks.map((m, i) => {
+            const [px, py] = toPx(view, box, m.x, m.y);
+            if (px < -10 || py < -10 || px > box.w + 10 || py > box.h + 10) return null;
+            return (
+              <g key={i} className={`cv-mark ${m.kind}`}>
+                {m.kind === 'center' ? (
+                  <path d={`M${px - 6},${py}H${px + 6}M${px},${py - 6}V${py + 6}`} stroke={layerColor(m.color)} strokeWidth={2} />
+                ) : (
+                  <circle cx={px} cy={py} r={m.kind === 'root' ? 4.5 : 4} fill={m.kind === 'root' ? 'var(--well)' : layerColor(m.color)} stroke={layerColor(m.color)} strokeWidth={2} />
+                )}
+                <title>{m.label}</title>
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      <div className="cv-readout" aria-live="off">
+        {w
+          ? axes === 'polar'
+            ? `r = ${fmt(Math.hypot(w[0], w[1]), step)} · θ = ${fmt(((Math.atan2(w[1], w[0]) * 180) / Math.PI + 360) % 360, 1)}°`
+            : `x = ${fmt(w[0], step)} · y = ${fmt(w[1], step)}`
+          : ''}
+      </div>
+      <div className="cv-zoom">
+        <button type="button" aria-label="Acercar" title="Acercar (también con la rueda del mouse)" onClick={() => zoomBy(1.5)}>+</button>
+        <button type="button" aria-label="Alejar" title="Alejar" onClick={() => zoomBy(1 / 1.5)}>−</button>
+        {onFit && <button type="button" aria-label="Ajustar la vista" title="Ajustar la vista a lo dibujado (también con doble clic)" onClick={onFit}>⤢</button>}
+      </div>
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ import { trussBridge } from './truss';
 import { coffeeCooling } from './cooling';
 import { numberTable } from './numbers';
 import { linearAlgebra } from './linear';
+import { functionCanvas } from './canvas';
 
 // The examples offered in the Guía panel. Each opens as a new workbook of its own.
 // They are kept small (a few hundred cells in a loop at most) so a modest computer runs them.
@@ -76,6 +77,13 @@ export const EXAMPLES: Example[] = [
     subject: 'Matrices',
     about: 'Rango, determinante, autovalores, polinomios característico y minimal, forma de Jordan y signatura de una matriz.',
     build: linearAlgebra,
+  },
+  {
+    id: 'lienzo',
+    title: 'Lienzo de funciones',
+    subject: 'Cálculo y álgebra lineal',
+    about: 'Una parábola con su recta tangente, la cónica de una matriz, dos vectores y una rosa polar, dibujados desde la hoja.',
+    build: functionCanvas,
   },
   {
     id: 'inventario',

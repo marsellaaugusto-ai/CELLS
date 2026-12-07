@@ -154,6 +154,19 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 
 El dibujo usa FormulaDAG, de [wigglystuff](https://github.com/koaning/wigglystuff) (MIT), en `src/vendor/formula-dag`.
 
+## Lienzo de funciones
+
+Un plano donde se dibujan, leyendo de la hoja:
+
+- **y = f(x)**, **r = f(θ)** (polar), **paramétricas** (x(t), y(t)) e **implícitas** (x² + y² = 4). Se escriben como en papel: `2x`, `x²`, `sen(x)`, `raiz(x)`, `pi`, y celdas como `A1` o `$B$2`.
+- **La cónica de una matriz 3×3** M: [x y 1]·M·[x y 1]ᵀ = 0, con su tipo (por Δ = det M y δ), centro, giro de los ejes, semiejes y ecuación reducida.
+- **Puntos** (un rango de dos columnas) y **vectores** (las columnas de una matriz de dos filas), con módulos, ángulo y det [u v]. Arrastrar un punto escribe en sus celdas; los que vienen de una fórmula no se mueven.
+- **La hoja es la función**: una celda hace de x y otra da y; el lienzo recalcula la cadena de fórmulas para cada x.
+
+Al lado de cada capa se leen sus datos en la parte visible: raíces, máximos y mínimos, dónde corta al eje y y dónde se cortan dos funciones; también se marcan en el dibujo. Se mueve arrastrando el fondo, se acerca con la rueda y con doble clic se ajusta a lo dibujado.
+
+Se crea desde **Gráficos → Nuevo lienzo** (con una matriz 3×3 seleccionada abre su cónica; con una de dos filas, sus vectores). Con **clic derecho** (o ⋯) se elige dónde verlo: **flotando** sobre la hoja, como **carta a la derecha**, en el **panel derecho** (se pliega y se ensancha como el izquierdo) o en una **pestaña** propia junto a las hojas. Los lienzos se guardan en la hoja; la parte del plano en vista y la posición de los flotantes son de cada persona.
+
 ## Usarla con un link de claude.ai
 
 `npm run build:artifact` genera `dist-artifact/cells.html`: la app entera en un solo archivo.
@@ -199,9 +212,10 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 | `src/collab` | Documento compartido, deshacer por persona, presencia y conexión en vivo |
 | `src/storage` | Guardado en el navegador o en Supabase |
 | `src/equations` | Lectura de fórmulas, nombres de variables, diagrama de ecuaciones y revisión de defectos |
+| `src/canvas` | Lienzo de funciones: expresiones (`expr.ts`), el plano y el muestreo de curvas (`plane.ts`), capas listas para dibujar (`layers.ts`), raíces, extremos y cónicas (`analysis.ts`, `facts.ts`) |
 | `src/notation` | La fórmula escrita como matemática: niveles, índices de fórmulas copiadas, nombres propuestos (ver su README) |
 | `public` | Ícono, manifiesto para instalar la app y el service worker que la deja abrir sin conexión |
-| `src/components` | Interfaz: menú lateral, paneles, cuadrícula y gráfico |
+| `src/components` | Interfaz: menú lateral, paneles, cuadrícula y gráfico; `canvas/` dibuja el lienzo y lo ubica (flotante, carta, panel derecho, pestaña) |
 | `supabase/schema.sql` | Tabla y permisos de la base de datos |
 
 ## Licencia

@@ -93,6 +93,8 @@ export interface SheetLayout {
   conditional?: unknown[];
   /** Charts placed on the sheet (Cells' own; Excel's charts aren't imported). */
   charts?: import('./charts').ChartSpec[];
+  /** Canvases where functions, conics, points and vectors read from the sheet are drawn. */
+  canvases?: import('../canvas/types').CanvasSpec[];
   /** Excel page setup (paper, orientation, margins, scale), kept for the round trip. */
   pageSetup?: Record<string, unknown>;
 }

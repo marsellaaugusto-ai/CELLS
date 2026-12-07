@@ -1,0 +1,79 @@
+// A "lienzo": a plane where functions, curves, conics, points and vectors read from the sheet are
+// drawn. Its layers are saved in the sheet's layout (like charts), so they travel with the book.
+
+/** Where the canvas is shown: floating over the sheet, as a card beside it, in the right panel, or in a tab of its own. */
+export type CanvasPlace = 'float' | 'card' | 'panel' | 'tab';
+
+export const CANVAS_PLACES: { id: CanvasPlace; label: string }[] = [
+  { id: 'float', label: 'Flotando sobre la hoja' },
+  { id: 'card', label: 'Como carta a la derecha de la hoja' },
+  { id: 'panel', label: 'En el panel derecho' },
+  { id: 'tab', label: 'En una pestaña nueva' },
+];
+
+export type Axes = 'cartesian' | 'polar';
+
+export type LayerKind = 'function' | 'polar' | 'parametric' | 'implicit' | 'conic' | 'points' | 'vectors' | 'sheet';
+
+export interface Layer {
+  id: string;
+  kind: LayerKind;
+  /** function: f(x) · polar: r(θ) · implicit: F(x, y) = G(x, y) · parametric: x(t). */
+  expr?: string;
+  /** parametric: y(t). */
+  expr2?: string;
+  /** The parameter's interval (parametric, polar), as expressions: "0", "2*pi". */
+  from?: string;
+  to?: string;
+  /** conic: a 3×3 matrix · points / vectors: the coordinates, e.g. "C6:D9". */
+  range?: string;
+  /** sheet: the cell that plays x and the cell that gives y. */
+  input?: string;
+  output?: string;
+  /** Index into the series colors. */
+  color: number;
+  hidden?: boolean;
+}
+
+export interface CanvasSpec {
+  id: string;
+  title?: string;
+  axes: Axes;
+  place: CanvasPlace;
+  /** Closed canvases stay saved; the Gráficos panel shows them again. */
+  closed?: boolean;
+  layers: Layer[];
+  /** Mark roots, extrema and crossings on the drawing. */
+  marks?: boolean;
+}
+
+export const LAYER_KINDS: { id: LayerKind; label: string; hint: string }[] = [
+  { id: 'function', label: 'y = f(x)', hint: 'x^2 - 2*x · sen(x) · A1*x + B1' },
+  { id: 'polar', label: 'r = f(θ)', hint: 'cos(3θ) · 1 + cos(t)' },
+  { id: 'parametric', label: 'Paramétrica', hint: 'x = cos(t) · y = sen(t)' },
+  { id: 'implicit', label: 'Implícita', hint: 'x^2 + y^2 = 4' },
+  { id: 'conic', label: 'Cónica (matriz 3×3)', hint: '[x y 1]·M·[x y 1]ᵀ = 0' },
+  { id: 'points', label: 'Puntos', hint: 'un rango de dos columnas (x, y)' },
+  { id: 'vectors', label: 'Vectores', hint: 'las columnas de una matriz de dos filas' },
+  { id: 'sheet', label: 'De la hoja', hint: 'una celda es x y otra da y' },
+];
+
+export const LAYER_COLORS = 8;
+export const layerColor = (i: number) => `var(--series-${(i % LAYER_COLORS) + 1})`;
+
+export const newId = () => Math.random().toString(36).slice(2, 10);
+
+export function newLayer(kind: LayerKind, color: number, patch: Partial<Layer> = {}): Layer {
+  const base: Layer = { id: newId(), kind, color };
+  switch (kind) {
+    case 'function': return { ...base, expr: 'x^2', ...patch };
+    case 'polar': return { ...base, expr: 'cos(3θ)', from: '0', to: '2*pi', ...patch };
+    case 'parametric': return { ...base, expr: 'cos(t)', expr2: 'sen(2t)', from: '0', to: '2*pi', ...patch };
+    case 'implicit': return { ...base, expr: 'x^2 + y^2 = 4', ...patch };
+    default: return { ...base, ...patch };
+  }
+}
+
+export function newCanvas(layers: Layer[], place: CanvasPlace = 'float'): CanvasSpec {
+  return { id: newId(), axes: 'cartesian', place, layers, marks: true };
+}
