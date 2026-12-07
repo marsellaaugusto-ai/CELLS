@@ -174,6 +174,12 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Zoom** en la hoja (10 % a 400 %, como Excel) y en el esquema: − / +, Ctrl + Alt + más/menos, Ctrl + rueda o
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
   propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho.
+- **Deslizadores** (clic derecho → Convertir en deslizador, o Datos → Deslizadores): el número de una celda se mueve
+  entre un mínimo y un máximo, a mano (arrastrando su manija en el panel) o reproduciéndolo con ▶, en tres modos: ida y
+  vuelta, repetir (vuelve al mínimo) o una vez (se detiene en el máximo). Su borde es una onda y, mientras corre, una
+  barra cruza la celda. Todo lo que lo lee se recalcula en vivo; con «esperar al cálculo», cada paso espera a que el
+  cálculo iterativo converja (la placa con calor). Mientras corre no se guarda cada paso: al pausar o al terminar, el
+  valor queda en un paso que Ctrl+Z deshace. Ejemplos: la placa con calor y la barra que se calienta en el tiempo.
 - **Filas y columnas**: un clic en su número o su letra las selecciona (Mayús o arrastrando, varias). Con clic derecho
   (o Ctrl + «+» / Ctrl + «−» con filas o columnas enteras elegidas) se insertan o eliminan: las fórmulas de todo el
   libro, los nombres, los gráficos, los lienzos, los grupos y las combinaciones siguen, como en Excel, y lo que

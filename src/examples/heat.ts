@@ -13,7 +13,7 @@ export function heatPlate(): Workbook {
   const s = new SheetDraft('Placa');
   s.title('A1', 'Placa con calor · ecuación de Laplace');
   s.note('A2', 'Régimen permanente: ∂²T/∂x² + ∂²T/∂y² = 0. Con diferencias finitas, cada temperatura interior es el promedio de sus cuatro vecinas.');
-  s.note('A3', 'Consigna: cambiá las temperaturas de los bordes (C5 a C8). ¿Dónde está el punto más caliente? ¿Cuánto vale el centro? ¿Qué pasa si los cuatro bordes son iguales?');
+  s.note('A3', 'Consigna: el borde superior (C5) es un deslizador: reproducilo (Datos → Deslizadores, o clic derecho) y mirá cómo la placa sigue al borde. Cambiá los otros bordes (C6 a C8): ¿dónde está el punto más caliente? ¿Cuánto vale el centro?');
 
   const edges: [string, string, number][] = [
     ['Borde superior (°C)', 'T_sup', 100],
@@ -27,6 +27,10 @@ export function heatPlate(): Workbook {
   });
 
   // The plate: rows 10–25, columns C–X. The ring around it is the border.
+  // The top edge is a slider: played, it heats from 0 to 100 °C and the plate follows it (each
+  // step waits for the plate to settle: what is seen is the plate in balance with that edge).
+  s.slider('C5', { min: 0, max: 100, step: 1, mode: 'once', seconds: 8, wait: true });
+
   const r0 = 9, r1 = 24, c0 = 2, c1 = 23;
   for (let r = r0; r <= r1; r++)
     for (let c = c0; c <= c1; c++) {
@@ -72,4 +76,53 @@ export function hotDuct(): Workbook {
   s.conditional(`${at(r0, c0)}:${at(r1, c1)}`, HEAT_SCALE);
   s.width(col(c0), col(c1), 34);
   return workbook('Conducto con caño caliente', s);
+}
+
+/**
+ * A bar heating up over time: the heat equation ∂T/∂t = α ∂²T/∂x² stepped explicitly, one row per
+ * time step. Unlike the plate (a balance), this shows the heat travelling. Three sliders: the hot
+ * end (back and forth), the number r = α·Δt/Δx² (stable up to 0.5), and the step shown in the profile.
+ */
+export function heatingBar(): Workbook {
+  const s = new SheetDraft('Barra');
+  s.title('A1', 'Una barra que se calienta · ecuación del calor en el tiempo');
+  s.note('A2', 'Cada fila es un paso de tiempo: T(i, n+1) = T(i, n) + r·(T(i−1, n) − 2·T(i, n) + T(i+1, n)), con r = α·Δt/Δx². El calor entra por la izquierda y avanza fila a fila.');
+  s.note('A3', 'Consigna: reproducí los deslizadores (Datos → Deslizadores). ¿Qué pasa si r pasa de 0,5? ¿Cuántos pasos tarda el centro en llegar a la mitad?');
+  const params: [string, string, number, string][] = [
+    ['Extremo izquierdo (°C)', 'T_izq', 100, 'teal'],
+    ['Extremo derecho (°C)', 'T_der', 20, 'teal'],
+    ['Temperatura inicial (°C)', 'T_0', 20, 'teal'],
+    ['r = α·Δt/Δx² (estable si ≤ 0,5)', 'r', 0.4, 'teal'],
+    ['Paso de tiempo del perfil', 'n', 30, 'teal'],
+  ];
+  params.forEach(([label, symbol, v], i) => {
+    s.set(at(4 + i, 0), label).set(at(4 + i, 2), v, { tint: 'teal', bold: true });
+    s.variable(at(4 + i, 2), symbol, label);
+  });
+  s.slider('C5', { min: 0, max: 100, step: 1, mode: 'pingpong', seconds: 6 });
+  s.slider('C8', { min: 0.05, max: 0.6, step: 0.01, mode: 'once', seconds: 6 });
+  s.slider('C9', { min: 0, max: 60, step: 1, mode: 'loop', seconds: 6 });
+
+  // Positions across (D…X, 21 nodes), time steps down (rows 12–72, n = 0…60).
+  const c0 = 3, c1 = 23, r0 = 11, steps = 60;
+  s.set(at(r0 - 1, 2), 'n \\ x', { bold: true, align: 'center' });
+  for (let c = c0; c <= c1; c++) s.set(at(r0 - 1, c), c - c0, { bold: true, align: 'center', fontSize: 8 });
+  for (let n = 0; n <= steps; n++) {
+    const r = r0 + n;
+    s.set(at(r, 2), n, { align: 'center', fontSize: 8 });
+    for (let c = c0; c <= c1; c++) {
+      const raw = c === c0 ? '=$C$5' : c === c1 ? '=$C$6' : n === 0 ? '=$C$7' : `=${at(r - 1, c)}+$C$8*(${at(r - 1, c - 1)}-2*${at(r - 1, c)}+${at(r - 1, c + 1)})`;
+      s.set(at(r, c), raw, FIELD);
+    }
+  }
+  s.variable(`${at(r0 + 1, c0 + 1)}:${at(r0 + steps, c1 - 1)}`, 'T', 'Temperatura de la barra (°C)');
+  s.conditional(`${at(r0, c0)}:${at(r0 + steps, c1)}`, HEAT_SCALE);
+  s.width(col(c0), col(c1), 34);
+
+  // The profile at the step the slider shows.
+  const pr = r0 + steps + 2;
+  s.set(at(pr, 0), 'Perfil en el paso n (°C)', { bold: true });
+  for (let c = c0; c <= c1; c++) s.set(at(pr, c), `=INDICE(${at(r0, c)}:${at(r0 + steps, c)};$C$9+1)`, FIELD);
+  s.conditional(`${at(pr, c0)}:${at(pr, c1)}`, HEAT_SCALE);
+  return workbook('Barra que se calienta', s);
 }

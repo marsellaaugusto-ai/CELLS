@@ -30,6 +30,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./heat').then((m) => m.hotDuct()),
   },
   {
+    id: 'barra',
+    title: 'Barra que se calienta',
+    subject: 'Transferencia de calor',
+    about: 'La ecuación del calor en el tiempo, paso a paso: el calor entra por un extremo y avanza. Con deslizadores para reproducir.',
+    build: () => import('./heat').then((m) => m.heatingBar()),
+  },
+  {
     id: 'auto',
     title: 'Flujo de aire sobre un auto',
     subject: 'Mecánica de fluidos',

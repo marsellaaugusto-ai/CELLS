@@ -22,6 +22,9 @@ export interface CellMenuProps {
   clear(): void;
   group(): void;
   format(): void;
+  /** The active cell as a slider: none (it can become one), stopped, or playing. */
+  slider: 'none' | 'stopped' | 'playing' | null;
+  onSlider(action: 'make' | 'remove' | 'toggle'): void;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -32,7 +35,7 @@ export function structureEdit(sheet: Sheet, rect: Rect, axis: 'row' | 'col', kin
   return { type: 'structure', sheetId: sheet.id, axis, kind, at: kind === 'insert' && where === 'after' ? b + 1 : a, count: b - a + 1 };
 }
 
-export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, group, format }: CellMenuProps) {
+export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, group, format, slider, onSlider }: CellMenuProps) {
   const rows = rect.r1 - rect.r0 + 1, cols = rect.c1 - rect.c0 + 1;
   const rowWords = rows === 1 ? `la fila ${rect.r0 + 1}` : `las filas ${rect.r0 + 1} a ${rect.r1 + 1}`;
   const colWords = cols === 1 ? `la columna ${colName(rect.c0)}` : `las columnas ${colName(rect.c0)} a ${colName(rect.c1)}`;
@@ -66,6 +69,13 @@ export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, cl
         </>
       )}
       {on === 'cell' && <button type="button" onClick={group}>Agrupar {rectLabel(rect)} (proteger)</button>}
+      {on === 'cell' && slider === 'none' && <button type="button" onClick={() => onSlider('make')}>Convertir en deslizador</button>}
+      {on === 'cell' && (slider === 'stopped' || slider === 'playing') && (
+        <>
+          <button type="button" onClick={() => onSlider('toggle')}>{slider === 'playing' ? 'Pausar el deslizador' : 'Reproducir el deslizador'}</button>
+          <button type="button" onClick={() => onSlider('remove')}>Quitar el deslizador</button>
+        </>
+      )}
       <button type="button" onClick={format}>Formato…</button>
     </ContextMenu>
   );

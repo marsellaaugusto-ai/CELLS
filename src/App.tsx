@@ -65,6 +65,8 @@ import { checkExercise, studentBlocks } from './model/exercise';
 import { activeOf, stepInBlock } from './components/selection';
 import { hasUnits, inferUnits } from './units/infer';
 import { CellMenu, structureEdit, type MenuOn } from './components/CellMenu';
+import { useSliders, withOverrides } from './components/useSliders';
+import { sliderFor } from './components/SlidersCard';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -483,18 +485,28 @@ export default function App() {
   useAutoVersions(wb, ready);
 
   // Iterative calculation goes on from the last result, so each recalculation converges further.
+  // Sliders: while they play, their values are laid over the book for the calculation only; when
+  // one stops, its value is saved in one step (unless the cell is protected: then it goes back).
+  const sliders = useSliders(wb, (id, value) => {
+    const [sheetId, key] = [id.slice(0, id.indexOf('!')), id.slice(id.indexOf('!') + 1)];
+    const e: Edit = { type: 'setCell', sheetId, key, raw: String(value) };
+    if (blockedBy(book.snapshot, e, openGroupRef.current) || studentBlocks(book.snapshot, e)) return;
+    book.edit(e);
+  });
+  const calcWb = useMemo(() => withOverrides(wb, sliders.overrides), [wb, sliders.overrides]);
   const lastValues = useRef<Computed | undefined>(undefined);
   const evaluation = useMemo(() => {
-    const ev = evaluateWorkbook(wb, lastValues.current);
+    const ev = evaluateWorkbook(calcWb, lastValues.current);
     lastValues.current = ev.values;
     return ev;
-  }, [wb, recalcTick]);
+  }, [calcWb, recalcTick]);
+  sliders.watch(evaluation);
   // A loop that didn't settle within one recalculation goes on by itself (a few rounds after each
   // change), as Excel does while you let it finish; the status bar says it's still iterating.
   const autoRounds = useRef(0);
-  const lastWb = useRef(wb);
-  if (lastWb.current !== wb) {
-    lastWb.current = wb;
+  const lastWb = useRef(calcWb);
+  if (lastWb.current !== calcWb) {
+    lastWb.current = calcWb;
     autoRounds.current = 0;
   }
   const iterating = !!evaluation.iteration && !evaluation.iteration.converged && autoRounds.current < MAX_AUTO_ROUNDS;
@@ -676,6 +688,7 @@ export default function App() {
     addCols: () => edit({ type: 'addCols', sheetId: sheet.id, count: 10 }),
     groupMenu: (group, x, y) => setGroupMenu({ group, x, y }),
     contextMenu: (x, y, on) => setCellMenu({ x, y, on }),
+    toggleSlider: (key) => sliders.toggle(`${sheet.id}!${key}`),
     insertOrDelete: (kind) => {
       const rowsWhole = rect.c0 === 0 && rect.c1 === sheet.cols - 1;
       edit(structureEdit(sheet, rect, rowsWhole ? 'row' : 'col', kind));
@@ -764,6 +777,7 @@ export default function App() {
     openGroup,
     setOpenGroup,
     exerciseResult: exResult,
+    sliders,
     checkExercise: () => setExChecked(true),
     selectRect: (g) => setSel({ anchor: { r: g.r0, c: g.c0 }, focus: { r: g.r1, c: g.c1 } }),
     uiScale: uiScalePref,
@@ -878,6 +892,13 @@ export default function App() {
           setOpenGroup(g.id);
         },
         ungroup: (g) => ungroup(sheet, g.id, edit),
+        makeSlider: () => {
+          const s = sliderFor(sheet, activeKey);
+          if (typeof s === 'string') return notify(s);
+          edit({ type: 'slider', sheetId: sheet.id, key: activeKey, spec: s });
+        },
+        playSliders: sliders.playAll,
+        activeKey,
       })
     : [];
   const goToCell = (key: string, sheetName?: string) => {
@@ -1114,6 +1135,7 @@ export default function App() {
             openGroup={openGroup}
             exercise={exMarks}
             units={sheetUnits}
+            sliders={sliders.shown(sheet.id)}
             sheet={sheet}
             values={values}
             sel={sel}
@@ -1402,6 +1424,22 @@ export default function App() {
           format={() => {
             setMode('formato');
             setPanelOpen(true);
+          }}
+          slider={
+            rect.r0 !== rect.r1 || rect.c0 !== rect.c1 || sheet.cells[activeKey]?.raw.startsWith('=')
+              ? null
+              : !sheet.cells[activeKey]?.slider
+                ? 'none'
+                : sliders.playingIds.includes(`${sheet.id}!${activeKey}`)
+                  ? 'playing'
+                  : 'stopped'
+          }
+          onSlider={(action) => {
+            if (action === 'toggle') return sliders.toggle(`${sheet.id}!${activeKey}`);
+            if (action === 'remove') return edit({ type: 'slider', sheetId: sheet.id, key: activeKey, spec: null });
+            const s = sliderFor(sheet, activeKey);
+            if (typeof s === 'string') return notify(s);
+            edit({ type: 'slider', sheetId: sheet.id, key: activeKey, spec: s });
           }}
         />
       )}

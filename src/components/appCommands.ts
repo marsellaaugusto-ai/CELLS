@@ -33,6 +33,9 @@ export interface CommandContext {
   makeGroup(): void;
   editGroup(g: CellGroup): void;
   ungroup(g: CellGroup): void;
+  makeSlider(): void;
+  playSliders(): void;
+  activeKey: string;
 }
 
 const PANEL_HINTS: Partial<Record<ModeId, string>> = {
@@ -61,6 +64,8 @@ export function buildCommands(x: CommandContext): Command[] {
     { id: 'theme', group: 'Acción', title: 'Cambiar entre tema claro y oscuro', keywords: 'modo noche dia', run: x.toggleTheme },
   ];
   out.push({ id: 'group', group: 'Acción', title: `Agrupar ${x.selection}`, hint: 'Protege las celdas de cambios sin querer; siguen calculando', keywords: 'grupo proteger bloquear congelar', run: x.makeGroup });
+  out.push({ id: 'slider', group: 'Acción', title: `Convertir ${x.activeKey} en deslizador`, hint: 'Mueve el número entre un mínimo y un máximo, a mano o reproduciéndolo', keywords: 'slider animar animación parámetro', run: x.makeSlider });
+  out.push({ id: 'play', group: 'Acción', title: 'Reproducir todos los deslizadores', keywords: 'slider animar play', run: x.playSliders });
   for (const g of x.groups) {
     out.push({ id: `edit:${g.id}`, group: 'Acción', title: `Editar el grupo ${g.name}`, hint: rectLabel(g.rect), keywords: 'grupo abrir', run: () => x.editGroup(g) });
     out.push({ id: `ungroup:${g.id}`, group: 'Acción', title: `Desagrupar ${g.name}`, hint: rectLabel(g.rect), keywords: 'grupo quitar', run: () => x.ungroup(g) });

@@ -74,6 +74,8 @@ export interface Cell {
   validation?: Validation;
   /** Mixed formats inside the text, as Excel stores them. Dropped when the text is edited. */
   rich?: RichRun[];
+  /** The cell is a slider: its value moves between a minimum and a maximum (see model/slider.ts). */
+  slider?: import('./slider').SliderSpec;
 }
 
 export interface Range {

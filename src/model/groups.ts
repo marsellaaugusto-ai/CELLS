@@ -25,6 +25,7 @@ const overlaps = (a: Rect, b: Rect) => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b
 /** The cells an edit writes or changes the format of, by sheet; 'sheet' for a whole sheet (deleting it). */
 export function touched(edit: Edit): { sheetId: string; rect: Rect | 'sheet'; insertAt?: { axis: 'row' | 'col'; at: number } }[] {
   switch (edit.type) {
+    case 'slider':
     case 'setCell': {
       const { r, c } = parseKey(edit.key);
       return [{ sheetId: edit.sheetId, rect: { r0: r, c0: c, r1: r, c1: c } }];

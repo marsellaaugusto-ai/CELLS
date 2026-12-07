@@ -7,6 +7,7 @@ import type { CanvasSpec } from '../canvas/types';
 import { switchMode, type Exercise } from '../model/exercise';
 import { valueWithUnit } from '../units/units';
 import { applyStructure, type StructureChange } from '../model/structure';
+import type { SliderSpec } from '../model/slider';
 
 export type Edit =
   | { type: 'setCell'; sheetId: string; key: string; raw: string }
@@ -39,7 +40,9 @@ export type Edit =
   /** Student mode on (answers kept apart and emptied) or off (solutions back in their cells). */
   | { type: 'exerciseMode'; sheetId: string; on: boolean }
   /** Insert or delete rows or columns; every reference in the book follows (see model/structure.ts). */
-  | ({ type: 'structure' } & StructureChange);
+  | ({ type: 'structure' } & StructureChange)
+  /** Makes a cell a slider (or plain again, with null). */
+  | { type: 'slider'; sheetId: string; key: string; spec: SliderSpec | null };
 
 /**
  * A cell with new text; mixed formats only make sense for the text they were made for. A value
@@ -205,6 +208,14 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       });
     case 'structure':
       return applyStructure(wb, edit);
+    case 'slider':
+      return updateSheet(wb, edit.sheetId, (s) => {
+        const prev = s.cells[edit.key] ?? { raw: '' };
+        const next = { ...prev };
+        if (edit.spec) next.slider = edit.spec;
+        else delete next.slider;
+        return { ...s, cells: { ...s.cells, [edit.key]: next } };
+      });
     case 'restore':
       return { ...edit.wb, id: wb.id, name: wb.name, updatedAt: wb.updatedAt };
     case 'unmerge':

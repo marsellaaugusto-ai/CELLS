@@ -40,6 +40,8 @@ export interface GridActions {
   groupMenu(group: CellGroup, x: number, y: number): void;
   /** Escape outside a cell editor: closes the group being edited. */
   closeGroup(): void;
+  /** The play button of a slider cell. */
+  toggleSlider(key: string): void;
   /** Right click: the menu for the selected cells, rows or columns, at the pointer. */
   contextMenu(x: number, y: number, on: 'cell' | 'row' | 'col'): void;
   /** Ctrl + "+" / Ctrl + "-" with whole rows or columns selected: insert or delete them. */
@@ -92,6 +94,8 @@ interface Props {
   matrices?: MatrixMark[];
   /** The group being edited (its cells can change), if any. */
   openGroup?: string | null;
+  /** The sheet's sliders: where each is (0 to 1) and whether it plays. */
+  sliders?: Record<string, { pos: number; playing: boolean }>;
   /** Units of this sheet's cells (shown after the number) and what's wrong with them (see units/infer.ts). */
   units?: { units: Record<string, Unit>; issues: Record<string, string> };
   /** Exercise mode: the answer cells, and how each is going (see model/exercise.ts). */
@@ -112,7 +116,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -625,6 +629,10 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 if (active) cls.push('active');
                 if (approx.has(key)) cls.push('approx');
                 if (unitIssue) cls.push('unit-issue');
+                const sl = sliders?.[key];
+                // In a narrow column the play button would cover the number: played from the panel instead.
+                const slWide = !!sl && (merge ? spanWidth(merge) : colW(c)) >= 64;
+                if (sl) cls.push('slider', ...(sl.playing ? ['playing'] : []), ...(slWide ? [] : ['narrow']));
                 if (marks?.has(key)) cls.push('nt-mark');
                 if (breaks?.has(key)) cls.push('nt-break');
                 if (cell?.link) cls.push('link');
@@ -725,6 +733,27 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                       <>
                         {text}
                         {unit && <span className="cell-unit">{unit}</span>}
+                      </>
+                    )}
+                    {sl && (
+                      <>
+                        {/* While it plays, a band crosses the cell from the minimum to the maximum. */}
+                        {sl.playing && <span className="slider-run" style={{ width: `${sl.pos * 100}%` }} aria-hidden="true" />}
+                        <span className="slider-wave" aria-hidden="true" />
+                        {slWide && <button
+                          type="button"
+                          className="slider-play"
+                          aria-label={sl.playing ? `Pausar el deslizador ${key}` : `Reproducir el deslizador ${key}`}
+                          title={sl.playing ? 'Pausar (el valor queda donde está)' : 'Reproducir el deslizador'}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            actions.toggleSlider(key);
+                          }}
+                        >
+                          {sl.playing ? <PauseIcon /> : <PlayMark />}
+                        </button>}
                       </>
                     )}
                     {dataBar && (
@@ -916,4 +945,20 @@ function LockIcon() {
 function plainerOf(v: number, u: Unit): string {
   const p = plainer(v, u);
   return p ? `= ${p}` : '';
+}
+
+function PlayMark() {
+  return (
+    <svg width="8" height="10" viewBox="0 0 8 10" aria-hidden="true">
+      <path d="M0.5 0.5 L7.5 5 L0.5 9.5 Z" fill="currentColor" />
+    </svg>
+  );
+}
+function PauseIcon() {
+  return (
+    <svg width="8" height="10" viewBox="0 0 8 10" aria-hidden="true">
+      <rect x="0.5" y="0.5" width="2.5" height="9" fill="currentColor" />
+      <rect x="5" y="0.5" width="2.5" height="9" fill="currentColor" />
+    </svg>
+  );
 }

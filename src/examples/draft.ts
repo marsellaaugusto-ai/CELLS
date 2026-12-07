@@ -2,6 +2,7 @@ import { colName, parseKey, toKey } from '../model/address';
 import type { Cell, CellFormat, Sheet, SheetLayout, Workbook } from '../model/types';
 import { newId } from '../model/types';
 import { blockVarId, cellVarId, colVarId, rowVarId } from '../equations/names';
+import type { SliderSpec } from '../model/slider';
 
 // A small helper to write example workbooks by hand: put text, numbers and formulas in cells,
 // style them, name the variables. Each example in this folder is a function that returns a
@@ -26,6 +27,12 @@ export class SheetDraft {
   set(key: string, raw: string | number, fmt?: CellFormat) {
     const prev = this.cells[key];
     this.cells[key] = { ...prev, raw: String(raw), ...(fmt || prev?.fmt ? { fmt: { ...prev?.fmt, ...fmt } } : {}) };
+    return this;
+  }
+
+  /** Makes a cell already written a slider (see model/slider.ts). */
+  slider(key: string, spec: SliderSpec) {
+    this.cells[key] = { ...this.cells[key], raw: this.cells[key]?.raw ?? String(spec.min), slider: spec };
     return this;
   }
 
