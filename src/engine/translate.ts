@@ -117,6 +117,15 @@ export const SPANISH_FUNCTIONS: Record<string, string> = {
   'ES.ORTOGONAL': 'ISORTHOGONAL',
   'ES.DIAGONALIZABLE': 'ISDIAGONALIZABLE',
   'ES.DEF.POSITIVA': 'ISPOSDEF',
+  // Conics by their matrix, and linear systems (Rouché–Frobenius).
+  'TIPO.CONICA': 'CONICTYPE',
+  'TIPO.CÓNICA': 'CONICTYPE',
+  'CENTRO.CONICA': 'CONICCENTER',
+  'CENTRO.CÓNICA': 'CONICCENTER',
+  'CONICA.REDUCIDA': 'CONICREDUCED',
+  'CÓNICA.REDUCIDA': 'CONICREDUCED',
+  'CLASIFICAR.SISTEMA': 'SYSTEMTYPE',
+  'RESOLVER.SISTEMA': 'SOLVE',
 };
 
 /** VERDADERO and FALSO as values (=SI(A1;VERDADERO;FALSO)), not only as functions. */

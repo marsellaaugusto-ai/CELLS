@@ -3,6 +3,8 @@
 
 import { CONIC_NAMES, crossings, extrema, roots, vectorsInfo } from './analysis';
 import type { Ready } from './layers';
+import { transform2 } from './transform';
+import { systemText } from '../engine/systems';
 
 export interface Mark {
   x: number;
@@ -68,6 +70,26 @@ export function canvasFacts(ready: Ready[], x0: number, x1: number): { marks: Ma
         if (v.angle !== undefined) facts.push({ label: 'Ángulo entre los vectores', value: `${show(v.angle)}°` });
         if (v.det !== undefined) facts.push({ label: '¿Son linealmente independientes?', value: Math.abs(v.det) > 1e-12 ? 'sí: forman una base del plano' : 'no: son paralelos' });
       } else facts.push({ label: 'Puntos', value: list(r.points.map((p) => pt(p.x, p.y))) });
+    } else if (r.kind === 'transform') {
+      const t = transform2(r.m);
+      facts.push({ label: 'Qué hace', value: t.what });
+      facts.push({ label: 'det A (el cuadrado unidad pasa a tener área |det|)', value: show(t.det) });
+      facts.push({ label: 'Traza', value: show(t.trace) });
+      if (t.complex) facts.push({ label: 'Autovalores', value: `${show(t.complex.re)} ± ${show(t.complex.im)}i` });
+      else
+        facts.push({
+          label: 'Autovalores y autovectores',
+          value: list(t.eigen.map((e) => `λ = ${show(e.value)} → (${show(e.vector[0])}; ${show(e.vector[1])})`)),
+        });
+    } else if (r.kind === 'lines') {
+      const info = r.info;
+      facts.push({ label: 'Rouché–Frobenius', value: systemText(info) });
+      if (info.kind === 'unique' && info.solution && info.unknowns === 2) {
+        const [x, y] = info.solution;
+        marks.push({ x, y, kind: 'cross', color, label: `Solución (${show(x)}; ${show(y)})` });
+        facts.push({ label: 'Solución', value: `x = ${show(x)} · y = ${show(y)}` });
+      } else if (info.kind === 'infinite') facts.push({ label: 'En el dibujo', value: 'las rectas coinciden: todos sus puntos son solución' });
+      else if (info.kind === 'none') facts.push({ label: 'En el dibujo', value: r.rows.length === 2 ? 'las rectas son paralelas: no se cortan' : 'no hay un punto común a todas las rectas' });
     } else if (r.kind === 'curve') {
       facts.push({ label: 'Parámetro', value: `de ${show(r.t0)} a ${show(r.t1)}` });
     }
@@ -106,6 +128,20 @@ export function contentBounds(ready: Ready[]): { x0: number; x1: number; y0: num
         const t = r.t0 + ((r.t1 - r.t0) * i) / 400;
         add(r.fx(t), r.fy(t));
       }
+    } else if (r.kind === 'transform') {
+      const [[a, b], [c, d]] = r.m;
+      add(0, 0);
+      add(a + b, c + d);
+      add(a, c);
+      add(b, d);
+      // The image of the unit circle reaches √(a²+b²) across and √(c²+d²) up.
+      const w = Math.hypot(a, b), h = Math.hypot(c, d);
+      add(-w, -h);
+      add(w, h);
+    } else if (r.kind === 'lines') {
+      const s = r.info.kind === 'unique' && r.info.solution?.length === 2 ? r.info.solution : [0, 0];
+      add(s[0] - 4, s[1] - 4);
+      add(s[0] + 4, s[1] + 4);
     } else if (r.kind === 'implicit' && r.conic?.center && r.conic.semiAxes) {
       const { center: c, semiAxes: [a, b] } = r.conic;
       const s = Math.max(a, b) * (r.conic.kind === 'hyperbola' ? 3 : 1);

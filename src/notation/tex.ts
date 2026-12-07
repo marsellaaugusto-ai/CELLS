@@ -105,6 +105,15 @@ export function formulaTex(tree: Node, w: TexWriter): string {
           case 'ISORTHOGONAL': return `\\text{¿}${base(args[0])}^{\\mathsf{T}} ${go(args[0])} = \\boldsymbol{I}\\text{?}`;
           case 'ISDIAGONALIZABLE': return `\\text{¿}${go(args[0])} \\text{ diagonalizable?}`;
           case 'ISPOSDEF': return `\\text{¿}${go(args[0])} \\succ 0\\text{?}`;
+          // Conics by their matrix and linear systems A·x = b.
+          case 'CONICTYPE': return `\\operatorname{tipo}\\left(${go(args[0])}\\right)`;
+          case 'CONICCENTER': return `\\operatorname{centro}\\left(${go(args[0])}\\right)`;
+          case 'CONICREDUCED': return `\\operatorname{reducida}\\left(${go(args[0])}\\right)`;
+          case 'SYSTEMTYPE':
+          case 'SOLVE': {
+            const sys = args.length > 1 ? `${go(args[0])}\\,\\boldsymbol{x} = ${go(args[1])}` : `\\left[${go(args[0])}\\right]`;
+            return n.f === 'SOLVE' ? `\\operatorname{sol}\\left(${sys}\\right)` : `\\operatorname{tipo}\\left(${sys}\\right)`;
+          }
           case 'MINVERSE': return `${base(args[0])}^{-1}`;
           case 'TRANSPOSE': return `${base(args[0])}^{\\mathsf{T}}`;
           // INDICE(M; i; j) is the entry M_{i,j}; a 0 takes the whole row or column (M_{•,j}).

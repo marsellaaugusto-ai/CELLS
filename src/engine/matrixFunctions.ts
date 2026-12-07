@@ -1,5 +1,7 @@
 import FormulaParser from 'fast-formula-parser';
 import * as la from './linalg';
+import { conicInfo, CONIC_NAMES } from './conics';
+import { augment, classify, systemText } from './systems';
 
 // Matrix functions for the sheet, on top of linalg.ts. Those that return a matrix, a row or a
 // column (MINVERSA, AUTOVALORES, FORMA.JORDAN…) spill it into the cells beside the formula.
@@ -123,4 +125,53 @@ export const MATRIX_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   ISORTHOGONAL: (m) => run(() => la.isOrthogonal(matrix(m))),
   ISDIAGONALIZABLE: (m) => run(() => la.isDiagonalizable(matrix(m))),
   ISPOSDEF: (m) => run(() => la.isPositiveDefinite(matrix(m))),
+
+  // ---- conics, by their 3×3 matrix (engine/conics.ts) ----
+  /** What the conic [x y 1]·M·[x y 1]ᵀ = 0 is: Elipse, Hipérbola, Parábola, Dos rectas… */
+  CONICTYPE: (m) => CONIC_NAMES[conicInfo(conic(m)).kind],
+  /** Its centre (x, y) in a row; #NUM! for a parabola, which has none. */
+  CONICCENTER: (m) => {
+    const c = conicInfo(conic(m)).center;
+    if (!c) throw new FormulaError('#NUM!');
+    return [[c.x, c.y]];
+  },
+  /** The reduced equation, e.g. 2x'² + 8y'² − 8 = 0. */
+  CONICREDUCED: (m) => {
+    const t = conicInfo(conic(m)).canonical;
+    if (t === '—') throw new FormulaError('#N/A');
+    return t;
+  },
+
+  // ---- linear systems A·x = b (engine/systems.ts) ----
+  /** Rouché–Frobenius: compatible determinado, indeterminado (k parámetros) o incompatible. */
+  SYSTEMTYPE: (a, b) => run(() => systemText(classify(system(a, b)))),
+  /** The solution in a column; with free parameters, the one that sets them to 0; #NUM! if there is none. */
+  SOLVE: (a, b) =>
+    run(() => {
+      const info = classify(system(a, b));
+      if (!info.solution) throw new FormulaError('#NUM!');
+      return column(info.solution);
+    }),
 };
+
+/** A conic's matrix: 3×3 numbers. */
+function conic(arg: Arg | undefined): la.Matrix {
+  const m = matrix(arg);
+  if (m.length !== 3 || m.some((r) => r.length !== 3)) throw new FormulaError('#VALUE!');
+  return m;
+}
+
+/** [A | b] from SOLVE(A; b), or the augmented matrix alone when b is left out. */
+function system(a: Arg | undefined, b: Arg | undefined): la.Matrix {
+  const m = matrix(a);
+  if (!b || b.omitted) {
+    if (m[0].length < 2) throw new FormulaError('#VALUE!');
+    return m;
+  }
+  try {
+    return augment(m, matrix(b));
+  } catch (e) {
+    if (e instanceof FormulaError) throw e;
+    throw new FormulaError('#VALUE!');
+  }
+}

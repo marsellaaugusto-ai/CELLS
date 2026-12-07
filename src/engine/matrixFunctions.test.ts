@@ -79,6 +79,37 @@ describe('matrix properties in the sheet', () => {
   });
 });
 
+describe('conics and linear systems in the sheet', () => {
+  // 5x² − 6xy + 5y² = 8: an ellipse turned 45°, centre (0; 0), semi-axes 2 and 1.
+  const E = { A1: '5', B1: '-3', C1: '0', A2: '-3', B2: '5', C2: '0', A3: '0', B3: '0', C3: '-8' };
+  it('type, centre and reduced equation of a conic', () => {
+    expect(calc('=TIPO.CONICA(A1:C3)', E)).toBe('Elipse');
+    const c = sheet('=CENTRO.CÓNICA(A1:C3)', E);
+    expect([c.Z1, c.AA1]).toEqual([0, 0]);
+    expect(calc('=CONICA.REDUCIDA(A1:C3)', E)).toBe("8x'² + 2y'² − 8 = 0");
+    // y = x² has no centre.
+    const P = { A1: '1', B1: '0', C1: '0', A2: '0', B2: '0', C2: '-0.5', A3: '0', B3: '-0.5', C3: '0' };
+    expect(calc('=TIPO.CONICA(A1:C3)', P)).toBe('Parábola');
+    expect(calc('=CENTRO.CONICA(A1:C3)', P)).toEqual({ error: '#NUM!' });
+    expect(calc('=TIPO.CONICA(A1:B2)', A)).toEqual({ error: '#VALUE!' });
+  });
+
+  it('Rouché–Frobenius: one solution, infinitely many, none', () => {
+    // 2x + y = 5, x − y = 1 → (2; 1)
+    const one = { A1: '2', B1: '1', A2: '1', B2: '-1', C1: '5', C2: '1' };
+    expect(calc('=CLASIFICAR.SISTEMA(A1:B2;C1:C2)', one)).toBe('Compatible determinado: una única solución (rg A = 2, rg [A|b] = 2, 2 incógnitas)');
+    const x = sheet('=RESOLVER.SISTEMA(A1:B2;C1:C2)', one);
+    expect([x.Z1, x.Z2]).toEqual([2, 1]);
+    // The augmented matrix alone works too.
+    expect(calc('=CLASIFICAR.SISTEMA(A1:C2)', one)).toMatch(/^Compatible determinado/);
+    const many = { A1: '1', B1: '1', A2: '2', B2: '2', C1: '3', C2: '6' };
+    expect(calc('=CLASIFICAR.SISTEMA(A1:B2;C1:C2)', many)).toMatch(/^Compatible indeterminado: 1 parámetro libre/);
+    const none = { A1: '1', B1: '1', A2: '1', B2: '1', C1: '3', C2: '4' };
+    expect(calc('=CLASIFICAR.SISTEMA(A1:B2;C1:C2)', none)).toMatch(/^Incompatible/);
+    expect(calc('=RESOLVER.SISTEMA(A1:B2;C1:C2)', none)).toEqual({ error: '#NUM!' });
+  });
+});
+
 describe('text forms', () => {
   it('writes complex numbers and polynomials', () => {
     expect(complexValue({ re: 3, im: 2 })).toBe('3+2i');

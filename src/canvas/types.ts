@@ -13,7 +13,7 @@ export const CANVAS_PLACES: { id: CanvasPlace; label: string }[] = [
 
 export type Axes = 'cartesian' | 'polar';
 
-export type LayerKind = 'function' | 'polar' | 'parametric' | 'implicit' | 'conic' | 'points' | 'vectors' | 'sheet';
+export type LayerKind = 'function' | 'polar' | 'parametric' | 'implicit' | 'conic' | 'transform' | 'system' | 'points' | 'vectors' | 'sheet';
 
 export interface Layer {
   id: string;
@@ -25,7 +25,7 @@ export interface Layer {
   /** The parameter's interval (parametric, polar), as expressions: "0", "2*pi". */
   from?: string;
   to?: string;
-  /** conic: a 3×3 matrix · points / vectors: the coordinates, e.g. "C6:D9". */
+  /** conic: a 3×3 matrix · transform: a 2×2 matrix · system: rows a b c (a·x + b·y = c) · points / vectors: the coordinates, e.g. "C6:D9". */
   range?: string;
   /** sheet: the cell that plays x and the cell that gives y. */
   input?: string;
@@ -53,6 +53,8 @@ export const LAYER_KINDS: { id: LayerKind; label: string; hint: string }[] = [
   { id: 'parametric', label: 'Paramétrica', hint: 'x = cos(t) · y = sen(t)' },
   { id: 'implicit', label: 'Implícita', hint: 'x^2 + y^2 = 4' },
   { id: 'conic', label: 'Cónica (matriz 3×3)', hint: '[x y 1]·M·[x y 1]ᵀ = 0' },
+  { id: 'transform', label: 'Transformación (matriz 2×2)', hint: 'la cuadrícula, el cuadrado y el círculo unidad transformados' },
+  { id: 'system', label: 'Sistema de ecuaciones', hint: 'filas a b c: cada una es la recta a·x + b·y = c' },
   { id: 'points', label: 'Puntos', hint: 'un rango de dos columnas (x, y)' },
   { id: 'vectors', label: 'Vectores', hint: 'las columnas de una matriz de dos filas' },
   { id: 'sheet', label: 'De la hoja', hint: 'una celda es x y otra da y' },

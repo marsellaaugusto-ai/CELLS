@@ -3,7 +3,7 @@ import { newCanvas, newLayer } from '../canvas/types';
 import { SheetDraft, workbook } from './draft';
 
 // The function canvas: a parabola with its tangent (drag the point), the conic of a 3×3 matrix,
-// the column vectors of a 2×2 matrix and a polar rose. One canvas in each place it can live:
+// the map a 2×2 matrix makes of the plane, a polar rose and a system of two lines. One canvas in each place it can live:
 // floating, as a card, in the right panel and in its own tab.
 
 export function functionCanvas(): Workbook {
@@ -25,17 +25,29 @@ export function functionCanvas(): Workbook {
   M.forEach((row, i) => row.forEach((v, j) => s.set(`${'BCD'[j]}${14 + i}`, v, data)));
   s.set('A14', 'M (5x² − 6xy + 5y² = 8)');
   s.matrix('B14:D16', 'M', 'Matriz de la cónica');
+  s.set('F14', 'Tipo').set('G14', '=TIPO.CONICA(B14:D16)', { bold: true });
+  s.set('F15', 'Centro (x; y)').set('G15', '=CENTRO.CONICA(B14:D16)');
+  s.set('F16', 'Ecuación reducida').set('G16', '=CONICA.REDUCIDA(B14:D16)', { bold: true });
 
-  s.set('A19', 'Vectores: las columnas de A', head);
+  s.set('A19', 'Transformación: A manda î y ĵ a sus columnas', head);
   [[2, 1], [1, 3]].forEach((row, i) => row.forEach((v, j) => s.set(`${'BC'[j]}${20 + i}`, v, data)));
   s.set('A20', 'A');
   s.matrix('B20:C21', 'A', 'Dos vectores del plano');
   s.set('A23', 'det A (área del paralelogramo)').set('B23', '=MDETERM(B20:C21)');
+  s.set('A24', '¿Invertible?').set('B24', '=ES.INVERTIBLE(B20:C21)');
 
-  s.set('A26', 'Rosa polar r = cos(k·θ)', head);
-  s.set('A27', 'k (pétalos: k si es impar, 2k si es par)').set('B27', 3, data);
+  s.set('A27', 'Rosa polar r = cos(k·θ)', head);
+  s.set('A28', 'k (pétalos: k si es impar, 2k si es par)').set('B28', 3, data);
 
-  s.width('A', 'A', 250).width('B', 'D', 70);
+  s.set('A31', 'Sistema: a·x + b·y = c', head);
+  s.set('B31', 'a', head).set('C31', 'b', head).set('D31', 'c', head);
+  [[2, 1, 5], [1, -1, 1]].forEach((row, i) => row.forEach((v, j) => s.set(`${'BCD'[j]}${32 + i}`, v, data)));
+  s.set('A32', 'Ecuación 1').set('A33', 'Ecuación 2');
+  s.set('A35', 'Rouché–Frobenius').set('B35', '=CLASIFICAR.SISTEMA(B32:C33;D32:D33)', { bold: true });
+  s.set('A36', 'Solución (x; y)').set('B36', '=RESOLVER.SISTEMA(B32:C33;D32:D33)');
+  s.note('A38', 'Probá con 4 y 2 en la ecuación 2 (el doble de la 1): las rectas coinciden. Y con 4, 2 y 7: son paralelas.');
+
+  s.width('A', 'A', 250).width('B', 'D', 70).width('B', 'B', 100).width('F', 'F', 120).width('G', 'G', 200);
 
   const tangent = newCanvas([
     newLayer('function', 0, { expr: 'B5*x^2 + B6*x + B7' }),
@@ -45,11 +57,13 @@ export function functionCanvas(): Workbook {
   tangent.title = 'Parábola y tangente';
   const conic = newCanvas([newLayer('conic', 2, { range: 'B14:D16' })], 'card');
   conic.title = 'Cónica de M';
-  const vectors = newCanvas([newLayer('vectors', 0, { range: 'B20:C21' })], 'panel');
-  vectors.title = 'Columnas de A';
-  const rose = newCanvas([newLayer('polar', 4, { expr: 'cos(B27*θ)' })], 'tab');
+  const vectors = newCanvas([newLayer('transform', 0, { range: 'B20:C21' })], 'panel');
+  vectors.title = 'Transformación A';
+  const rose = newCanvas([newLayer('polar', 4, { expr: 'cos(B28*θ)' })], 'tab');
   rose.title = 'Rosa polar';
   rose.axes = 'polar';
-  s.layout.canvases = [tangent, conic, vectors, rose];
+  const system = newCanvas([newLayer('system', 5, { range: 'B32:D33' })], 'tab');
+  system.title = 'Sistema 2×2';
+  s.layout.canvases = [tangent, conic, vectors, rose, system];
   return workbook('Lienzo de funciones', s);
 }

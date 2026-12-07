@@ -67,3 +67,19 @@ describe('the linear algebra example', () => {
     expect([v.B31, v.C31, v.D31]).toEqual([3, 0, 0]);
   });
 });
+
+describe('the function canvas example', () => {
+  it('reads the conic and the system from the sheet, and every canvas layer is drawable', async () => {
+    const { functionCanvas } = await import('./canvas');
+    const { prepare } = await import('../canvas/layers');
+    const wb = functionCanvas();
+    const ev = evaluateWorkbook(wb);
+    const sheet = wb.sheets[0];
+    const v = ev.values[sheet.id];
+    expect(v.G14).toBe('Elipse');
+    expect([v.B36, v.B37]).toEqual([2, 1]);
+    expect(v.B35).toMatch(/^Compatible determinado/);
+    const ctx = { wb, sheetId: sheet.id, values: v, computed: ev.values, spills: ev.spills };
+    for (const c of sheet.layout!.canvases!) for (const l of c.layers) expect(prepare(ctx, l).kind).not.toBe('error');
+  });
+});

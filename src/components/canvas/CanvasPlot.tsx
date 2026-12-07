@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import type { Axes } from '../../canvas/types';
 import { layerColor } from '../../canvas/types';
 import type { Ready } from '../../canvas/layers';
-import { bounds, curveLines, functionLines, gridStep, implicitSegments, pathOf, tickLabel, toPx, toWorld, zoomAt, type Box, type View } from '../../canvas/plane';
+import { bounds, curveLines, functionLines, gridStep, implicitSegments, linePath, pathOf, tickLabel, toPx, toWorld, zoomAt, type Box, type View } from '../../canvas/plane';
+import { smallestStretch, transform2 } from '../../canvas/transform';
 import type { Mark } from '../../canvas/facts';
 
 // The canvas's drawing: a grid (cartesian or polar), the layers, and the marks (roots, highs and
@@ -86,6 +87,61 @@ function Arrow({ a, b, color }: { a: [number, number]; b: [number, number]; colo
   );
 }
 
+const DASHES = ['', '7 4', '2 4', '10 3 2 3'];
+
+/**
+ * A 2×2 matrix acting on the plane: the image of the unit grid, of the unit square (its area is
+ * |det A|) and of the unit circle, the eigenvector directions, and Aî, Aĵ (the matrix's columns),
+ * which can be dragged to change the matrix.
+ */
+function TransformLayer({ r, view, box, onDragStart }: { r: Extract<Ready, { kind: 'transform' }>; view: View; box: Box; onDragStart(e: React.PointerEvent, kx: string, ky: string): void }) {
+  const color = layerColor(r.layer.color);
+  const [[a, b], [c, d]] = r.m;
+  const T = (x: number, y: number) => toPx(view, box, a * x + b * y, c * x + d * y).map((v) => v.toFixed(1)).join(',');
+  const { x0, x1, y0, y1 } = bounds(view, box);
+  const R = Math.max(...[[x0, y0], [x0, y1], [x1, y0], [x1, y1]].map(([x, y]) => Math.hypot(x, y)));
+  const s = smallestStretch(r.m);
+  // Grid lines of the original plane far enough out that their images cover the view. When A
+  // squeezes the plane, neighbouring images crowd together: then only every m-th line is drawn,
+  // keeping them at least 8 px apart (the gap between images of x = k and x = k+1 is |det|/|Aĵ|).
+  const det = Math.abs(a * d - b * c);
+  const K = s > 1e-9 ? Math.min(4000, Math.ceil(R / s) + 1) : 0;
+  const every = (side: number) => Math.max(1, Math.ceil(8 / Math.max(1e-12, (det / Math.max(side, 1e-12)) * view.ppu)));
+  const mx = every(Math.hypot(b, d)), my = every(Math.hypot(a, c));
+  let grid = '';
+  if (K / Math.min(mx, my) <= 200) {
+    for (let k = -K - (K % mx); k <= K; k += mx) grid += `M${T(k, -K)}L${T(k, K)}`;
+    for (let k = -K - (K % my); k <= K; k += my) grid += `M${T(-K, k)}L${T(K, k)}`;
+  }
+  const circle = pathOf(curveLines((t) => a * Math.cos(t) + b * Math.sin(t), (t) => c * Math.cos(t) + d * Math.sin(t), 0, 2 * Math.PI, view, box, 240));
+  const unit = pathOf(curveLines(Math.cos, Math.sin, 0, 2 * Math.PI, view, box, 240));
+  const o = toPx(view, box, 0, 0);
+  const t = transform2(r.m);
+  const tips = r.columns.map((p, i) => ({ ...p, px: toPx(view, box, p.x, p.y), name: i ? 'Aĵ' : 'Aî' }));
+  return (
+    <g>
+      <path d={grid} className="cv-tgrid" stroke={color} />
+      <path d={unit} className="cv-unit" />
+      <polygon points={[T(0, 0), T(1, 0), T(1, 1), T(0, 1)].join(' ')} fill={color} opacity={0.18} />
+      <path d={circle} stroke={color} className="cv-curve" strokeDasharray="6 4" />
+      {t.eigen.map((e, i) => (
+        <path key={i} d={linePath(-e.vector[1], e.vector[0], 0, view, box)} className="cv-eigen">
+          <title>Autovector de λ = {+e.value.toPrecision(5)}: esta dirección no gira, solo se estira {+e.value.toPrecision(5)} veces</title>
+        </path>
+      ))}
+      {tips.map((p) => (
+        <g key={p.kx}>
+          <Arrow a={o} b={p.px} color={color} />
+          <text x={p.px[0] + 8} y={p.px[1] - 8} className="cv-tag" fill={color}>{p.name}</text>
+          <circle cx={p.px[0]} cy={p.px[1]} r={8} fill="transparent" className="cv-handle" onPointerDown={(e) => onDragStart(e, p.kx, p.ky)}>
+            <title>{p.name} = ({+p.x.toPrecision(5)}; {+p.y.toPrecision(5)}) · columna {p.kx}:{p.ky} · arrastrá para cambiar la matriz</title>
+          </circle>
+        </g>
+      ))}
+    </g>
+  );
+}
+
 function Layer({ r, view, box, onDragStart }: { r: Ready; view: View; box: Box; onDragStart(e: React.PointerEvent, kx: string, ky: string): void }) {
   const color = layerColor(r.layer.color);
   switch (r.kind) {
@@ -101,6 +157,18 @@ function Layer({ r, view, box, onDragStart }: { r: Ready; view: View; box: Box; 
       return <path d={pathOf(curveLines(r.fx, r.fy, r.t0, r.t1, view, box))} stroke={color} className="cv-curve" />;
     case 'implicit':
       return <path d={implicitSegments(r.F, view, box, box.w * box.h > 400_000 ? 6 : 4)} stroke={color} className="cv-curve" />;
+    case 'transform':
+      return <TransformLayer r={r} view={view} box={box} onDragStart={onDragStart} />;
+    case 'lines':
+      return (
+        <g>
+          {r.rows.map(([a, b, c], i) => (
+            <path key={i} d={linePath(a, b, c, view, box)} stroke={color} strokeDasharray={DASHES[i % DASHES.length]} className="cv-curve">
+              <title>Ecuación {i + 1}: {+a.toPrecision(5)}·x + {+b.toPrecision(5)}·y = {+c.toPrecision(5)}</title>
+            </path>
+          ))}
+        </g>
+      );
     case 'points': {
       const o = toPx(view, box, 0, 0);
       const pts = r.points.map((p) => ({ ...p, px: toPx(view, box, p.x, p.y) }));

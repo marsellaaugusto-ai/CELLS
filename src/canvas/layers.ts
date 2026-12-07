@@ -7,6 +7,7 @@ import { buildDag } from '../equations/dag';
 import { constant, tryCompile } from './expr';
 import { cellRef, conicInfo, readMatrix, readPoints, type ConicInfo, type SheetPoint } from './analysis';
 import { conicForm } from './plane';
+import { classify, type SystemInfo } from '../engine/systems';
 import type { Layer } from './types';
 
 export type Ready =
@@ -14,6 +15,10 @@ export type Ready =
   | { kind: 'curve'; layer: Layer; fx: (t: number) => number; fy: (t: number) => number; t0: number; t1: number }
   | { kind: 'implicit'; layer: Layer; F: (x: number, y: number) => number; conic?: ConicInfo }
   | { kind: 'points'; layer: Layer; points: SheetPoint[]; vectors: boolean }
+  /** A 2×2 matrix acting on the plane; `columns` are A·e₁ and A·e₂ with their cells. */
+  | { kind: 'transform'; layer: Layer; m: number[][]; columns: SheetPoint[] }
+  /** Lines a·x + b·y = c, one per row, and what Rouché–Frobenius says about them. */
+  | { kind: 'lines'; layer: Layer; rows: number[][]; info: SystemInfo }
   | { kind: 'error'; layer: Layer; message: string };
 
 export interface Context {
@@ -84,6 +89,20 @@ export function prepare(ctx: Context, layer: Layer): Ready {
       if (m.length !== 3 || m[0].length !== 3) return { kind: 'error', layer, message: `La matriz de una cónica es de 3×3 (${layer.range} es de ${m.length}×${m[0].length}).` };
       if (!m.flat().every(Number.isFinite)) return { kind: 'error', layer, message: `Hay celdas sin número en ${layer.range}.` };
       return { kind: 'implicit', layer, F: conicForm(m), conic: conicInfo(m) };
+    }
+    case 'transform': {
+      const m = readMatrix(ctx.values, layer.range);
+      if (!m) return { kind: 'error', layer, message: 'Elegí una matriz de 2×2: sus columnas son adónde van î y ĵ.' };
+      if (m.length !== 2 || m[0].length !== 2) return { kind: 'error', layer, message: `Una transformación del plano es una matriz de 2×2 (${layer.range} es de ${m.length}×${m[0].length}).` };
+      if (!m.flat().every(Number.isFinite)) return { kind: 'error', layer, message: `Hay celdas sin número en ${layer.range}.` };
+      return { kind: 'transform', layer, m, columns: readPoints(ctx.values, layer.range, true) };
+    }
+    case 'system': {
+      const m = readMatrix(ctx.values, layer.range);
+      if (!m) return { kind: 'error', layer, message: 'Elegí las ecuaciones: una fila por ecuación, con a, b y c de a·x + b·y = c.' };
+      if (m[0].length !== 3) return { kind: 'error', layer, message: `Para dibujarlo cada fila tiene tres números, a·x + b·y = c (${layer.range} tiene ${m[0].length} columnas).` };
+      if (!m.flat().every(Number.isFinite)) return { kind: 'error', layer, message: `Hay celdas sin número en ${layer.range}.` };
+      return { kind: 'lines', layer, rows: m, info: classify(m) };
     }
     case 'points':
     case 'vectors': {

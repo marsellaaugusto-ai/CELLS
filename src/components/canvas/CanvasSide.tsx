@@ -80,6 +80,8 @@ function LayerEditor({ layer, set, selection, activeKey }: { layer: Layer; set(p
     case 'parametric': return <>{expr('expr', 'x(t) =', 'cos(t)')}{expr('expr2', 'y(t) =', 'sen(t)')}{interval}</>;
     case 'implicit': return expr('expr', '0 =', 'x^2 + y^2 = 4');
     case 'conic': return range('Matriz M');
+    case 'transform': return range('Matriz A');
+    case 'system': return range('Ecuaciones (a b c)');
     case 'points': return range('Rango (x, y)');
     case 'vectors': return range('Matriz (columnas)');
     case 'sheet': return <>{cell('input', 'x es')}{cell('output', 'y es')}</>;
@@ -157,7 +159,7 @@ export function CanvasSide({ spec, ready, facts, change, selection, activeKey }:
           className="pill"
           onClick={() => {
             const patch: Partial<Layer> =
-              adding === 'conic' || adding === 'points' || adding === 'vectors' ? { range: selection } : adding === 'sheet' ? { input: activeKey } : {};
+              adding === 'conic' || adding === 'transform' || adding === 'system' || adding === 'points' || adding === 'vectors' ? { range: selection } : adding === 'sheet' ? { input: activeKey } : {};
             change({ ...spec, layers: [...spec.layers, newLayer(adding, nextColor, patch)] });
           }}
         >

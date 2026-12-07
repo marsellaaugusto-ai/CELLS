@@ -541,6 +541,16 @@ const FUNCTION_GROUPS: { title: string; items: { name: string; help: string }[] 
       { name: 'ES.SIMETRICA', help: '¿A = Aᵀ? También ES.INVERTIBLE, ES.ORTOGONAL, ES.DIAGONALIZABLE, ES.DEF.POSITIVA' },
     ],
   },
+  {
+    title: 'Cónicas y sistemas',
+    items: [
+      { name: 'TIPO.CONICA', help: 'Qué es la cónica de una matriz 3×3 M ([x y 1]·M·[x y 1]ᵀ = 0): elipse, hipérbola, parábola…' },
+      { name: 'CENTRO.CONICA', help: 'El centro (x; y) de la cónica, en una fila; #¡NUM! si es una parábola' },
+      { name: 'CONICA.REDUCIDA', help: "La ecuación en sus ejes principales, por ejemplo 2x'² + 8y'² − 8 = 0" },
+      { name: 'CLASIFICAR.SISTEMA', help: 'A·x = b por Rouché–Frobenius: compatible determinado, indeterminado o incompatible' },
+      { name: 'RESOLVER.SISTEMA', help: 'La solución de A·x = b en una columna (con parámetros libres, la que los pone en 0)' },
+    ],
+  },
 ];
 
 export function FormulasPanel(p: PanelProps) {

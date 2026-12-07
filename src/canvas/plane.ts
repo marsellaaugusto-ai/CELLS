@@ -160,6 +160,22 @@ export function implicitSegments(F: (x: number, y: number) => number, v: View, b
   return d;
 }
 
+/** The line a·x + b·y = c across the view (empty when a = b = 0). */
+export function linePath(a: number, b: number, c: number, v: View, bx: Box): string {
+  const { x0, x1, y0, y1 } = bounds(v, bx);
+  let p: [number, number], q: [number, number];
+  if (Math.abs(b) >= Math.abs(a)) {
+    if (b === 0) return '';
+    p = [x0, (c - a * x0) / b];
+    q = [x1, (c - a * x1) / b];
+  } else {
+    p = [(c - b * y0) / a, y0];
+    q = [(c - b * y1) / a, y1];
+  }
+  const [px, py] = toPx(v, bx, ...p), [qx, qy] = toPx(v, bx, ...q);
+  return `M${px.toFixed(1)},${py.toFixed(1)}L${qx.toFixed(1)},${qy.toFixed(1)}`;
+}
+
 /** The quadratic form of a conic's 3×3 matrix (made symmetric): [x y 1]·M·[x y 1]ᵀ. */
 export function conicForm(m: number[][]): (x: number, y: number) => number {
   const s = (i: number, j: number) => (m[i][j] + m[j][i]) / 2;
