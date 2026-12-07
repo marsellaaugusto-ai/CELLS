@@ -166,6 +166,11 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Zoom** en la hoja (10 % a 400 %, como Excel) y en el esquema: − / +, Ctrl + Alt + más/menos, Ctrl + rueda o
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
   propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho.
+- **Modo ejercicio** (Guía): el docente resuelve la hoja, marca las celdas de respuesta (cada una con su tolerancia y
+  una pista) y pasa a modo alumno: esas celdas quedan vacías y amarillas, el resto de la hoja protegido, y «Comprobar»
+  marca ✓/✗ y el puntaje sin mostrar la solución (o corrige mientras se escribe). Cada respuesta se compara con lo
+  que da la solución del docente aunque dependa de otra respuesta equivocada. Volver a modo docente puede pedir un
+  PIN (evita accidentes; no es seguridad de examen: la solución viaja en el archivo).
 - **Grupos** (Datos, o Ctrl+K «Agrupar»): un bloque de celdas protegido de cambios sin querer. Sigue calculando
   (recibe datos y devuelve resultados), pero escribir, borrar, pegar, rellenar, ordenar o dar formato sobre él no hace
   nada y avisa por qué. Doble clic sobre el grupo → «Editar grupo» lo abre; se cierra con Esc, «Cerrar grupo» o

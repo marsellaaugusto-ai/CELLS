@@ -61,6 +61,7 @@ import { useAutoVersions } from './components/History';
 import { blockedBy, groupAt, type CellGroup } from './model/groups';
 import { lockedText, makeGroup, ungroup } from './components/groupOps';
 import { ContextMenu } from './components/ContextMenu';
+import { checkExercise, studentBlocks } from './model/exercise';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -207,6 +208,8 @@ export default function App() {
     (e: Edit) => {
       const hit = blockedBy(book.snapshot, e, openGroupRef.current);
       if (hit) return notify(lockedText(hit));
+      const student = studentBlocks(book.snapshot, e);
+      if (student) return notify(student);
       book.edit(e);
     },
     [book],
@@ -534,6 +537,24 @@ export default function App() {
   useEffect(() => {
     if (openGroup && (!editedGroup || !inRect(editedGroup.rect, sel.focus.r, sel.focus.c))) setOpenGroup(null);
   }, [openGroup, editedGroup, sel.focus.r, sel.focus.c]);
+  // Exercise mode: the answer cells, the check, and what a student can't write.
+  const ex = sheet.exercise;
+  const studentLocked = !!ex?.on && !ex.answers[activeKey];
+  const [exChecked, setExChecked] = useState(false);
+  useEffect(() => setExChecked(false), [sheet.id, ex?.on]);
+  const exResult = useMemo(
+    () => (ex?.on && (exChecked || ex.instant) ? checkExercise(wb, sheet.id, evaluation.values) : null),
+    [ex, exChecked, wb, sheet.id, evaluation],
+  );
+  const exMarks = useMemo(() => {
+    if (!ex) return undefined;
+    return Object.fromEntries(
+      Object.entries(ex.answers).map(([k, a]) => {
+        const got = exResult?.cells[k];
+        return [k, { state: !ex.on ? 'teacher' : got === 'right' || got === 'wrong' ? got : 'answer', hint: a.hint } as const];
+      }),
+    );
+  }, [ex, exResult]);
   const activeLocked = (() => {
     const g = groupAt(sheet.layout?.groups, sel.focus.r, sel.focus.c);
     return g && g.id !== openGroup ? g : undefined;
@@ -581,6 +602,7 @@ export default function App() {
     startEdit: (initial) => {
       const g = groupAt(sheet.layout?.groups, sel.focus.r, sel.focus.c);
       if (g && g.id !== openGroup) return notify(lockedText(g));
+      if (studentLocked) return notify('En modo alumno solo se escriben las celdas de respuesta (las amarillas).');
       setEditing({ initial: initial ?? activeRaw });
     },
     commitEdit: (raw, move) => {
@@ -688,6 +710,8 @@ export default function App() {
     setThemePref,
     openGroup,
     setOpenGroup,
+    exerciseResult: exResult,
+    checkExercise: () => setExChecked(true),
     selectRect: (g) => setSel({ anchor: { r: g.r1, c: g.c1 }, focus: { r: g.r0, c: g.c0 } }),
     uiScale: uiScalePref,
     setUiScale: setUiScalePref,
@@ -924,7 +948,7 @@ export default function App() {
               aria-label={`Contenido de ${activeKey}`}
               value={ghostFormula ?? formulaValue}
               className={ghostFormula ? 'spilled' : undefined}
-              readOnly={!!activeLocked}
+              readOnly={!!activeLocked || studentLocked}
               title={
                 activeLocked ? lockedText(activeLocked) : ghostFormula ? `Parte de la matriz que escribe ${spillAnchor}. Para cambiarla, editá ${spillAnchor}.` : undefined
               }
@@ -988,6 +1012,17 @@ export default function App() {
             <span>
               {sheet.name}
             </span>
+            {ex?.on && (
+              <span className="group-editing ex-banner" role="status">
+                Ejercicio · completá las {Object.keys(ex.answers).length} celdas amarillas
+                {exResult && <b>{exResult.right} de {exResult.total}</b>}
+                {!ex.instant && (
+                  <button type="button" className="pill" onClick={() => setExChecked(true)}>
+                    Comprobar
+                  </button>
+                )}
+              </span>
+            )}
             {editedGroup && (
               <span className="group-editing" role="status">
                 ✎ Editando el grupo «{editedGroup.name}» ({rectLabel(editedGroup.rect)})
@@ -1019,6 +1054,7 @@ export default function App() {
             setZoom={setSheetZoom}
             zoomApi={gridZoom}
             openGroup={openGroup}
+            exercise={exMarks}
             sheet={sheet}
             values={values}
             sel={sel}

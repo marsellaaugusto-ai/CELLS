@@ -60,6 +60,9 @@ export interface PanelProps {
   /** The theme shown now. */
   theme: 'dark' | 'light';
   setThemePref(t: 'dark' | 'light' | 'system'): void;
+  /** Exercise mode: the last check of the student's answers, and checking them. */
+  exerciseResult: import('../model/exercise').CheckResult | null;
+  checkExercise(): void;
   /** The group being edited, and opening or closing one. */
   openGroup: string | null;
   setOpenGroup(id: string | null): void;

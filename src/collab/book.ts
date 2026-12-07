@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { Cell, Sheet, SheetLayout, Workbook } from '../model/types';
+import type { Cell, Sheet, Workbook } from '../model/types';
 import { applyEdit, type Edit } from '../state/workbook';
 
 // A workbook lives in a Yjs document so several people can edit it at once:
@@ -13,13 +13,19 @@ export const REMOTE = Symbol('remote');
 
 type YSheet = Y.Map<unknown>;
 
+/**
+ * A sheet's settings kept whole under their own key (cells are kept one by one). Any new optional
+ * field of Sheet that is not `cells` goes here, or its edits are lost.
+ */
+const SHEET_SETTINGS = ['layout', 'exercise'] as const satisfies readonly (keyof Sheet)[];
+
 function sheetToY(s: Sheet): YSheet {
   const y = new Y.Map<unknown>();
   y.set('id', s.id);
   y.set('name', s.name);
   y.set('rows', s.rows);
   y.set('cols', s.cols);
-  if (s.layout) y.set('layout', s.layout);
+  for (const key of SHEET_SETTINGS) if (s[key]) y.set(key, s[key]);
   const cells = new Y.Map<Cell>();
   for (const [k, c] of Object.entries(s.cells)) cells.set(k, c);
   y.set('cells', cells);
@@ -34,8 +40,10 @@ function sheetFromY(y: YSheet): Sheet {
     cols: y.get('cols') as number,
     cells: (y.get('cells') as Y.Map<Cell>).toJSON() as Record<string, Cell>,
   };
-  const layout = y.get('layout') as SheetLayout | undefined;
-  if (layout) sheet.layout = layout;
+  for (const key of SHEET_SETTINGS) {
+    const v = y.get(key);
+    if (v) Object.assign(sheet, { [key]: v });
+  }
   return sheet;
 }
 
@@ -104,7 +112,7 @@ function writeDiff(doc: Y.Doc, before: Workbook, after: Workbook) {
     if (b.name !== s.name) y.set('name', s.name);
     if (b.rows !== s.rows) y.set('rows', Math.max(s.rows, y.get('rows') as number));
     if (b.cols !== s.cols) y.set('cols', Math.max(s.cols, y.get('cols') as number));
-    if (b.layout !== s.layout) y.set('layout', s.layout ?? null);
+    for (const key of SHEET_SETTINGS) if (b[key] !== s[key]) y.set(key, s[key] ?? null);
     if (b.cells === s.cells) continue;
     const yCells = y.get('cells') as Y.Map<Cell>;
     for (const k of new Set([...Object.keys(b.cells), ...Object.keys(s.cells)])) {

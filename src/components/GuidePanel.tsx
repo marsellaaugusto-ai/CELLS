@@ -1,6 +1,7 @@
 import { EXAMPLES } from '../examples';
 import type { PanelProps } from './Panels';
 import { Card } from './ui';
+import { ExerciseCard } from './ExerciseCard';
 
 /**
  * The Guía panel: examples to open and step-by-step instructions for a student meeting Cells
@@ -9,6 +10,7 @@ import { Card } from './ui';
 export function GuidePanel(p: PanelProps) {
   return (
     <>
+      <ExerciseCard sheet={p.sheet} rect={p.rect} edit={p.edit} result={p.exerciseResult} check={p.checkExercise} />
       <Card title="Ejemplos para abrir">
         <p>Cada ejemplo se abre como un libro nuevo. Podés cambiar todo: tus cambios se guardan y el ejemplo original sigue acá.</p>
         <div className="guide-examples">

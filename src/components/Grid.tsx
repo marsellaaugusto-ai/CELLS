@@ -89,6 +89,8 @@ interface Props {
   matrices?: MatrixMark[];
   /** The group being edited (its cells can change), if any. */
   openGroup?: string | null;
+  /** Exercise mode: the answer cells, and how each is going (see model/exercise.ts). */
+  exercise?: Record<string, { state: 'answer' | 'right' | 'wrong' | 'empty' | 'teacher'; hint?: string }>;
 }
 
 export const DEFAULT_COL_W = 112;
@@ -105,7 +107,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -559,6 +561,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 if (cell?.link) cls.push('link');
                 const dataBar = bars.get(key);
                 if (dataBar) cls.push('has-bar');
+                const ex = exercise?.[key];
+                if (ex) cls.push('ex-answer', `ex-${ex.state}`);
                 const peer = peerAt.get(key);
                 const sticky: CSSProperties = {};
                 if (r < frozen.rows) sticky.top = stickTop[r];
@@ -576,6 +580,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                   approx.has(key) ? 'Cells todavía no calcula esta fórmula: muestra el último resultado guardado por Excel o Google Sheets.' : '',
                   cell?.note ?? '',
                   cell?.link ? `${cell.link} (Ctrl+clic para abrir)` : '',
+                  ex?.state === 'wrong' ? `Todavía no${ex.hint ? `. Pista: ${ex.hint}` : ''}` : ex?.state === 'right' ? 'Correcta' : ex ? 'Celda de respuesta' : '',
                 ].filter(Boolean).join('\n');
                 return (
                   <div

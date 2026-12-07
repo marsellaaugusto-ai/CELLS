@@ -108,7 +108,8 @@ export interface Sheet {
   cells: Record<string, Cell>;
   rows: number;
   cols: number;
-  layout?: SheetLayout;
+  layout?: SheetLayout;  /** An exercise for students on this sheet (see model/exercise.ts). */
+  exercise?: import('./exercise').Exercise;
 }
 
 /** The largest sheet, the same as Excel's (so an .xlsx always fits): 1,048,576 rows × 16,384 columns (A to XFD). */

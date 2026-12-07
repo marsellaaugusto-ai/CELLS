@@ -4,6 +4,7 @@ const overlaps = (a: Rect, b: Rect) => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b
 import type { Cell, CellFormat, Sheet, SheetLayout, Workbook } from '../model/types';
 import { newSheet, SHEET_LIMITS } from '../model/types';
 import type { CanvasSpec } from '../canvas/types';
+import { switchMode, type Exercise } from '../model/exercise';
 
 export type Edit =
   | { type: 'setCell'; sheetId: string; key: string; raw: string }
@@ -30,7 +31,11 @@ export type Edit =
   /** Iterative calculation settings (formulas that depend on themselves). */
   | { type: 'setCalc'; patch: NonNullable<Workbook['calc']> }
   /** Back to an earlier version (from the history): its sheets and settings, this book's id and name. */
-  | { type: 'restore'; wb: Workbook };
+  | { type: 'restore'; wb: Workbook }
+  /** The sheet's exercise: its answers and options (null removes it). */
+  | { type: 'exercise'; sheetId: string; exercise: Exercise | null }
+  /** Student mode on (answers kept apart and emptied) or off (solutions back in their cells). */
+  | { type: 'exerciseMode'; sheetId: string; on: boolean };
 
 /** A cell with new text; mixed formats only make sense for the text they were made for. */
 function withRaw(prev: Cell | undefined, raw: string): Cell {
@@ -173,6 +178,19 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
     }
     case 'setCalc':
       return { ...wb, calc: { ...wb.calc, ...edit.patch } };
+    case 'exercise':
+      return updateSheet(wb, edit.sheetId, (s) => {
+        const next = { ...s };
+        if (edit.exercise) next.exercise = edit.exercise;
+        else delete next.exercise;
+        return next;
+      });
+    case 'exerciseMode':
+      return updateSheet(wb, edit.sheetId, (s) => {
+        if (!s.exercise || s.exercise.on === edit.on) return s;
+        const { cells, exercise } = switchMode(s.cells, s.exercise, edit.on);
+        return { ...s, cells, exercise };
+      });
     case 'restore':
       return { ...edit.wb, id: wb.id, name: wb.name, updatedAt: wb.updatedAt };
     case 'unmerge':
