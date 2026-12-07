@@ -26,8 +26,9 @@ interface Props {
   activeKey: string;
   /** The side with layers and data: shown, or toggled with the Datos button. */
   sideAlways?: boolean;
-  /** Floating canvases are moved by their title bar. */
+  /** Floating canvases are moved by their title bar, and grow to show the layers beside the drawing. */
   onGrab?(e: ReactPointerEvent): void;
+  grow?(w: number, h: number): void;
   /** A number for canvases without a title: "Lienzo 2". */
   index: number;
 }
@@ -45,7 +46,7 @@ function readView(id: string): View | null {
 
 export const canvasTitle = (spec: CanvasSpec, index: number) => spec.title || `Lienzo ${index + 1}`;
 
-export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeCells, selection, activeKey, sideAlways, onGrab, index }: Props) {
+export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeCells, selection, activeKey, sideAlways, onGrab, grow, index }: Props) {
   const [view, setViewState] = useState<View>(() => readView(spec.id) ?? DEFAULT_VIEW);
   const saveTimer = useRef(0);
   const setView = (v: View) => {
@@ -104,6 +105,13 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
     setView(c ? fitView(b, c.x0, c.x1, c.y0, c.y1) : DEFAULT_VIEW);
   };
 
+  // A new layer: the view is fitted to show it.
+  const layerCount = useRef(spec.layers.length);
+  useEffect(() => {
+    if (spec.layers.length > layerCount.current) fit();
+    layerCount.current = spec.layers.length;
+  }, [spec.layers.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const title = canvasTitle(spec, index);
   const showSide = sideAlways || sideOn;
 
@@ -135,7 +143,10 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, writeC
             {spec.axes === 'polar' ? 'Polar' : 'Cartesiano'}
           </button>
           {!sideAlways && (
-            <button type="button" className="pill" aria-pressed={sideOn} title="Las capas del lienzo y sus datos: raíces, extremos, cortes…" onClick={() => setSideOn(!sideOn)}>
+            <button type="button" className="pill" aria-pressed={sideOn} title="Las capas del lienzo y sus datos: raíces, extremos, cortes…" onClick={() => {
+                if (!sideOn) grow?.(900, 560);
+                setSideOn(!sideOn);
+              }}>
               Capas y datos
             </button>
           )}

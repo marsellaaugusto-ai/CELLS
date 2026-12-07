@@ -4,7 +4,6 @@
 import { CONIC_NAMES, crossings, extrema, roots, vectorsInfo } from './analysis';
 import type { Ready } from './layers';
 import { transform2 } from './transform';
-import { polarText } from '../engine/complex';
 import { systemText } from '../engine/systems';
 import { character, gridNodes, local, matrixKind, presetOf, pythagorean } from './maps';
 import { pointText } from './layers';
@@ -75,10 +74,9 @@ export function canvasFacts(ready: Ready[], x0: number, x1: number): { marks: Ma
       } else facts.push({ label: 'Puntos', value: list(r.points.map((p) => pt(p.x, p.y))) });
     } else if (r.kind === 'complex') {
       for (const p of r.points.slice(0, MAX_LISTED)) {
-        const z = { re: p.x, im: p.y };
         facts.push({
           label: `${p.kx}: z = ${p.text}`,
-          value: `|z| = ${show(Math.hypot(p.x, p.y))} · arg z = ${show((Math.atan2(p.y, p.x) * 180) / Math.PI)}° · ${polarText(z)} · CCR = ${show(p.x + p.y)}`,
+          value: `|z| = ${show(Math.hypot(p.x, p.y))} · arg z = ${show((Math.atan2(p.y, p.x) * 180) / Math.PI)}° · z = ${show(Math.hypot(p.x, p.y))}·e^(${show(Math.atan2(p.y, p.x))}i) · CCR = ${show(p.x + p.y)}`,
         });
       }
       if (r.points.length > MAX_LISTED) facts.push({ label: 'Y además', value: `${r.points.length - MAX_LISTED} números más` });

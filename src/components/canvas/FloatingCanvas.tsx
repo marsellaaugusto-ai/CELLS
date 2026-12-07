@@ -30,7 +30,7 @@ function write(id: string, r: Rect) {
   }
 }
 
-export function FloatingCanvas({ id, index, children }: { id: string; index: number; children(grab: (e: ReactPointerEvent) => void): ReactNode }) {
+export function FloatingCanvas({ id, index, children }: { id: string; index: number; children(grab: (e: ReactPointerEvent) => void, grow: (w: number, h: number) => void): ReactNode }) {
   const [rect, setRect] = useState(() => read(id, index));
   const el = useRef<HTMLDivElement>(null);
   const rectRef = useRef(rect);
@@ -83,9 +83,21 @@ export function FloatingCanvas({ id, index, children }: { id: string; index: num
     head.addEventListener('pointercancel', up);
   };
 
+  /** Makes room (for the layers beside the drawing), as far as the sheet's area allows. */
+  const grow = (w: number, h: number) => {
+    const host = el.current?.parentElement;
+    const W = host?.clientWidth ?? w, H = host?.clientHeight ?? h;
+    const r = rectRef.current;
+    const nw = Math.min(Math.max(r.w, w), W - 8), nh = Math.min(Math.max(r.h, h), H - 8);
+    if (nw <= r.w && nh <= r.h) return;
+    const next = { w: nw, h: nh, x: Math.max(0, Math.min(r.x, W - nw - 4)), y: Math.max(0, Math.min(r.y, H - nh - 4)) };
+    setRect(next);
+    write(id, next);
+  };
+
   return (
     <div ref={el} className="cv-float" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
-      {children(grab)}
+      {children(grab, grow)}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { parseKey, rectLabel, type Rect } from './address';
 import type { Value } from './types';
+import { maxOf, minOf } from './extremes';
 
 // Data bars: a bar inside each cell as long as its number, like Excel's and Sheets' conditional
 // formatting. They are stored as Excel's own rules (in the sheet's conditional formatting), so the
@@ -88,7 +89,7 @@ export function dataBars(conditional: unknown[] | undefined, values: Record<stri
       if (cfvo.type === 'percent' && typeof cfvo.value === 'number') return lo + ((hi - lo) * cfvo.value) / 100;
       return fallback;
     };
-    const dataMin = Math.min(...nums), dataMax = Math.max(...nums);
+    const dataMin = minOf(nums), dataMax = maxOf(nums);
     let min = pick(rule.cfvo?.[0], dataMin, dataMin, dataMax), max = pick(rule.cfvo?.[1], dataMax, dataMin, dataMax);
     const argb = rule.color?.argb ?? 'FF638EC6';
     const color = `#${argb.slice(-6)}`;

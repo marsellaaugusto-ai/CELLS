@@ -268,3 +268,22 @@ describe('format codes', () => {
     expect(codeColor(5, '#,##0;[Red]-#,##0')).toBeUndefined();
   });
 });
+
+describe('Spanish formulas', () => {
+  it('read a decimal comma inside formulas, and keep English commas as separators', () => {
+    const wb = book(['Hoja 1', {
+      A1: '10', B1: '=1,5+1', B2: '=REDONDEAR(2,345;2)', B3: '=ENTERO(-2,5)', B4: '=A1*2,5', B5: '=TEXTO(0,5;"0%")',
+      B6: '=ROUND(2.345,2)', B7: '=MAX(1,5)', B8: '=SI(A1>5;"1,5";0)',
+    }]);
+    const v = evaluateWorkbook(wb).values.s0;
+    expect([v.B1, v.B2, v.B3, v.B4, v.B5]).toEqual([2.5, 2.35, -3, 25, '50%']);
+    expect([v.B6, v.B7, v.B8]).toEqual([2.35, 5, '1,5']);
+    expect(translateFormula('ROUND(A1,2)')).toBe('ROUND(A1,2)');
+  });
+
+  it('count with criteria as Excel does: ">15" counts numbers, not text', () => {
+    const wb = book(['Hoja 1', { A1: '10', A2: '20', A3: '30', A4: 'texto', B1: '=CONTAR.SI(A1:A4;">15")', B2: '=CONTAR.SI(A1:A4;"texto")', B3: '=SUMAR.SI(A1:A3;">10")' }]);
+    const v = evaluateWorkbook(wb).values.s0;
+    expect([v.B1, v.B2, v.B3]).toEqual([2, 1, 50]);
+  });
+});

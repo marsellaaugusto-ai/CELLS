@@ -163,7 +163,11 @@ export function rectToTsv(sheet: Sheet, rect: Rect): string {
   const lines: string[] = [];
   for (let r = rect.r0; r <= rect.r1; r++) {
     const row: string[] = [];
-    for (let c = rect.c0; c <= rect.c1; c++) row.push(sheet.cells[toKey(r, c)]?.raw ?? '');
+    for (let c = rect.c0; c <= rect.c1; c++) {
+      const raw = sheet.cells[toKey(r, c)]?.raw ?? '';
+      // Quoted like Excel does, so a tab, a line break or a leading quote survives the trip.
+      row.push(/[\t\n\r]|^"/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw);
+    }
     lines.push(row.join('\t'));
   }
   return lines.join('\n');

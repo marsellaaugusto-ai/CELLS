@@ -165,7 +165,40 @@ const SPANISH_CONSTANTS: Record<string, string> = { VERDADERO: 'TRUE', FALSO: 'F
 const IDENT_START = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ_]/;
 const IDENT_PART = /[A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ_.]/;
 
+/**
+ * Whether a formula is written the Spanish way, where a comma between digits is a decimal comma
+ * (=1,5+1, =REDONDEAR(2,345;2)): it separates arguments with ';', uses a Spanish function name,
+ * or calls no function at all (so a comma can't be separating arguments). English formulas, as
+ * Excel files bring them (=ROUND(A1,2)), keep their commas.
+ */
+function spanishStyle(src: string): boolean {
+  let calls = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === '"' || ch === "'") {
+      i++;
+      while (i < src.length && !(src[i] === ch && src[i + 1] !== ch)) i += src[i] === ch ? 2 : 1;
+      continue;
+    }
+    if (ch === ';') return true;
+    if (IDENT_START.test(ch) && !IDENT_PART.test(src[i - 1] ?? '')) {
+      let j = i + 1;
+      while (j < src.length && IDENT_PART.test(src[j])) j++;
+      let k = j;
+      while (src[k] === ' ') k++;
+      if (src[k] === '(') {
+        calls = true;
+        const word = src.slice(i, j).toUpperCase();
+        if (SPANISH_FUNCTIONS[word] && SPANISH_FUNCTIONS[word] !== word) return true;
+      }
+      i = j - 1;
+    }
+  }
+  return !calls;
+}
+
 export function translateFormula(src: string): string {
+  const decimalComma = spanishStyle(src);
   let out = '';
   let i = 0;
   let braces = 0;
@@ -189,6 +222,19 @@ export function translateFormula(src: string): string {
     if (ch === ';' && braces === 0) {
       out += ',';
       i++;
+      continue;
+    }
+    // A number: its decimal comma (2,5) becomes a point for the engine.
+    if (/\d/.test(ch) && !IDENT_PART.test(src[i - 1] ?? '')) {
+      let j = i;
+      while (/\d/.test(src[j] ?? '')) j++;
+      if (decimalComma && braces === 0 && src[j] === ',' && /\d/.test(src[j + 1] ?? '')) {
+        out += `${src.slice(i, j)}.`;
+        i = j + 1;
+        continue;
+      }
+      out += src.slice(i, j);
+      i = j;
       continue;
     }
     if (IDENT_START.test(ch)) {

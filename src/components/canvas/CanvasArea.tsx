@@ -68,7 +68,7 @@ function useContext(env: CanvasEnv): Context {
   return useMemo(() => ({ wb, sheetId: sheet.id, values: evaluation.values[sheet.id] ?? {}, computed: evaluation.values, spills: evaluation.spills }), [wb, sheet.id, evaluation]);
 }
 
-function Frame({ env, ctx, spec, place, sideAlways, onGrab }: { env: CanvasEnv; ctx: Context; spec: CanvasSpec; place: CanvasPlace; sideAlways?: boolean; onGrab?: (e: React.PointerEvent) => void }) {
+function Frame({ env, ctx, spec, place, sideAlways, onGrab, grow }: { env: CanvasEnv; ctx: Context; spec: CanvasSpec; place: CanvasPlace; sideAlways?: boolean; onGrab?: (e: React.PointerEvent) => void; grow?: (w: number, h: number) => void }) {
   return (
     <CanvasFrame
       spec={spec}
@@ -93,6 +93,7 @@ function Frame({ env, ctx, spec, place, sideAlways, onGrab }: { env: CanvasEnv; 
       activeKey={env.activeKey}
       sideAlways={sideAlways}
       onGrab={onGrab}
+      grow={grow}
     />
   );
 }
@@ -171,7 +172,7 @@ export function SheetCanvases({ env, children }: { env: CanvasEnv; children: Rea
       )}
       {floats.map((spec, i) => (
         <FloatingCanvas key={spec.id} id={spec.id} index={i}>
-          {(grab) => <Frame env={env} ctx={ctx} spec={spec} place="float" onGrab={grab} />}
+          {(grab, grow) => <Frame env={env} ctx={ctx} spec={spec} place="float" onGrab={grab} grow={grow} />}
         </FloatingCanvas>
       ))}
     </div>

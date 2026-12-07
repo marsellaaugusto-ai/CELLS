@@ -1,5 +1,6 @@
 import { parseKey, toKey } from '../model/address';
 import type { Value } from '../model/types';
+import { maxOf } from '../model/extremes';
 
 // Dynamic arrays, as in Excel 365: a formula that returns a matrix (MINVERSA, MMULT,
 // TRANSPONER, =A1:B3*2…) writes it into the cells to its right and below. That is the
@@ -59,7 +60,7 @@ export function sameSpills(a: Spills, b: Spills): boolean {
 export function asMatrix(v: unknown, convert: (x: unknown) => Value): Value[][] | null {
   if (!Array.isArray(v) || v.length === 0) return null;
   const rows = (Array.isArray(v[0]) ? v : [v]) as unknown[][];
-  const cols = Math.max(...rows.map((r) => (Array.isArray(r) ? r.length : 0)));
+  const cols = maxOf(rows.map((r) => (Array.isArray(r) ? r.length : 0)));
   if (cols === 0 || (rows.length === 1 && cols === 1)) return null;
   return rows.map((r) => Array.from({ length: cols }, (_, j) => (Array.isArray(r) && j < r.length ? convert(r[j]) : { error: '#N/A' })));
 }

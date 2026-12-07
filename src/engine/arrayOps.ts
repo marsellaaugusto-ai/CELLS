@@ -1,5 +1,6 @@
 // @ts-expect-error: the engine's operators module has no types.
 import operators from 'fast-formula-parser/formulas/operators';
+import { maxOf } from '../model/extremes';
 
 // Operators on matrices, element by element, as in Excel 365: =A1:B2*10, =A1:B2+D1:E2,
 // =(A1:A5>0)*B1:B5. The engine only takes the first value of a matrix; here each operator
@@ -17,7 +18,7 @@ function element(v: unknown, isArray: boolean, i: number, j: number): unknown {
   return row.length === 1 ? row[0] : row[j];
 }
 
-const sizeOf = (v: unknown, isArray: boolean) => (isArray ? { rows: (v as unknown[][]).length, cols: Math.max(...(v as unknown[][]).map((r) => r.length)) } : { rows: 1, cols: 1 });
+const sizeOf = (v: unknown, isArray: boolean) => (isArray ? { rows: (v as unknown[][]).length, cols: maxOf((v as unknown[][]).map((r) => r.length)) } : { rows: 1, cols: 1 });
 
 function elementWise(op: Op, NAError: () => unknown): Op {
   return (v1, infix, v2) => {

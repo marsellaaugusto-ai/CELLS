@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
-import { download, parseDelimited, toCsv } from './model/csv';
+import { download, toCsv } from './model/csv';
+import { fillBlock, isOwnClip, makeClip, pasteBlock, type Clip } from './state/clipboard';
 import { sampleWorkbook } from './model/sample';
 import type { WorkbookSummary } from './model/types';
 import { isError, newWorkbook } from './model/types';
@@ -9,7 +10,7 @@ import { spillRect, spillTargets } from './engine/spill';
 import { matrixMarks } from './model/matrixMarks';
 import { IterationStatus } from './components/IterationStatus';
 import { GuidePanel } from './components/GuidePanel';
-import { rectToTsv, usedRect, type Edit } from './state/workbook';
+import { usedRect, type Edit } from './state/workbook';
 import type { ImportReport } from './io/xlsx';
 import { parseCsv } from './model/csv';
 import { Book, fromBase64 } from './collab/book';
@@ -298,6 +299,8 @@ export default function App() {
       setSheetId(next.snapshot.sheets[0].id);
       setSel({ anchor: { r: 0, c: 0 }, focus: { r: 0, c: 0 } });
       setEditing(null);
+      // On a phone the panels sit below the sheet: go back up to see the book just opened.
+      if (window.matchMedia?.('(max-width: 900px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [store],
   );
@@ -489,9 +492,19 @@ export default function App() {
   }, [rect.r0, rect.r1, rect.c0, rect.c1, values]);
 
   const [formulaDraft, setFormulaDraft] = useState<string | null>(null);
+  // The formula bar's draft, read by its blur and by a click on another cell (both can come
+  // before React shows the latest state).
+  const draftRef = useRef<{ text: string; key: string; sheetId: string } | null>(null);
+  const saveDraft = () => {
+    const d = draftRef.current;
+    draftRef.current = null;
+    if (d && d.text !== (wb.sheets.find((x) => x.id === d.sheetId)?.cells[d.key]?.raw ?? '')) edit({ type: 'setCell', sheetId: d.sheetId, key: d.key, raw: d.text });
+  };
+  const focusGrid = () => document.querySelector<HTMLElement>('.grid-scroll')?.focus({ preventScroll: true });
 
   const actions: GridActions = {
     select: (s) => {
+      saveDraft();
       setSel(s);
       setFormulaDraft(null);
     },
@@ -502,7 +515,9 @@ export default function App() {
       const f = sel.focus;
       const next =
         move === 'down' ? { r: Math.min(f.r + 1, sheet.rows - 1), c: f.c }
+        : move === 'up' ? { r: Math.max(f.r - 1, 0), c: f.c }
         : move === 'right' ? { r: f.r, c: Math.min(f.c + 1, sheet.cols - 1) }
+        : move === 'left' ? { r: f.r, c: Math.max(f.c - 1, 0) }
         : f;
       setSel({ anchor: next, focus: next });
     },
@@ -517,17 +532,32 @@ export default function App() {
     addRows: () => edit({ type: 'addRows', sheetId: sheet.id, count: 50 }),
     resizeColumn: (c, px) =>
       edit({ type: 'layout', sheetId: sheet.id, patch: { colWidths: { ...sheet.layout?.colWidths, [c]: px } } }),
+    fill: (src, dest) => {
+      const block = fillBlock(sheet, src, dest);
+      edit({ type: 'paste', sheetId: sheet.id, ...block });
+      setSel({ anchor: { r: dest.r0, c: dest.c0 }, focus: { r: dest.r1, c: dest.c1 } });
+    },
   };
 
+  // What this window copied last, so a paste moves its formulas (and a cut moves the cells).
+  const clip = useRef<Clip | null>(null);
   const onCopy = (cut: boolean) => {
-    const text = rectToTsv(sheet, rect);
-    if (cut) edit({ type: 'clear', sheetId: sheet.id, rect });
-    return text;
+    clip.current = makeClip(sheet, rect, cut);
+    return clip.current.text;
   };
 
   const onPaste = (text: string) => {
-    const rows = parseDelimited(text.replace(/\r?\n$/, ''), '\t');
-    if (rows.length) edit({ type: 'paste', sheetId: sheet.id, r: rect.r0, c: rect.c0, rows });
+    const block = pasteBlock(text, rect, clip.current);
+    if (!block) return;
+    const cut = clip.current?.cut && isOwnClip(clip.current, text) ? clip.current : null;
+    // A cut is moved: its cells are emptied first (the same undo step as the paste).
+    if (cut) {
+      edit({ type: 'clear', sheetId: cut.sheetId, rect: cut.rect });
+      clip.current = null;
+    }
+    edit({ type: 'paste', sheetId: sheet.id, ...block });
+    const h = block.rows.length, w = Math.max(...block.rows.map((r) => r.length));
+    if (h > 1 || w > 1) setSel({ anchor: { r: block.r, c: block.c }, focus: { r: block.r + h - 1, c: block.c + w - 1 } });
   };
 
   const exportCsv = () => {
@@ -755,17 +785,21 @@ export default function App() {
               title={ghostFormula ? `Parte de la matriz que escribe ${spillAnchor}. Para cambiarla, editá ${spillAnchor}.` : undefined}
               placeholder="Escribí un valor o una fórmula que empiece con ="
               onFocus={() => ghostFormula && setFormulaDraft('')}
-              onChange={(e) => setFormulaDraft(e.target.value)}
+              onChange={(e) => {
+                setFormulaDraft(e.target.value);
+                draftRef.current = { text: e.target.value, key: activeKey, sheetId: sheet.id };
+              }}
               onBlur={() => {
-                if (formulaDraft !== null && formulaDraft !== activeRaw)
-                  edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw: formulaDraft });
+                saveDraft();
                 setFormulaDraft(null);
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                if (e.key === 'Escape') {
-                  setFormulaDraft(null);
+                // Enter saves, Escape drops the draft; either way the keyboard goes back to the sheet.
+                if (e.key === 'Escape') draftRef.current = null;
+                if (e.key === 'Enter' || e.key === 'Escape') {
+                  e.preventDefault();
                   (e.target as HTMLInputElement).blur();
+                  focusGrid();
                 }
               }}
             />

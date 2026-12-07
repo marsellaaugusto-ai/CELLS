@@ -11,6 +11,7 @@ import { cellLook, richRunLook, type ThemeName } from './cellStyle';
 import { mergedBorder } from '../model/merge';
 import { dataBars } from '../model/databars';
 import { colorScales } from '../model/colorScales';
+import { offsets, scrollToShow, windowOf } from './gridWindow';
 
 export interface Selection {
   anchor: Pos;
@@ -20,7 +21,7 @@ export interface Selection {
 export interface GridActions {
   select(sel: Selection): void;
   startEdit(initial?: string): void;
-  commitEdit(raw: string, move: 'down' | 'right' | 'none'): void;
+  commitEdit(raw: string, move: Move): void;
   cancelEdit(): void;
   clear(): void;
   undo(): void;
@@ -28,6 +29,18 @@ export interface GridActions {
   toggleBold(): void;
   addRows(): void;
   resizeColumn(c: number, px: number): void;
+  /** Fills `dest` from `src` (the corner handle, Ctrl+D, Ctrl+R). */
+  fill(src: Rect, dest: Rect): void;
+}
+
+export type Move = 'down' | 'up' | 'right' | 'left' | 'none';
+
+/** What the cell editor lets the grid do while a formula is being typed. */
+interface EditorApi {
+  /** True when the formula is waiting for an operand (after =, an operator, ( or ;). */
+  pointing(): boolean;
+  insert(ref: string): void;
+  commit(move: Move): void;
 }
 
 interface Props {
@@ -76,6 +89,14 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max);
   const dragging = useRef(false);
+  const editor = useRef<EditorApi | null>(null);
+  /** The edit began by typing over the cell (arrows then move on, as in Excel), not with F2 or Enter. */
+  const typed = useRef(false);
+  // Dragging the fill handle: the selection it started from and the block it would fill.
+  const filling = useRef<Rect | null>(null);
+  const [fillTo, setFillTo] = useState<Rect | null>(null);
+  const fillToRef = useRef<Rect | null>(null);
+  fillToRef.current = fillTo;
   const [resizing, setResizing] = useState<{ c: number; px: number } | null>(null);
   const rect = rectOf(sel.anchor, sel.focus);
   const { r: ar, c: ac } = sel.focus;
@@ -105,17 +126,107 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   const merges = layout.merges ?? [];
   const mergeAt = (r: number, c: number): Rect | undefined => merges.find((m) => inRect(m, r, c));
 
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
   useEffect(() => {
-    const up = () => (dragging.current = false);
+    const up = () => {
+      dragging.current = false;
+      const src = filling.current, dest = fillToRef.current;
+      filling.current = null;
+      setFillTo(null);
+      document.body.classList.remove('filling');
+      if (src && dest && (dest.r0 !== src.r0 || dest.r1 !== src.r1 || dest.c0 !== src.c0 || dest.c1 !== src.c1)) actionsRef.current.fill(src, dest);
+    };
     window.addEventListener('mouseup', up);
     return () => window.removeEventListener('mouseup', up);
   }, []);
 
+  /** The block a fill would cover when the pointer is over (r, c): the selection stretched along one axis. */
+  function fillTarget(src: Rect, r: number, c: number): Rect {
+    const down = r - src.r1, up = src.r0 - r, right = c - src.c1, left = src.c0 - c;
+    const v = Math.max(down, up), h = Math.max(right, left);
+    if (v <= 0 && h <= 0) return src;
+    if (v >= h) return down > 0 ? { ...src, r1: r } : { ...src, r0: r };
+    return right > 0 ? { ...src, c1: c } : { ...src, c0: c };
+  }
+
+  const used = (r: number, c: number) => (sheet.cells[toKey(r, c)]?.raw ?? '') !== '';
+
+  /** Ctrl+arrow, as in Excel: to the edge of the block of data, or to the next one, or to the sheet's edge. */
+  function jump(dr: number, dc: number, extend: boolean) {
+    let { r, c } = sel.focus;
+    const inside = (rr: number, cc: number) => rr >= 0 && cc >= 0 && rr < sheet.rows && cc < sheet.cols;
+    if (!inside(r + dr, c + dc)) return;
+    if (used(r, c) && used(r + dr, c + dc)) {
+      while (inside(r + dr, c + dc) && used(r + dr, c + dc)) [r, c] = [r + dr, c + dc];
+    } else {
+      [r, c] = [r + dr, c + dc];
+      while (inside(r + dr, c + dc) && !used(r, c)) [r, c] = [r + dr, c + dc];
+    }
+    actions.select({ anchor: extend ? sel.anchor : { r, c }, focus: { r, c } });
+  }
+
+  function goTo(r: number, c: number, extend: boolean) {
+    const focus = { r: clamp(r, 0, sheet.rows - 1), c: clamp(c, 0, sheet.cols - 1) };
+    actions.select({ anchor: extend ? sel.anchor : focus, focus });
+  }
+
+  /** The last row and column with something written. */
+  function lastUsed() {
+    let r1 = 0, c1 = 0;
+    for (const [k, cell] of Object.entries(sheet.cells)) {
+      if (!cell.raw) continue;
+      const m = /^([A-Z]+)(\d+)$/.exec(k);
+      if (!m) continue;
+      let c = 0;
+      for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64;
+      r1 = Math.max(r1, +m[2] - 1);
+      c1 = Math.max(c1, c - 1);
+    }
+    return { r: r1, c: c1 };
+  }
+
+  // Where each row and column starts, to draw only the rows in view and to scroll to a cell.
+  const rowTops = useMemo(
+    () => offsets(sheet.rows, rowH, gap, show.colHeads ? HEAD_H + gap : 0),
+    [sheet.rows, layout.rowHeights, layout.hiddenRows, gap, show.colHeads, defaultRowH], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const colLefts = useMemo(
+    () => offsets(sheet.cols, colW, gap, show.rowHeads ? HEAD_W + gap : 0),
+    [sheet.cols, layout.colWidths, layout.hiddenCols, gap, show.rowHeads, resizing], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const [win, setWin] = useState({ from: 0, to: 63 });
+  const measure = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const next = windowOf(rowTops, el.scrollTop / zoom, (el.scrollTop + el.clientHeight) / zoom);
+    setWin((w) => (w.from === next.from && w.to === next.to ? w : next));
+  };
+  const measureRef = useRef(measure);
+  measureRef.current = measure;
+  useEffect(measure, [rowTops, zoom]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    scrollRef.current
-      ?.querySelector<HTMLElement>(`[data-key="${toKey(ar, ac)}"]`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [ar, ac]);
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => measureRef.current());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Bring the active cell into view, clear of the sticky headers and frozen panes.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const fr = Math.min(layout.frozen?.rows ?? 0, sheet.rows), fc = Math.min(layout.frozen?.cols ?? 0, sheet.cols);
+    if (ar >= fr) {
+      const y = scrollToShow(el.scrollTop, el.clientHeight, rowTops[ar] * zoom, (rowTops[ar + 1] - gap) * zoom, rowTops[fr] * zoom);
+      if (y !== null) el.scrollTop = y;
+    }
+    if (ac >= fc) {
+      const x = scrollToShow(el.scrollLeft, el.clientWidth, colLefts[ac] * zoom, (colLefts[ac + 1] - gap) * zoom, colLefts[fc] * zoom);
+      if (x !== null) el.scrollLeft = x;
+    }
+  }, [ar, ac]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep keyboard focus on the grid after an edit so typing keeps working.
   useEffect(() => {
@@ -151,6 +262,22 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       else if (k === 'y') { e.preventDefault(); actions.redo(); }
       else if (k === 'b' || k === 'n') { e.preventDefault(); actions.toggleBold(); }
       else if (k === 'a') { e.preventDefault(); actions.select({ anchor: { r: 0, c: 0 }, focus: { r: sheet.rows - 1, c: sheet.cols - 1 } }); }
+      else if (k === 'd') {
+        // Fill down: from the selection's first row (or, for one row, from the row above).
+        e.preventDefault();
+        const src = rect.r0 === rect.r1 ? { ...rect, r0: rect.r0 - 1, r1: rect.r0 - 1 } : { ...rect, r1: rect.r0 };
+        if (src.r0 >= 0) actions.fill(src, { ...rect, r0: src.r0 });
+      } else if (k === 'r') {
+        e.preventDefault();
+        const src = rect.c0 === rect.c1 ? { ...rect, c0: rect.c0 - 1, c1: rect.c0 - 1 } : { ...rect, c1: rect.c0 };
+        if (src.c0 >= 0) actions.fill(src, { ...rect, c0: src.c0 });
+      }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); jump(-1, 0, e.shiftKey); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); jump(1, 0, e.shiftKey); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); jump(0, -1, e.shiftKey); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); jump(0, 1, e.shiftKey); }
+      else if (e.key === 'Home') { e.preventDefault(); goTo(0, 0, e.shiftKey); }
+      else if (e.key === 'End') { e.preventDefault(); const l = lastUsed(); goTo(l.r, l.c, e.shiftKey); }
       return;
     }
     switch (e.key) {
@@ -159,13 +286,18 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       case 'ArrowLeft': e.preventDefault(); return move(0, -1, e.shiftKey);
       case 'ArrowRight': e.preventDefault(); return move(0, 1, e.shiftKey);
       case 'Tab': e.preventDefault(); return move(0, e.shiftKey ? -1 : 1, false);
+      case 'Home': e.preventDefault(); return goTo(sel.focus.r, 0, e.shiftKey);
+      case 'End': e.preventDefault(); return goTo(sel.focus.r, lastUsed().c, e.shiftKey);
+      case 'PageDown': e.preventDefault(); return goTo(sel.focus.r + 20, sel.focus.c, e.shiftKey);
+      case 'PageUp': e.preventDefault(); return goTo(sel.focus.r - 20, sel.focus.c, e.shiftKey);
       case 'Enter':
-      case 'F2': e.preventDefault(); return actions.startEdit();
+      case 'F2': e.preventDefault(); typed.current = false; return actions.startEdit();
       case 'Delete':
       case 'Backspace': e.preventDefault(); return actions.clear();
     }
     if (e.key.length === 1 && !e.altKey) {
       e.preventDefault();
+      typed.current = true;
       actions.startEdit(e.key);
     }
   }
@@ -193,6 +325,14 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
 
   const cols = Array.from({ length: sheet.cols }, (_, c) => c);
   const rows = Array.from({ length: sheet.rows }, (_, r) => r);
+  // Drawn: the rows in view, the frozen ones, the active one (it may hold the editor) and the
+  // first row of a merged block that reaches into view.
+  const drawn = new Set<number>();
+  for (let r = win.from; r <= Math.min(win.to, sheet.rows - 1); r++) drawn.add(r);
+  for (let r = 0; r < Math.min(layout.frozen?.rows ?? 0, sheet.rows); r++) drawn.add(r);
+  if (ar < sheet.rows) drawn.add(ar);
+  for (const m of merges) if (m.r0 < win.from && m.r1 >= win.from) drawn.add(m.r0);
+  const drawnRows = [...drawn].sort((a, b) => a - b);
   const rowOffset = show.colHeads ? 2 : 1; // CSS grid lines are 1-based; headers take the first track
   const colOffset = show.rowHeads ? 2 : 1;
 
@@ -220,7 +360,10 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       aria-colcount={sheet.cols}
       onKeyDown={onKeyDown}
       onMouseLeave={() => onHoverCell?.(null, null)}
-      onScroll={() => onHoverCell?.(null, null)}
+      onScroll={() => {
+        onHoverCell?.(null, null);
+        measure();
+      }}
       onCopy={(e) => { if (!editing) { e.preventDefault(); e.clipboardData.setData('text/plain', onCopy(false)); } }}
       onCut={(e) => { if (!editing) { e.preventDefault(); e.clipboardData.setData('text/plain', onCopy(true)); } }}
       onPaste={(e) => { if (!editing) { e.preventDefault(); onPaste(e.clipboardData.getData('text/plain')); } }}
@@ -255,7 +398,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
             )}
           </div>
         )}
-        {rows.map((r) =>
+        {drawnRows.map((r) =>
           hiddenRows.has(r) ? null : (
             <div key={r} className="grid-row" role="row">
               {show.rowHeads && (
@@ -333,18 +476,32 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                         openLink(cell.link);
                         return;
                       }
-                      if (editing) return; // the editor's blur commits; then this click selects
+                      if (editing) {
+                        // Typing a formula: a click writes the cell's address. Otherwise it saves
+                        // the edit and selects the clicked cell.
+                        e.preventDefault();
+                        if (active) return;
+                        if (editor.current?.pointing()) {
+                          editor.current.insert(key);
+                          return;
+                        }
+                        editor.current?.commit('none');
+                      }
                       dragging.current = true;
                       actions.select({ anchor: e.shiftKey ? sel.anchor : { r, c }, focus: { r, c } });
                     }}
                     onMouseEnter={(e) => {
                       onHoverCell?.(key, e.currentTarget.getBoundingClientRect());
-                      if (dragging.current) actions.select({ anchor: sel.anchor, focus: { r, c } });
+                      if (filling.current) setFillTo(fillTarget(filling.current, r, c));
+                      else if (dragging.current) actions.select({ anchor: sel.anchor, focus: { r, c } });
                     }}
-                    onDoubleClick={() => actions.startEdit()}
+                    onDoubleClick={() => {
+                      typed.current = false;
+                      actions.startEdit();
+                    }}
                   >
                     {active && editing ? (
-                      <CellEditor initial={editing.initial} options={cell?.validation?.list ?? null} actions={actions} />
+                      <CellEditor initial={editing.initial} options={cell?.validation?.list ?? null} actions={actions} api={editor} typed={typed.current} />
                     ) : cell?.rich && !show.formulas ? (
                       <span>
                         {cell.rich.map((run, i) => (
@@ -389,6 +546,24 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
             {m.label && <span className="matrix-tag">{m.label}</span>}
           </div>
         ))}
+        {!editing && (
+          <div
+            className="fill-handle"
+            title="Arrastrá para rellenar (copia las fórmulas y sigue las series de números)"
+            style={{ gridRow: rect.r1 + rowOffset, gridColumn: rect.c1 + colOffset }}
+            onMouseDown={(e) => {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              e.stopPropagation();
+              filling.current = rect;
+              document.body.classList.add('filling');
+              setFillTo(rect);
+            }}
+          />
+        )}
+        {fillTo && (
+          <div className="fill-outline" aria-hidden="true" style={{ gridRow: `${fillTo.r0 + rowOffset} / ${fillTo.r1 + rowOffset + 1}`, gridColumn: `${fillTo.c0 + colOffset} / ${fillTo.c1 + colOffset + 1}` }} />
+        )}
         {spill && (
           <div
             className="spill-outline"
@@ -406,14 +581,42 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   );
 }
 
-function CellEditor({ initial, options, actions }: { initial: string; options: string[] | null; actions: GridActions }) {
+function CellEditor({ initial, options, actions, api, typed }: { initial: string; options: string[] | null; actions: GridActions; api: React.MutableRefObject<EditorApi | null>; typed: boolean }) {
   const [text, setText] = useState(initial);
+  const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
-  const finish = (move: 'down' | 'right' | 'none') => {
+  const textRef = useRef(text);
+  textRef.current = text;
+  const finish = (move: Move) => {
     if (done.current) return;
     done.current = true;
-    actions.commitEdit(text, move);
+    actions.commitEdit(textRef.current, move);
   };
+  // After =, an operator, ( or a separator, a click on a cell writes its address.
+  const pointing = () => {
+    const el = input.current;
+    const t = textRef.current;
+    if (!el || !t.startsWith('=') || el.selectionStart !== t.length) return false;
+    return /[=(+\-*/^;,:<>&]\s*$/.test(t);
+  };
+  useEffect(() => {
+    api.current = {
+      pointing,
+      insert: (ref) => {
+        const next = textRef.current + ref;
+        setText(next);
+        textRef.current = next;
+        requestAnimationFrame(() => {
+          // Unless more was typed meanwhile, the caret goes after the address.
+          if (input.current?.value === next) input.current.setSelectionRange(next.length, next.length);
+        });
+      },
+      commit: finish,
+    };
+    return () => {
+      api.current = null;
+    };
+  });
   return (
     <>
     {options && (
@@ -424,6 +627,7 @@ function CellEditor({ initial, options, actions }: { initial: string; options: s
       </datalist>
     )}
     <input
+      ref={input}
       autoFocus
       list={options ? 'cell-options' : undefined}
       aria-label="Editar celda"
@@ -432,9 +636,14 @@ function CellEditor({ initial, options, actions }: { initial: string; options: s
       onBlur={() => finish('none')}
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') { e.preventDefault(); finish('down'); }
-        else if (e.key === 'Tab') { e.preventDefault(); finish('right'); }
+        if (e.key === 'Enter') { e.preventDefault(); finish(e.shiftKey ? 'up' : 'down'); }
+        else if (e.key === 'Tab') { e.preventDefault(); finish(e.shiftKey ? 'left' : 'right'); }
         else if (e.key === 'Escape') { e.preventDefault(); done.current = true; actions.cancelEdit(); }
+        // Typed over the cell (not a formula): the arrows save and move on, as in Excel.
+        else if (typed && !text.startsWith('=') && e.key.startsWith('Arrow')) {
+          e.preventDefault();
+          finish(({ ArrowDown: 'down', ArrowUp: 'up', ArrowLeft: 'left', ArrowRight: 'right' } as const)[e.key as 'ArrowDown'] ?? 'none');
+        }
       }}
     />
     </>

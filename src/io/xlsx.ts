@@ -6,6 +6,7 @@ import type { BorderSide, BorderStyle, Cell, CellFormat, Range, RichRun, Sheet, 
 import { isError, newId } from '../model/types';
 import { parseLiteral } from '../engine/evaluate';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
+import { maxOf } from '../model/extremes';
 
 // Opening and saving Excel files (.xlsx). Google Sheets reads and writes .xlsx too, so this
 // is also the bridge to Google Sheets. The libraries are loaded only when a file is used.
@@ -415,8 +416,8 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
       id: newId(),
       name: ws.name,
       cells,
-      rows: Math.max(100, ...used.map((p) => p.r + 21)),
-      cols: Math.max(26, ...used.map((p) => p.c + 6)),
+      rows: maxOf(used.map((p) => p.r + 21), 100),
+      cols: maxOf(used.map((p) => p.c + 6), 26),
       ...(Object.keys(layout).length ? { layout } : {}),
     });
   });

@@ -5,7 +5,15 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
 ## Qué hace hoy
 
 - Hoja editable con selección, arrastre, copiar/cortar/pegar (compatible con Excel y Google Sheets) y deshacer/rehacer.
+  Al copiar una fórmula sus referencias relativas se corren (`=A1+1` una fila más abajo es `=A2+1`; las con `$` quedan),
+  un bloque pegado sobre una selección más grande se repite, y cortar mueve las celdas.
+- **Rellenar** con el cuadradito de la esquina de la selección (o Ctrl+D hacia abajo, Ctrl+R a la derecha): copia las
+  fórmulas corriéndolas y sigue las series de números (1, 3 → 5, 7…).
+- Mientras se escribe una fórmula, un clic en otra celda escribe su dirección (`=` clic `+` clic). Teclado como en Excel:
+  Ctrl+flechas salta al borde de los datos, Inicio/Fin, Ctrl+Inicio/Ctrl+Fin, RePág/AvPág, Mayús+Enter y Mayús+Tab.
+- Hojas largas fluidas: solo se dibujan las filas a la vista.
 - Más de 250 funciones. Acepta nombres en español (`SUMA`, `SI`, `BUSCARV`…) o en inglés, y `;` o `,` como separador.
+  En las fórmulas en español la coma decimal vale como en Excel: `=REDONDEAR(2,345;2)`, `=A1*1,5`.
 - Referencias a otras hojas (`'Hoja 2'!A1`) y errores explicados al pasar el mouse.
 - **Cálculo iterativo**: las fórmulas que dependen de sí mismas (una placa donde cada temperatura es el
   promedio de sus vecinas) se resuelven iterando hasta que convergen, como en Excel. Se configura en

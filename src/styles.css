@@ -642,6 +642,27 @@ button.iter-status.bad { color: var(--bad, #d9534f); cursor: pointer; text-decor
 .guide-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; }
 .guide-steps ul { padding-left: 16px; margin: 4px 0 0; }
 
+/* The fill handle at the selection's corner, and the block a drag would fill. */
+.fill-handle {
+  z-index: 5;
+  width: 9px;
+  height: 9px;
+  justify-self: end;
+  align-self: end;
+  margin: 0 -5px -5px 0;
+  background: #4a90e2;
+  border: 1.5px solid var(--well);
+  border-radius: 2px;
+  cursor: crosshair;
+}
+.fill-outline {
+  pointer-events: none;
+  z-index: 4;
+  border: 1.5px dashed #4a90e2;
+  border-radius: 2px;
+}
+body.filling, body.filling * { cursor: crosshair !important; user-select: none; }
+
 /* A matrix that spilled from one formula (Excel 365's dynamic arrays): outlined while selected. */
 .spill-outline {
   pointer-events: none;

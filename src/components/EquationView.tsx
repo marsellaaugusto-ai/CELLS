@@ -11,6 +11,7 @@ import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
 import { mountDag, setLive, exportPicture } from '../equations/exportDiagrams';
 import { usePinchZoom } from './Zoom';
+import { maxOf, minOf } from '../model/extremes';
 
 interface Props {
   wb: Workbook;
@@ -401,13 +402,13 @@ function RangeBars({ range, wb, evaluation, color, onClick }: { range: DagRange;
   });
   const shown = points.slice(0, 40);
   const W = 150, H = 40;
-  const lo = Math.min(0, ...shown.map((p) => p.v)), hi = Math.max(0, ...shown.map((p) => p.v));
+  const lo = minOf(shown.map((p) => p.v), 0), hi = maxOf(shown.map((p) => p.v), 0);
   const span = hi - lo || 1, zero = H - ((0 - lo) / span) * H;
   const bw = shown.length ? W / shown.length : W;
   const sum = points.reduce((a, p) => a + p.v, 0);
   const fmt = (v: number) => v.toLocaleString('es-AR', { maximumSignificantDigits: 4 });
   const title = points.length
-    ? `${range.ref}: ${points.length} números · mín ${fmt(Math.min(...points.map((p) => p.v)))} · máx ${fmt(Math.max(...points.map((p) => p.v)))} · suma ${fmt(sum)}\n` +
+    ? `${range.ref}: ${points.length} números · mín ${fmt(minOf(points.map((p) => p.v)))} · máx ${fmt(maxOf(points.map((p) => p.v)))} · suma ${fmt(sum)}\n` +
       shown.map((p) => `${p.name}: ${fmt(p.v)}`).join('\n')
     : `${range.ref}: sin números`;
   return (
@@ -467,7 +468,7 @@ function Spark({ size, samples, current, color, caption, title, onClick }: {
   if (pts.length > 1) {
     const x0 = samples![0].x, x1 = samples![samples!.length - 1].x;
     const ys = pts.map((p) => p.y);
-    const lo = Math.min(...ys), hi = Math.max(...ys), flat = hi - lo <= Math.max(Math.abs(hi), 1) * 1e-9;
+    const lo = minOf(ys), hi = maxOf(ys), flat = hi - lo <= Math.max(Math.abs(hi), 1) * 1e-9;
     const px = (x: number) => pad + ((x - x0) / (x1 - x0 || 1)) * (W - 2 * pad);
     const py = (y: number) => (flat ? H / 2 : H - pad - ((y - lo) / (hi - lo)) * (H - 2 * pad));
     let pen = false;

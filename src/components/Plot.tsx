@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { niceTicks, type ChartData, type ChartType } from '../model/charts';
+import { maxOf, minOf } from '../model/extremes';
 
 // One SVG chart for the sheet's charts and the Ecuación panel's function plot: columns, bars,
 // lines, areas, X-Y points and pies, with a legend, light grid, and the values on hover.
@@ -119,11 +120,11 @@ export function Plot({ kind, data, stacked, xLabel, yLabel, marker, fmt = fmtDef
     }
   } else for (const s of data.series) for (const v of s.values) if (v !== null) all.push(v);
   const baseZero = kind === 'column' || kind === 'bar' || kind === 'area';
-  const lo = Math.min(...all, baseZero ? 0 : Infinity), hi = Math.max(...all, baseZero ? 0 : -Infinity);
+  const lo = minOf(all, baseZero ? 0 : Infinity), hi = maxOf(all, baseZero ? 0 : -Infinity);
   const vTicks = niceTicks(lo, hi);
   const vMin = vTicks[0], vMax = vTicks[vTicks.length - 1];
   const xsNum = data.xs.filter((x): x is number => x !== null);
-  const xTicks = numericX ? niceTicks(Math.min(...xsNum, marker?.x ?? Infinity), Math.max(...xsNum, marker?.x ?? -Infinity)) : [];
+  const xTicks = numericX ? niceTicks(minOf(xsNum, marker?.x ?? Infinity), maxOf(xsNum, marker?.x ?? -Infinity)) : [];
   const xMin = xTicks[0], xMax = xTicks[xTicks.length - 1];
 
   // value → pixel along the value axis; category or x → pixel along the other.

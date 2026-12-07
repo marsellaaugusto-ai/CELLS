@@ -6,6 +6,7 @@ import FormulaParser from 'fast-formula-parser';
 import { NUMBER_THEORY_FUNCTIONS } from './numberTheory';
 import { MATRIX_FUNCTIONS } from './matrixFunctions';
 import { COMPLEX_FUNCTIONS } from './complexFunctions';
+import { maxOf, minOf } from '../model/extremes';
 
 const { FormulaError } = FormulaParser;
 
@@ -167,6 +168,8 @@ export function matchesCriteria(value: unknown, criteria: unknown): boolean {
       case '>=': return value >= rhsNum;
     }
   }
+  // A number compared with < or > only matches numbers (">15" doesn't count the text "abc").
+  if (rhsNum !== null && op !== '=' && op !== '<>') return false;
   if (op === '=' || op === '<>') {
     const pattern = new RegExp(
       '^' + rhs.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/~\*/g, '\u0000').replace(/~\?/g, '\u0001').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/\u0000/g, '\\*').replace(/\u0001/g, '\\?') + '$',
@@ -281,19 +284,19 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   // The engine declares these but leaves them empty; written here following Excel's documentation.
   MAX: (...args) => {
     const xs = nums(args);
-    return xs.length ? Math.max(...xs) : 0;
+    return xs.length ? maxOf(xs) : 0;
   },
   MIN: (...args) => {
     const xs = nums(args);
-    return xs.length ? Math.min(...xs) : 0;
+    return xs.length ? minOf(xs) : 0;
   },
   MAXA: (...args) => {
     const xs = nums(args, { textAsZero: true });
-    return xs.length ? Math.max(...xs) : 0;
+    return xs.length ? maxOf(xs) : 0;
   },
   MINA: (...args) => {
     const xs = nums(args, { textAsZero: true });
-    return xs.length ? Math.min(...xs) : 0;
+    return xs.length ? minOf(xs) : 0;
   },
   MEDIAN: (...args) => {
     const s = sorted(nums(args));
@@ -370,11 +373,11 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   AVERAGEIFS: (target, ...pairs) => mean(ifsNumbers(target, pairs)),
   MAXIFS: (target, ...pairs) => {
     const xs = ifsNumbers(target, pairs);
-    return xs.length ? Math.max(...xs) : 0;
+    return xs.length ? maxOf(xs) : 0;
   },
   MINIFS: (target, ...pairs) => {
     const xs = ifsNumbers(target, pairs);
-    return xs.length ? Math.min(...xs) : 0;
+    return xs.length ? minOf(xs) : 0;
   },
   MATCH: (needle, list, type) => {
     const i = matchIndex(scalar(needle), flat(list), num(type, 1));
@@ -422,8 +425,8 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
       case 1: return mean(xs);
       case 2: return xs.length;
       case 3: return refs.flatMap(flat).filter((v) => v !== null && v !== undefined && v !== '').length;
-      case 4: return xs.length ? Math.max(...xs) : 0;
-      case 5: return xs.length ? Math.min(...xs) : 0;
+      case 4: return xs.length ? maxOf(xs) : 0;
+      case 5: return xs.length ? minOf(xs) : 0;
       case 6: return xs.reduce((a, b) => a * b, 1);
       case 7: return Math.sqrt(stdev(xs, true));
       case 8: return Math.sqrt(stdev(xs, false));
@@ -436,6 +439,8 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   COUNTA: (...args) => args.flatMap(flat).filter((v) => v !== null && v !== undefined && v !== '').length,
   COUNTBLANK: (...args) => args.flatMap(flat).filter((v) => v === null || v === undefined || v === '').length,
   COUNTIFS: (...args) => countIfs(args).filter(Boolean).length,
+  // Counted with the same rules as Excel and COUNTIFS (">15" counts numbers, not text).
+  COUNTIF: (range, criteria) => countIfs([range, criteria]).filter(Boolean).length,
   UPPER: (t) => String(scalar(t) ?? '').toUpperCase(),
   VALUE: (t) => num(t),
   'STDEV': (...args) => Math.sqrt(stdev(numbers(args), true)),

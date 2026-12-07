@@ -2,6 +2,7 @@ import { parseKey, toKey } from '../model/address';
 import type { Value } from '../model/types';
 import { isError } from '../model/types';
 import { parseFormula, type Node } from '../equations/parse';
+import { maxOf, minOf } from '../model/extremes';
 
 // Iterative calculation: how Cells settles formulas that depend on themselves, like the
 // temperatures of a plate where each cell is the average of its four neighbours. Excel calls
@@ -83,8 +84,8 @@ const AGGREGATE: Record<string, (xs: number[]) => number> = {
     if (!xs.length) throw new Fail('#DIV/0!');
     return xs.reduce((a, b) => a + b, 0) / xs.length;
   },
-  MAX: (xs) => (xs.length ? Math.max(...xs) : 0),
-  MIN: (xs) => (xs.length ? Math.min(...xs) : 0),
+  MAX: (xs) => (xs.length ? maxOf(xs) : 0),
+  MIN: (xs) => (xs.length ? minOf(xs) : 0),
   PRODUCT: (xs) => xs.reduce((a, b) => a * b, 1),
 };
 
