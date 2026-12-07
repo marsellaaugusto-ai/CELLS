@@ -96,15 +96,21 @@ export function trussBridge(): Workbook {
   s.variable(`H${b0}:Q${b0}`, 'dirección', 'Dirección de cada columna de B (x o y)');
   const K = `$H$${k0 + 1}:$Q$${k0 + dof}`, F = `$S$${k0 + 1}:$S$${k0 + dof}`;
   s.variable(`H${k0 + 1}:Q${k0 + dof}`, 'K', 'Matriz de rigidez (kN/m)');
+  s.matrix(`S${k0 + 1}:S${k0 + dof}`, 'F', 'Cargas en cada grado de libertad (kN)');
 
-  // u = K⁻¹·F, one displacement per cell (in a row, to multiply by each bar's row of B).
+  // u = (K⁻¹·F)ᵀ: one formula whose result spills over the row (a row, to multiply by each
+  // bar's row of B). The row in mm spills too.
   const u0 = k0 + dof + 1;
+  const uRow = `H${u0 + 1}:Q${u0 + 1}`;
   s.set(at(u0, 6), 'u (m)', head).set(at(u0 + 1, 6), 'u (mm)', head);
-  for (let j = 0; j < dof; j++) {
-    s.set(at(u0, 7 + j), `=INDICE(MMULT(MINVERSA(${K});${F});${j + 1};1)`, { numFmtCode: '0.00000' });
-    s.set(at(u0 + 1, 7 + j), `=${bCol(j)}${u0 + 1}*1000`, { numFmtCode: '0.00' });
+  s.set(at(u0, 7), `=TRANSPONER(MMULT(MINVERSA(${K});${F}))`, { numFmtCode: '0.00000' });
+  s.set(at(u0 + 1, 7), `=${uRow}*1000`, { numFmtCode: '0.00' });
+  for (let j = 1; j < dof; j++) {
+    s.style(at(u0, 7 + j), { numFmtCode: '0.00000' });
+    s.style(at(u0 + 1, 7 + j), { numFmtCode: '0.00' });
   }
-  s.variable(`H${u0 + 1}:Q${u0 + 1}`, 'u', 'Desplazamientos (m)');
+  s.matrix(uRow, 'u', 'Desplazamientos (m)');
+  s.matrix(`H${u0 + 2}:Q${u0 + 2}`, 'u_mm', 'Desplazamientos (mm)');
 
   // Each bar's force, and whether it's pulled or squashed.
   BARS.forEach((_, i) => {

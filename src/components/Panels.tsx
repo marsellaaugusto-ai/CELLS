@@ -8,7 +8,8 @@ import type { Peer } from '../collab/presence';
 import type { CollabState } from '../App';
 import type { ImportReport } from '../io/xlsx';
 import type { Finding } from '../equations/audit';
-import { cellVarId, colVarId, describeVarId, nameOf, texToPlain } from '../equations/names';
+import { blockVarId, cellVarId, colVarId, describeVarId, nameOf, texToPlain } from '../equations/names';
+import { spillRect, spillTargets } from '../engine/spill';
 import { supabaseUrl } from '../storage/cloud';
 import { Card, PlayIcon, Toggle } from './ui';
 import type { Spacing } from './Grid';
@@ -906,21 +907,33 @@ const KIND_TEXT: Record<Finding['kind'], string> = {
   unreadable: 'Fórmulas que no se pudieron leer',
 };
 
+type NameScope = 'cell' | 'column' | 'matrix';
+
 export function EcuacionPanel(p: PanelProps) {
   const name = nameOf(p.wb, p.sheet, p.values, p.activeKey);
-  const [scope, setScope] = useState<'cell' | 'column'>(name.source === 'column' ? 'column' : 'cell');
+  // A cell of a spilled matrix can name the whole matrix (A, K, F…).
+  const sheetSpills = p.evaluation.spills[p.sheet.id] ?? {};
+  const anchor = sheetSpills[p.activeKey] ? p.activeKey : spillTargets(sheetSpills).get(p.activeKey);
+  const matrix = anchor ? rectLabel(spillRect(anchor, sheetSpills[anchor])) : null;
+  const [scope, setScope] = useState<NameScope>(name.source === 'column' ? 'column' : 'cell');
   const [symbol, setSymbol] = useState('');
   const [label, setLabel] = useState('');
   const [prevKey, setPrevKey] = useState('');
   const varKey = `${p.sheet.id}!${p.activeKey}`;
   if (varKey !== prevKey) {
     setPrevKey(varKey);
-    const own = p.wb.vars?.[cellVarId(p.sheet.id, p.activeKey)] ?? p.wb.vars?.[colVarId(p.sheet.id, p.activeKey)];
+    const found = (['matrix', 'cell', 'column'] as const).find((sc) => (sc !== 'matrix' || matrix) && p.wb.vars?.[idFor(sc)]);
+    const own = found ? p.wb.vars?.[idFor(found)] : undefined;
     setSymbol(own?.symbol ?? '');
     setLabel(own?.label ?? '');
-    setScope(p.wb.vars?.[cellVarId(p.sheet.id, p.activeKey)] ? 'cell' : p.wb.vars?.[colVarId(p.sheet.id, p.activeKey)] ? 'column' : 'cell');
+    setScope(found ?? (matrix ? 'matrix' : 'cell'));
   }
-  const idFor = (sc: 'cell' | 'column') => (sc === 'cell' ? cellVarId(p.sheet.id, p.activeKey) : colVarId(p.sheet.id, p.activeKey));
+  function idFor(sc: NameScope) {
+    if (sc === 'matrix' && matrix) return blockVarId(p.sheet.id, matrix);
+    return sc === 'column' ? colVarId(p.sheet.id, p.activeKey) : cellVarId(p.sheet.id, p.activeKey);
+  }
+  const scopes: NameScope[] = matrix ? ['cell', 'column', 'matrix'] : ['cell', 'column'];
+  const own = scopes.find((sc) => p.wb.vars?.[idFor(sc)]);
   const column = p.activeKey.replace(/\d+$/, '');
   const entries = Object.entries(p.wb.vars ?? {});
   const sheetName = (id: string) => p.wb.sheets.find((s) => s.id === id)?.name ?? '?';
@@ -930,14 +943,21 @@ export function EcuacionPanel(p: PanelProps) {
   return (
     <>
       <Card title={`Variable · ${p.activeKey}`}>
-        <p>
-          Se llama <b className="mono">{texToPlain(name.symbol)}</b>, {SOURCE_TEXT[name.source]}.
-        </p>
+        {matrix && p.wb.vars?.[idFor('matrix')] ? (
+          <p>
+            Es parte de la matriz <b className="mono">{p.wb.vars[idFor('matrix')].symbol}</b> ({matrix}), que escribe la fórmula de {anchor}.
+          </p>
+        ) : (
+          <p>
+            Se llama <b className="mono">{texToPlain(name.symbol)}</b>, {SOURCE_TEXT[name.source]}.
+            {matrix && <> Es parte de la matriz {matrix}, que escribe la fórmula de {anchor}: podés ponerle nombre a toda la matriz.</>}
+          </p>
+        )}
         <form
           className="list"
           onSubmit={(e) => {
             e.preventDefault();
-            p.edit({ type: 'setVar', id: idFor(scope === 'cell' ? 'column' : 'cell'), def: null });
+            for (const other of scopes) if (other !== scope) p.edit({ type: 'setVar', id: idFor(other), def: null });
             p.edit({ type: 'setVar', id: idFor(scope), def: { symbol, label } });
           }}
         >
@@ -948,11 +968,14 @@ export function EcuacionPanel(p: PanelProps) {
           <div className="row" role="radiogroup" aria-label="Para qué celdas">
             <button type="button" className="pill" aria-pressed={scope === 'cell'} onClick={() => setScope('cell')}>Solo {p.activeKey}</button>
             <button type="button" className="pill" aria-pressed={scope === 'column'} onClick={() => setScope('column')}>Toda la columna {column}</button>
+            {matrix && (
+              <button type="button" className="pill" aria-pressed={scope === 'matrix'} onClick={() => setScope('matrix')}>Toda la matriz {matrix}</button>
+            )}
           </div>
           <div className="row">
             <button type="submit" className="btn-primary" disabled={!symbol.trim()}>Guardar nombre</button>
-            {(name.source === 'cell' || name.source === 'column') && (
-              <button type="button" className="pill" onClick={() => p.edit({ type: 'setVar', id: idFor(name.source as 'cell' | 'column'), def: null })}>
+            {own && (
+              <button type="button" className="pill" onClick={() => p.edit({ type: 'setVar', id: idFor(own), def: null })}>
                 Volver al automático
               </button>
             )}

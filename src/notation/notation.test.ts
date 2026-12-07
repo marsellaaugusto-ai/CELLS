@@ -220,3 +220,33 @@ describe('stepVariable', () => {
     expect(stepVariable('h', 'x')).toBe('x');
   });
 });
+
+describe('matrices', () => {
+  const M = { A1: '2', B1: '1', A2: '1', B2: '3', D1: '5', D2: '7' };
+  const write = (raw: Record<string, string>, key: string, vars?: Workbook['vars'], level: Level = 'names') => {
+    const wb = book(raw, vars);
+    const ev = evaluateWorkbook(wb);
+    const s = wb.sheets[0];
+    return plain(notationOf(wb, ev.values, s, key, level, { spill: ev.spills[s.id]?.[key] })!.tex);
+  };
+
+  it('writes a named matrix in bold, and the cell that spills it as the whole result', () => {
+    const tex = write({ ...M, F1: '=MMULT(MINVERSA(A1:B2);D1:D2)' }, 'F1', { 'blk:A1:B2': { symbol: 'A' }, 'col:D': { symbol: 'b' }, 'blk:F1:F2': { symbol: 'x' } });
+    expect(tex).toBe('\\boldsymbol{x} = {\\boldsymbol{A}}^{-1}\\,\\boldsymbol{b}');
+  });
+
+  it('a transpose spills into a block named by its address until it gets a name', () => {
+    const tex = write({ ...M, F1: '=TRANSPONER(A1:B2)' }, 'F1', { 'blk:A1:B2': { symbol: 'A' } });
+    expect(tex).toBe('\\mathbf{[F1{:}G2]} = {\\boldsymbol{A}}^{\\mathsf{T}}');
+  });
+
+  it('shows the spilled range at the cells level', () => {
+    expect(write({ ...M, F1: '=A1:B2*2' }, 'F1', undefined, 'cells')).toBe('\\mathrm{F1{:}G2} = \\mathrm{A1{:}B2} \\cdot 2');
+  });
+
+  it('a row of a named matrix, read by a formula copied down, is B_{i,k} in a sum', () => {
+    const raw = { A1: '1', B1: '2', C1: '3', A2: '4', B2: '5', C2: '6', E1: '7', F1: '8', G1: '9', H1: '=SUMAPRODUCTO(A1:C1;$E$1:$G$1)', H2: '=SUMAPRODUCTO(A2:C2;$E$1:$G$1)' };
+    const tex = write(raw, 'H2', { 'blk:A1:C2': { symbol: 'B' }, 'blk:E1:G1': { symbol: 'u' }, 'col:H': { symbol: 'y' } });
+    expect(tex).toBe('{y}_{i} = \\sum_{k=1}^{3} {B}_{i,k} \\cdot {u}_{k}');
+  });
+});

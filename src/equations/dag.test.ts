@@ -144,4 +144,23 @@ describe('a diagram of a selected range', () => {
     const used = [...err.tex.matchAll(/\\use\{(\w+)\}/g)].map((m) => m[1]);
     expect(new Set(used).size).toBe(2);
   });
+
+  it('draws matrices as one card each, linked where one is read by another', () => {
+    const wb = newWorkbook('Matrices');
+    const raw: Record<string, string> = { A1: '2', B1: '1', A2: '1', B2: '3', D1: '5', D2: '7', F1: '=MINVERSA(A1:B2)', I1: '=MMULT(F1:G2;D1:D2)', K1: '=I2*2' };
+    const s = wb.sheets[0].id;
+    wb.sheets[0].cells = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { raw: v }]));
+    wb.vars = { [`${s}!blk:A1:B2`]: { symbol: 'A' }, [`${s}!col:D`]: { symbol: 'b' }, [`${s}!blk:I1:I2`]: { symbol: 'x' } };
+    const ev = evaluateWorkbook(wb);
+    const dag = buildDag(wb, ev.values, { sheetId: s, key: 'K1' }, { depth: 3, maxFormulas: 20, spills: ev.spills })!;
+    const fs = dag.state.formulas as { name: string; tex: string; lhs: string }[];
+    const byCell = Object.fromEntries(Object.entries(dag.formulaCell).map(([n, c]) => [c.key, fs.find((f) => f.name === n)!]));
+    expect(Object.keys(byCell).sort()).toEqual(['F1', 'I1', 'K1']);
+    expect(byCell.F1.tex).toBe('{\\boldsymbol{A}}^{-1}');
+    expect(byCell.I1.lhs).toBe('\\boldsymbol{x}');
+    expect(byCell.I1.tex).toBe(`\\use{${byCell.F1.name}}\\,\\boldsymbol{b}`);
+    expect(byCell.K1.tex).toContain('\\boldsymbol{x}_{2,1}');
+    expect(dag.recompute({}).errors).toEqual({});
+    expect(dag.recompute({}).outputs[byCell.K1.name]).toBeCloseTo(((-1 * 5 + 2 * 7) / 5) * 2);
+  });
 });

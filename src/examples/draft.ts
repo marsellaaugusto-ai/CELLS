@@ -84,6 +84,12 @@ export class SheetDraft {
     return this;
   }
 
+  /** Names a matrix that a formula spills (the whole result, even a single row or column). */
+  matrix(range: string, symbol: string, label?: string) {
+    this.vars[blockVarId(this.id, range)] = { symbol, ...(label ? { label } : {}) };
+    return this;
+  }
+
   toSheet(): Sheet {
     let rows = 100, cols = 26;
     for (const key of Object.keys(this.cells)) {

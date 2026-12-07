@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Sheet, Workbook } from '../model/types';
 import type { Computed } from '../engine/evaluate';
+import type { Spills } from '../engine/spill';
 import type { Edit } from '../state/workbook';
 import { notationOf, type Level, type VarStyle } from '../notation/notation';
 import type { LineName } from '../notation/naming';
@@ -31,9 +32,11 @@ export interface Highlight {
 /** At most this many break cells are listed one by one; the rest are only marked on the sheet. */
 const MAX_BREAK_PILLS = 6;
 
-export function NotationBar({ wb, computed, sheet, cellKey, level, setLevel, vars, setVars, edit, onHighlight, onBreaks, goTo }: {
+export function NotationBar({ wb, computed, spills, sheet, cellKey, level, setLevel, vars, setVars, edit, onHighlight, onBreaks, goTo }: {
   wb: Workbook;
   computed: Computed;
+  /** Matrices that spilled, so a cell that spills one is written as that matrix. */
+  spills?: Spills;
   sheet: Sheet;
   cellKey: string;
   level: Level;
@@ -46,7 +49,7 @@ export function NotationBar({ wb, computed, sheet, cellKey, level, setLevel, var
   onBreaks(keys: string[]): void;
   goTo(key: string): void;
 }) {
-  const n = useMemo(() => notationOf(wb, computed, sheet, cellKey, level, { vars }), [wb, computed, sheet, cellKey, level, vars]);
+  const n = useMemo(() => notationOf(wb, computed, sheet, cellKey, level, { vars, spill: spills?.[sheet.id]?.[cellKey] }), [wb, computed, spills, sheet, cellKey, level, vars]);
   const [menu, setMenu] = useState<{ x: number; y: number; name: LineName | undefined } | null>(null);
   const [renaming, setRenaming] = useState<LineName | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);

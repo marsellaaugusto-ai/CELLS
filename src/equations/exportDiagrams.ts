@@ -195,7 +195,7 @@ export async function exportMany(
       if (opts.cancelled?.()) break;
       opts.onProgress?.(i, cells.length);
       const cell = cells[i];
-      const dag = buildDag(wb, evaluation.values, cell, { depth: opts.depth, maxFormulas: 30 });
+      const dag = buildDag(wb, evaluation.values, cell, { depth: opts.depth, maxFormulas: 30, spills: evaluation.spills });
       if (!dag) {
         skipped++;
         continue;

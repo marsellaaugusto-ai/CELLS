@@ -81,7 +81,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   }, []);
   const rootsKey = roots?.map((c) => `${c.sheetId}!${c.key}`).join(',') ?? '';
   const dag = useMemo(
-    () => buildDag(wb, evaluation.values, roots?.length ? roots : root, { depth, maxFormulas: roots && roots.length > 1 ? 40 : 30 }),
+    () => buildDag(wb, evaluation.values, roots?.length ? roots : root, { depth, maxFormulas: roots && roots.length > 1 ? 40 : 30, spills: evaluation.spills }),
     [wb, evaluation, root.sheetId, root.key, rootsKey, depth], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const onSelectRef = useRef(onSelect);

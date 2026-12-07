@@ -26,6 +26,9 @@ matemática y una consigna para el estudiante.
 3. **Nombrá las variables** con `s.variable('C5', 'U', 'Velocidad del aire (m/s)')`: así las
    ecuaciones muestran símbolos y no direcciones. Un rango de varias filas y columnas nombra un bloque
    (`'D11:W24'`), un rango de una columna nombra la columna entera (`'B11:B51'`) y uno de una fila, la fila entera.
+   Una matriz que escribe una fórmula (desborde) o que se lee entera se nombra con
+   `s.matrix('H40:Q40', 'u', 'Desplazamientos (m)')`, aunque sea una sola fila o columna: así se escribe
+   en negrita, **u** = (**K**⁻¹**F**)ᵀ, y una fila suya leída por una fórmula copiada es B<sub>i,m</sub>.
 4. **Fórmulas en español**, con `;` entre argumentos y punto decimal (`0.001`).
 5. Agregá el ejemplo a `index.ts` y una prueba en `examples.test.ts`: que calcule sin errores y, si
    tiene bucles, que converja.

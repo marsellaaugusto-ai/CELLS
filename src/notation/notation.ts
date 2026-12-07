@@ -3,7 +3,9 @@ import type { Sheet, Workbook } from '../model/types';
 import type { Computed } from '../engine/evaluate';
 import { parseFormula, type Node } from '../equations/parse';
 import { blockSize, copiedBlock, type Block } from './blocks';
-import { offsetIndex, withIndex, type LineName } from './naming';
+import { blockName, offsetIndex, withIndex, type LineName } from './naming';
+import { asMatrix, matrixRanges } from './matrices';
+import { spillKeys, spillRect, type SpillArea } from '../engine/spill';
 import { recognize, type MathWriter, type PatternKind } from './patterns';
 import { readPieces, rectOfRange, type Piece } from './pieces';
 import { formulaTex, type FnNode, type RangeNode, type RefNode } from './tex';
@@ -60,7 +62,7 @@ export function notationOf(
   sheet: Sheet,
   key: string,
   level: Level,
-  opts: { vars?: VarStyle } = {},
+  opts: { vars?: VarStyle; /** The matrix this cell spills, if it does. */ spill?: SpillArea } = {},
 ): Notation | null {
   const raw = sheet.cells[key]?.raw;
   if (!raw || raw.length < 2 || !raw.startsWith('=')) return null;
@@ -80,11 +82,17 @@ export function notationOf(
     return `\\htmlData{sym=${symbols.length - 1}}{${body}}`;
   };
 
-  if (level === 'cells') return cellsLevel(wb, sheet, key, tree, mark, symbols);
+  if (level === 'cells') return cellsLevel(wb, sheet, key, tree, mark, symbols, opts.spill);
 
   // ── Levels 'names' and 'math' ──
   const block = copiedBlock(sheet, key);
-  const { self, pieces } = readPieces(wb, computed, sheet, key, tree, block);
+  const reading = readPieces(wb, computed, sheet, key, tree, block);
+  const { pieces } = reading;
+  // A cell that spills a matrix stands for the whole matrix: its name is the spilled block's.
+  const self: Piece = opts.spill
+    ? { sheetId: sheet.id, keys: spillKeys(key, opts.spill).slice(0, MAX_KEYS), name: blockName(wb, sheet, spillRect(key, opts.spill)), di: null, dj: null, index: '' }
+    : reading.self;
+  const matrices = matrixRanges(tree);
 
   // Names that read the same but are different things get their address as a tag.
   const shown = (p: Piece) => (byAddress ? p.name.addressTex : p.name.tex);
@@ -111,6 +119,8 @@ export function notationOf(
   };
   const write = (p: Piece, letters?: { i?: string; j?: string }, index = indexText(p, letters)) =>
     mark(withIndex(bare(p), index), { sheetId: p.sheetId, keys: p.keys, name: p.name });
+  const writeMatrix = (p: Piece) => mark(asMatrix(bare(p)), { sheetId: p.sheetId, keys: p.keys, name: p.name });
+  const writeSelf = () => (opts.spill ? writeMatrix(self) : write(self));
 
   /** The formula (or part of it) with names and indices. */
   const namesTex = (n: Node, letters?: { i?: string; j?: string }) =>
@@ -119,11 +129,14 @@ export function notationOf(
       range: (r: RangeNode) => {
         const p = pieces.get(r);
         if (!p) return `\\mathrm{${r.from}{:}${r.to}}`;
+        if (matrices.has(r)) return writeMatrix(p);
+        if (p.line) return write(p, letters, p.line === 'row' ? `${p.index},\\bullet` : `\\bullet,${p.index}`);
         const g = rectOfRange(r);
         const span = g.c0 === g.c1 ? `${g.r0 + 1}\\ldots ${g.r1 + 1}` : g.r0 === g.r1 ? `\\mathrm{${colName(g.c0)}}\\ldots\\mathrm{${colName(g.c1)}}` : '';
         return write(p, letters, span);
       },
-      fn: (f: FnNode) => seriesTex(f, pieces, (p) => write(p, undefined, sumIndex), sumIndex),
+      // In a Σ, a row of a matrix runs over its columns: B_{i,m}.
+      fn: (f: FnNode) => seriesTex(f, pieces, (p) => write(p, undefined, p.line === 'row' ? `${p.index},${sumIndex}` : p.line === 'col' ? `${sumIndex},${p.index}` : sumIndex), sumIndex),
     });
 
   const indexNote = block ? describeBlock(block) : null;
@@ -139,9 +152,9 @@ export function notationOf(
     };
     tex = found.tex(writer);
     interpretation = { kind: found.kind, title: found.title, detail: found.detail };
-    discrete = `${write(self)} = ${namesTex(tree)}`;
+    discrete = `${writeSelf()} = ${namesTex(tree)}`;
   } else {
-    const lhs = write(self); // first, so the list of symbols reads left to right
+    const lhs = writeSelf(); // first, so the list of symbols reads left to right
     tex = `${lhs} = ${namesTex(tree)}`;
   }
   const proposed = byAddress ? [] : [...new Map(symbols.filter((s) => s.name?.status === 'proposed').map((s) => [s.name!.varId, s.name!])).values()];
@@ -150,11 +163,14 @@ export function notationOf(
 }
 
 /** Level 'cells': the formula as written. */
-function cellsLevel(wb: Workbook, sheet: Sheet, key: string, tree: Node, mark: (tex: string, s: NotationSymbol) => string, symbols: NotationSymbol[]): Notation {
+function cellsLevel(wb: Workbook, sheet: Sheet, key: string, tree: Node, mark: (tex: string, s: NotationSymbol) => string, symbols: NotationSymbol[], spill?: SpillArea): Notation {
   const byName = new Map(wb.sheets.map((s) => [s.name.toLowerCase(), s]));
   const sheetOf = (name?: string) => (name ? byName.get(name.toLowerCase()) : sheet);
   const where = (s: Sheet | undefined, a: string) => (s && s.id !== sheet.id ? `${textTex(s.name)}!${a}` : a);
-  const lhs = mark(`\\mathrm{${key}}`, { sheetId: sheet.id, keys: [key] });
+  const area = spill ? spillRect(key, spill) : null;
+  const lhs = area
+    ? mark(`\\mathrm{${key}{:}${toKey(area.r1, area.c1)}}`, { sheetId: sheet.id, keys: spillKeys(key, spill!) })
+    : mark(`\\mathrm{${key}}`, { sheetId: sheet.id, keys: [key] });
   const body = formulaTex(tree, {
     ref: (n) => {
       const s = sheetOf(n.sheet);
@@ -191,7 +207,9 @@ function seriesTex(n: FnNode, pieces: Map<Node, Piece>, term: (p: Piece) => stri
   if (!args.length || args.some((a) => !a)) return null;
   const all = args as NonNullable<ReturnType<typeof series>>[];
   const [a] = all;
-  const limits = `_{${k}=${a.from}}^{${a.to}}`;
+  // Ranges side by side over the same rows (or columns) count by row (or column); otherwise 1…n.
+  const aligned = all.every((x) => x.from === a.from);
+  const limits = aligned ? `_{${k}=${a.from}}^{${a.to}}` : `_{${k}=1}^{${a.count}}`;
   const one = all.length === 1;
   switch (n.f) {
     case 'SUM': return one ? `\\sum${limits} ${term(a.p)}` : null;
@@ -199,8 +217,8 @@ function seriesTex(n: FnNode, pieces: Map<Node, Piece>, term: (p: Piece) => stri
     case 'MAX': return one ? `\\max_{${a.from} \\le ${k} \\le ${a.to}} ${term(a.p)}` : null;
     case 'MIN': return one ? `\\min_{${a.from} \\le ${k} \\le ${a.to}} ${term(a.p)}` : null;
     case 'SUMPRODUCT': {
-      // Only when every range runs over the same rows (or columns): then it is Σ a_k · b_k.
-      const same = all.every((x) => x.count === a.count && x.down === a.down && x.from === a.from);
+      // Only when every range has as many cells, in the same direction: then it is Σ a_k · b_k.
+      const same = all.every((x) => x.count === a.count && x.down === a.down);
       return same ? `\\sum${limits} ${all.map((x) => term(x.p)).join(' \\cdot ')}` : null;
     }
   }

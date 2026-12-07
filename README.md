@@ -16,6 +16,9 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
   `=TRANSPONER(A1:C3)`, `=A1:C3*10`, `=A1:B2+D1:E2`) la escribe en las celdas de al lado. Si alguna está
   ocupada, la fórmula muestra `#SPILL!`. Al elegir una celda de la matriz se marca su contorno y la barra de
   fórmula muestra, en gris, la fórmula que la escribió.
+- **Notación de matrices**: una matriz se escribe en negrita con su nombre (**A**⁻¹, **B**ᵀ, **K**⁻¹**F**), y la
+  celda que desborda una matriz es la matriz entera (**x** = **A**⁻¹**b**). Una fila de una matriz leída por una
+  fórmula copiada se lee B<sub>i,m</sub>. En *Ecuación*, «Toda la matriz» le pone nombre a la matriz de la celda.
 - **Guía** (primer botón de la izquierda): instrucciones para estudiantes y ejemplos para abrir: placa con
   calor, conducto con un caño caliente, flujo de aire sobre un auto, cavidad con Navier–Stokes, puente
   reticulado por el método de rigidez, el método de Euler y una tabla de teoría de números.

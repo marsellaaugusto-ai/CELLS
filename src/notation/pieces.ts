@@ -1,4 +1,5 @@
-import { parseKey, rectKeys, type Rect } from '../model/address';
+import { parseKey, rectKeys, toKey, type Rect } from '../model/address';
+import { blockVarId } from '../equations/names';
 import type { Sheet, Value, Workbook } from '../model/types';
 import type { Computed } from '../engine/evaluate';
 import { walk, type Node } from '../equations/parse';
@@ -22,6 +23,11 @@ export interface Piece {
   sheetId: string;
   /** The cells it stands for, to light them up. */
   keys: string[];
+  /**
+   * A whole row (or column) of a named matrix: `index` is then which row (or column) it is,
+   * "i" when it moves with a formula copied down, so it reads B_{i,m} in a sum, B_{i,•} alone.
+   */
+  line?: 'row' | 'col';
 }
 
 export interface Reading {
@@ -77,10 +83,38 @@ export function readPieces(wb: Workbook, computed: Computed, sheet: Sheet, key: 
     const r = rectOfRange(n);
     const keys = [...rectKeys(r)].slice(0, MAX_KEYS);
     const base = { di: null, dj: null, index: '', sheetId: s.id, keys };
+    // A row or column named as a whole matrix (a spilled vector u) keeps that name.
+    if (wb.vars?.[blockVarId(s.id, `${toKey(r.r0, r.c0)}:${toKey(r.r1, r.c1)}`)]) return { ...base, name: blockName(wb, s, r) };
+    const owner = namedMatrixAround(s, r);
+    if (owner) {
+      const name = blockName(wb, s, owner);
+      // The row moves with a formula copied down when it isn't fixed with $ (and the same for columns).
+      if (r.r0 === r.r1 && owner.c0 === r.c0 && owner.c1 === r.c1) {
+        const moves = !!block?.alongRows && !n.abs?.fromRow;
+        return { ...base, name, line: 'row', index: moves ? offsetIndex('i', r.r0 - here.r) : String(r.r0 - owner.r0 + 1) };
+      }
+      if (r.c0 === r.c1 && owner.r0 === r.r0 && owner.r1 === r.r1) {
+        const moves = !!block?.alongCols && !n.abs?.fromCol;
+        return { ...base, name, line: 'col', index: moves ? offsetIndex('j', r.c0 - here.c) : String(r.c0 - owner.c0 + 1) };
+      }
+    }
     if (r.c0 === r.c1) return { ...base, name: columnName(wb, s, valuesOf(s), r.c0, r.r0) };
     if (r.r0 === r.r1) return { ...base, name: rowName(wb, s, valuesOf(s), r.r0, r.c0) };
     return { ...base, name: blockName(wb, s, r) };
   };
+
+  /** A block named in the dictionary that holds the range as one of its rows or columns. */
+  function namedMatrixAround(s: Sheet, r: Rect): Rect | null {
+    const prefix = `${s.id}!blk:`;
+    for (const id of Object.keys(wb.vars ?? {})) {
+      if (!id.startsWith(prefix)) continue;
+      const [a, b] = id.slice(prefix.length).split(':').map(parseKey);
+      if (!b) continue;
+      const m = { r0: a.r, c0: a.c, r1: b.r, c1: b.c };
+      if ((m.r0 !== m.r1 || r.r0 !== r.r1) && (m.c0 !== m.c1 || r.c0 !== r.c1) && m.r0 <= r.r0 && r.r1 <= m.r1 && m.c0 <= r.c0 && r.c1 <= m.c1) return m;
+    }
+    return null;
+  }
 
   const pieces = new Map<Node, Piece>();
   for (const n of walk(tree)) {

@@ -763,6 +763,7 @@ export default function App() {
             <NotationBar
               wb={wb}
               computed={evaluation.values}
+              spills={evaluation.spills}
               sheet={sheet}
               cellKey={activeKey}
               level={ntLevel}
@@ -807,7 +808,7 @@ export default function App() {
             onHoverCell={notationOn ? onHoverCell : undefined}
             spill={spillArea}
           />
-          {notationOn && <CellMathTip wb={wb} computed={evaluation.values} sheet={sheet} hover={hoverCell} level={ntLevel} vars={ntVars} />}
+          {notationOn && <CellMathTip wb={wb} computed={evaluation.values} spills={evaluation.spills} sheet={sheet} hover={hoverCell} level={ntLevel} vars={ntVars} />}
         </section>
 
         {mode === 'ecuacion' && (

@@ -34,7 +34,8 @@ export function formulaTex(tree: Node, w: TexWriter): string {
   // Parentheses where the math needs them, and only there.
   const wrap = (n: Node) => {
     const s = go(n);
-    return n.t === 'op' || n.t === 'neg' ? `\\left(${s}\\right)` : s;
+    // A product of matrices under an exponent or an index: (K⁻¹F)ᵀ, not K⁻¹Fᵀ.
+    return n.t === 'op' || n.t === 'neg' || (n.t === 'fn' && n.f === 'MMULT') ? `\\left(${s}\\right)` : s;
   };
   const inner = (n: Node) => (n.t === 'par' ? go(n.a) : go(n));
   const base = (n: Node) => `{${n.t === 'par' ? go(n) : wrap(n)}}`;

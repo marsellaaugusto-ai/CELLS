@@ -5,7 +5,9 @@ import { evaluateWorkbook, type Computed } from '../engine/evaluate';
 import { formulaTex } from '../notation/tex';
 import { blockSize, copiedBlock, relativeForms, type Block } from '../notation/blocks';
 import { readPieces, type Reading } from '../notation/pieces';
-import { withIndex } from '../notation/naming';
+import { blockName, withIndex } from '../notation/naming';
+import { asMatrix, matrixRanges } from '../notation/matrices';
+import { spillRect, spillTargets, spillTouches, type Spills } from '../engine/spill';
 import { inRect, rectLabel } from '../model/address';
 import { formulaRows, orderAndRoute } from './layout';
 import { PRODUCER_COLORS } from './lines';
@@ -74,7 +76,7 @@ function niceStep(v: number) {
  * with the formulas that feed it above, linked by arrows. Cells that aren't formulas are left out
  * of the roots; a range with no formula gives null.
  */
-export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell | DagCell[], opts: { depth: number; maxFormulas: number }): Dag | null {
+export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell | DagCell[], opts: { depth: number; maxFormulas: number; /** Matrices that spilled: a matrix is drawn as one card. */ spills?: Spills }): Dag | null {
   const byId = new Map(wb.sheets.map((s) => [s.id, s]));
   const byName = new Map(wb.sheets.map((s) => [s.name.toLowerCase(), s]));
   const roots = (Array.isArray(rootOrRoots) ? rootOrRoots : [rootOrRoots]).filter((c) => isFormula(byId.get(c.sheetId)?.cells[c.key]?.raw));
@@ -85,6 +87,20 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
   const valueOf = (c: DagCell): Value => computed[c.sheetId]?.[c.key] ?? null;
   const sheetOf = (c: DagCell) => byId.get(c.sheetId)!;
   const resolve = (from: Sheet, sheet: string | undefined) => (sheet ? byName.get(sheet.toLowerCase()) : from);
+
+  // Spilled matrices: the formula that wrote one is its card; its other cells point to it.
+  const spills = opts.spills ?? {};
+  const spillOf = (c: DagCell) => spills[c.sheetId]?.[c.key];
+  const spilledInto = new Map(wb.sheets.map((s) => [s.id, spillTargets(spills[s.id])]));
+  /** The anchors of the matrices a range reads from. */
+  const anchorsIn = (sheetId: string, from: string, to: string): DagCell[] => {
+    const a = parseKey(from), b = parseKey(to);
+    return Object.entries(spills[sheetId] ?? {})
+      .filter(([k, area]) => spillTouches(k, area, Math.min(a.r, b.r), Math.min(a.c, b.c), Math.max(a.r, b.r), Math.max(a.c, b.c)))
+      .map(([key]) => ({ sheetId, key }));
+  };
+  /** The matrix a formula's cell stands for, written in bold with its block's name. */
+  const matrixSymbol = (c: DagCell) => asMatrix(blockName(wb, sheetOf(c), spillRect(c.key, spillOf(c)!)).tex);
 
   // Copied blocks: one card per block, drawn from the first cell of it the walk meets.
   const formsBySheet = new Map<string, ReturnType<typeof relativeForms>>();
@@ -137,6 +153,7 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     }
     trees.set(cid, tree);
     if (!tree) continue;
+    const matrices = matrixRanges(tree);
     const block = blockOf(cell);
     if (block) {
       blocks.set(cid, block);
@@ -146,10 +163,16 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     for (const n of walk(tree)) {
       const refs: DagCell[] = [];
       const s = n.t === 'ref' || n.t === 'range' ? resolve(sheetOf(cell), n.sheet) : null;
-      if (s && n.t === 'ref') refs.push({ sheetId: s.id, key: n.key });
+      if (s && n.t === 'ref') {
+        // A cell of a spilled matrix comes from the formula that wrote the matrix.
+        const anchor = spilledInto.get(s.id)?.get(n.key);
+        refs.push({ sheetId: s.id, key: !isFormula(s.cells[n.key]?.raw) && anchor ? anchor : n.key });
+      }
       if (s && n.t === 'range') {
         const ks = cellsIn(n.from, n.to);
-        if (ks.length <= SMALL_RANGE) refs.push(...ks.map((key) => ({ sheetId: s.id, key })));
+        refs.push(...anchorsIn(s.id, n.from, n.to));
+        // A whole matrix is one symbol (A, not a₁₁, a₁₂…): its cells aren't drawn one by one.
+        if (ks.length <= SMALL_RANGE && !matrices.has(n)) refs.push(...ks.map((key) => ({ sheetId: s.id, key })));
       }
       for (const r of refs) {
         const rid = id(r);
@@ -187,6 +210,9 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     const n = nameOf(wb, sheet, computed[sheet.id] ?? {}, c.key);
     const where = sheet.id === root.sheetId ? c.key : `${sheet.name}!${c.key}`;
     names.set(cid, { symbol: n.symbol, label: `${n.label} · ${where}` });
+    const area = spillOf(c);
+    // A formula that spills a matrix stands for the whole matrix.
+    if (area && inDiagram.has(cid)) names.set(cid, { symbol: matrixSymbol(c), label: `${n.label} · matriz ${rectLabel(spillRect(c.key, area))}` });
   }
   // In a block's card, the formula and the data it reads by row or column carry indices.
   const indexed = new Map<string, string>(); // cell → its name with indices
@@ -253,6 +279,12 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
 
   // 4. Each formula as LaTeX.
   const edges: [string, string][] = [];
+  /** A range read as a matrix: its name (from the dictionary or a header), in bold. */
+  const pieceTex = (n: Node, at: DagCell) => {
+    const tree = trees.get(id(at));
+    const p = tree ? readPieces(wb, computed, sheetOf(at), at.key, tree, null).pieces.get(n) : undefined;
+    return p ? asMatrix(p.name.tex) : null;
+  };
   const toTex = (tree: Node, at: DagCell): string => {
     const here = fname.get(id(at))!;
     const ref = (c: DagCell) => {
@@ -266,9 +298,24 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
       if (pname.has(cid)) return `\\tangle{${pname.get(cid)}}`;
       return names.get(cid)?.symbol ?? `\\mathrm{${c.key}}`;
     };
+    const matrices = matrixRanges(tree);
+    /** An arrow from the card of a spilled matrix (or of anything) to this card. */
+    const from = (cid: string) => {
+      const src = fname.get(cid)!;
+      if (!edges.some(([a, b]) => a === src && b === here)) edges.push([src, here]);
+      return src;
+    };
     return formulaTex(tree, {
       ref: (n) => {
         const s = resolve(sheetOf(at), n.sheet);
+        // An entry of a spilled matrix: X_{row,column}, with an arrow from the formula that wrote it.
+        const anchor = s && !isFormula(s.cells[n.key]?.raw) ? spilledInto.get(s.id)?.get(n.key) : undefined;
+        const aid = anchor ? id({ sheetId: s!.id, key: anchor }) : '';
+        if (anchor && inDiagram.has(aid)) {
+          from(aid);
+          const p = parseKey(n.key), q = parseKey(anchor);
+          return `${names.get(aid)!.symbol}_{${p.r - q.r + 1},${p.c - q.c + 1}}`;
+        }
         // Inside a block's card, a neighbour of the block reads with its offset (T_{i-1,j}).
         const piece = readings.get(id(at))?.pieces.get(n);
         const rid = s ? id({ sheetId: s.id, key: n.key }) : '';
@@ -286,6 +333,13 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
       range: (n) => {
         const s = resolve(sheetOf(at), n.sheet);
         const ks = cellsIn(n.from, n.to);
+        if (s && matrices.has(n)) {
+          // Exactly a spilled matrix drawn in the diagram: its card, with an arrow.
+          const whole = anchorsIn(s.id, n.from, n.to).find((a) => rectLabel(spillRect(a.key, spillOf(a)!)) === `${n.from}:${n.to}` && inDiagram.has(id(a)));
+          if (whole) return `\\use{${from(id(whole))}}`;
+          for (const a of anchorsIn(s.id, n.from, n.to)) if (inDiagram.has(id(a))) from(id(a));
+          return pieceTex(n, at) ?? `\\boldsymbol{\\mathrm{[${n.from}{:}${n.to}]}}`;
+        }
         if (s && ks.length <= SMALL_RANGE) return ks.map((key) => ref({ sheetId: s.id, key })).join(',\\,');
         return `\\mathrm{${n.from}{:}${n.to}}`;
       },
@@ -367,7 +421,12 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
           const p = parseKey(k), a = parseKey(n.from), b = parseKey(n.to);
           return p.r >= Math.min(a.r, b.r) && p.r <= Math.max(a.r, b.r) && p.c >= Math.min(a.c, b.c) && p.c <= Math.max(a.c, b.c);
         });
-        for (const k of used) target.get(s.id)!.cells[k] = { raw: fixedRaw(computed[s.id]?.[k] ?? null) };
+        for (const k of used) {
+          // Cells a matrix in the diagram spills into stay empty, so it can spill again.
+          const anchor = spilledInto.get(s.id)?.get(k);
+          if (anchor && inDiagram.has(id({ sheetId: s.id, key: anchor }))) continue;
+          target.get(s.id)!.cells[k] = { raw: fixedRaw(computed[s.id]?.[k] ?? null) };
+        }
       }
     }
     for (const [cid, c] of cells) {
