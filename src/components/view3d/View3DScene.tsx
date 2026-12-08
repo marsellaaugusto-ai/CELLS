@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { heatColor, unit, type Bounds, type Shape } from '../../view3d/build';
+import { heatColor, phaseColor, unit, type Bounds, type Shape } from '../../view3d/build';
 
 // The drawing of a 3D view, with three.js (loaded only when a view is shown). Drag to turn it,
 // the wheel to zoom, the right button to move it. It draws only when something changes.
@@ -31,7 +31,7 @@ function gridMesh(shape: Extract<Shape, { kind: 'grid' }>, map: ReturnType<typeo
     const ok = Number.isFinite(shape.z[k]);
     const p = ok ? map.at(shape.x[k], shape.y[k], shape.z[k]) : [0, 0, 0];
     pos.set(p, k * 3);
-    col.set(heatColor(unit(shape.tone[k], shape.tones)), k * 3);
+    col.set(shape.phase ? phaseColor(shape.tone[k]) : heatColor(unit(shape.tone[k], shape.tones)), k * 3);
   }
   const index: number[] = [];
   const ok = (k: number) => Number.isFinite(shape.z[k]);

@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import type { Sheet, Value } from '../../model/types';
 import type { Edit } from '../../state/workbook';
 import { FloatingCanvas } from '../canvas/FloatingCanvas';
-import { buildView, heatColor, type Range } from '../../view3d/build';
+import { buildView, heatColor, phaseColor, type Range } from '../../view3d/build';
 import { VIEW3D_KINDS, type View3DSpec } from '../../view3d/types';
 
 // The 3D views of a sheet, floating over it like the canvases. three.js loads the first time one
@@ -22,6 +22,7 @@ export function updateView3d(edit: (e: Edit) => void, sheetId: string, id: strin
 
 const fmt = new Intl.NumberFormat('es-AR', { maximumSignificantDigits: 4 });
 const span = (r: Range) => `${fmt.format(r[0])} … ${fmt.format(r[1])}`;
+const PHASE = `linear-gradient(to right, ${[-3, -2, -1, 0, 1, 2, 3].map((k) => `rgb(${phaseColor((k * Math.PI) / 3).map((c) => Math.round(c * 255)).join(',')})`).join(', ')})`;
 const GRADIENT = `linear-gradient(to right, ${[0, 0.5, 1].map((t) => `rgb(${heatColor(t).map((c) => Math.round(c * 255)).join(',')})`).join(', ')})`;
 
 export function Views3D({ sheet, values, edit, dark }: { sheet: Sheet; values: Record<string, Value>; edit(e: Edit): void; dark: boolean }) {
@@ -80,7 +81,13 @@ function View3DFrame({ spec, index, values, dark, onGrab, change }: { spec: View
               )}
               {built.labels[2] && <span>{built.labels[2]}: {span(built.bounds.z)}</span>}
               {built.kind === 'points' && built.x.length < built.total && <span>{built.x.length} de {built.total} puntos (hasta el tiempo elegido)</span>}
-              {(built.kind !== 'bars' || built.heat) && (
+              {built.kind === 'grid' && built.phase ? (
+                <span className="v3-scale" title="El color es el argumento de f(z): alrededor de un cero da una vuelta, alrededor de un polo, otra al revés">
+                  arg −π
+                  <i style={{ background: PHASE }} />
+                  π
+                </span>
+              ) : (built.kind !== 'bars' || built.heat) && (
                 <span className="v3-scale">
                   {fmt.format(built.tones[0])}
                   <i style={{ background: GRADIENT }} />

@@ -144,6 +144,10 @@ export function formulaTex(tree: Node, w: TexWriter): string {
           case 'IMLN': return `\\ln\\left(${go(args[0])}\\right)`;
           case 'IMSIN': return `\\sin\\left(${go(args[0])}\\right)`;
           case 'IMCOS': return `\\cos\\left(${go(args[0])}\\right)`;
+          case 'ZETA': return `\\zeta\\left(${go(args[0])}\\right)`;
+          case 'IMGAMMA': return `\\Gamma\\left(${go(args[0])}\\right)`;
+          case 'ZHARDY': return `Z\\left(${go(args[0])}\\right)`;
+          case 'LDIRICHLET': return `L\\left(${go(args[0])},\\ \\chi_{${inner(at(1))}}\\right)`;
           case 'CCR': return `\\operatorname{CCR}\\left(${go(args[0])}\\right)`;
           case 'IMROOTS': return `\\sqrt[${inner(args[1])}]{${go(args[0])}}`;
           case 'IMPOLAR': return `\\left|${go(args[0])}\\right|\\angle\\arg\\left(${go(args[0])}\\right)`;

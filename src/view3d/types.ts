@@ -1,8 +1,8 @@
-// A 3D view of the sheet: a surface z = f(x, y), a parametric surface, a block of the sheet as a
-// relief, a cloud of points with up to six variables, or 3D bars. Saved in the sheet's layout
+// A 3D view of the sheet: a surface z = f(x, y), the relief of a complex f(z), a parametric
+// surface, a block of the sheet as a relief, a cloud of points with up to six variables, or 3D bars. Saved in the sheet's layout
 // (like charts and canvases), so it travels with the book; where it floats is each person's own.
 
-export type View3DKind = 'surface' | 'parametric' | 'table' | 'scatter' | 'bars';
+export type View3DKind = 'surface' | 'complex' | 'parametric' | 'table' | 'scatter' | 'bars';
 
 /** The columns of a cloud of points: x, y, z, and color, size and time when given. */
 export interface ScatterColumns {
@@ -20,7 +20,7 @@ export interface View3DSpec {
   title?: string;
   /** Closed views stay saved; the Explorar panel opens them again. */
   closed?: boolean;
-  /** surface: z(x, y) · parametric: x(u, v); may read cells (A1*x). */
+  /** surface: z(x, y) · complex: f(z) · parametric: x(u, v); may read cells (A1*x). */
   expr?: string;
   /** parametric: y(u, v) and z(u, v). */
   exprY?: string;
@@ -40,12 +40,15 @@ export interface View3DSpec {
   timeCell?: string;
   /** bars: colored by height (a heat map) instead of one color per row. */
   heat?: boolean;
+  /** complex: the height is |f(z)| instead of ln|f(z)|. */
+  modulus?: boolean;
   /** Draw x, y and z with the same scale instead of filling a cube. */
   equal?: boolean;
 }
 
 export const VIEW3D_KINDS: { id: View3DKind; label: string; hint: string }[] = [
   { id: 'surface', label: 'Superficie z = f(x, y)', hint: 'sen(x)*cos(y) · x^2 - y^2 · A1*exp(-(x^2+y^2))' },
+  { id: 'complex', label: 'Relieve de f(z) compleja', hint: 'altura ln|f(z)|, color el argumento: ceros, polos, ζ(s)' },
   { id: 'parametric', label: 'Superficie paramétrica', hint: 'x(u, v), y(u, v), z(u, v): una esfera, un toro, una hélice…' },
   { id: 'table', label: 'Relieve de un bloque de la hoja', hint: 'cada celda es una altura: la placa con calor, un terreno' },
   { id: 'scatter', label: 'Nube de puntos (hasta 6 variables)', hint: 'columnas x, y, z, y si querés color, tamaño y tiempo' },
@@ -57,6 +60,9 @@ export function starterView(kind: View3DKind, id: string, range = ''): View3DSpe
   switch (kind) {
     case 'surface':
       return { id, kind, expr: 'sen(x)*cos(y)', x0: '-pi', x1: 'pi', y0: '-pi', y1: 'pi', n: 40 };
+    case 'complex':
+      // Two zeros (±1) and two poles (±i): pits and towers, with the colors turning around each.
+      return { id, kind, expr: '(z^2 - 1)/(z^2 + 1)', x0: '-2', x1: '2', y0: '-2', y1: '2', n: 80 };
     case 'parametric':
       // A torus.
       return { id, kind, expr: '(2+0.7*cos(v))*cos(u)', exprY: '(2+0.7*cos(v))*sen(u)', exprZ: '0.7*sen(v)', x0: '0', x1: '2*pi', y0: '0', y1: '2*pi', n: 48, equal: true };

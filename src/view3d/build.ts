@@ -1,6 +1,8 @@
 import type { Value } from '../model/types';
 import { constant, tryCompile, type Compiled } from '../canvas/expr';
 import { cellRef, readMatrix } from '../canvas/analysis';
+import { tryCompileComplex } from '../canvas/complexExpr';
+import { abs, arg, parseComplex } from '../engine/complex';
 import type { View3DSpec } from './types';
 
 // From a 3D view and the sheet's values to plain numbers ready to draw: a grid of points (the
@@ -25,6 +27,8 @@ export interface GridShape {
   z: Float64Array;
   /** The number each point is colored by (the height, unless said otherwise). */
   tone: Float64Array;
+  /** The tone is an angle from −π to π, colored around the color wheel (the argument of f(z)). */
+  phase?: boolean;
 }
 
 export interface PointsShape {
@@ -81,6 +85,8 @@ export function buildView(spec: View3DSpec, values: Record<string, Value>): Buil
     case 'surface':
     case 'parametric':
       return formulaGrid(spec, values);
+    case 'complex':
+      return complexGrid(spec, values);
     case 'table':
       return tableGrid(spec, values);
     case 'bars':
@@ -129,6 +135,62 @@ function formulaGrid(spec: View3DSpec, values: Record<string, Value>): Built {
   const bounds = { x: range(x), y: range(y), z: range(z) };
   if (![...z].some(Number.isFinite)) return { kind: 'error', message: 'La superficie no tiene ningún punto definido en esos intervalos.' };
   return { kind: 'grid', nu: n, nv: n, x, y, z, tone: z, bounds, tones: bounds.z, labels: ['x', 'y', 'z'] };
+}
+
+/** Heights of ln|f| are kept within ±LOG_CAP, so a pole is a tall tower and a zero a deep pit. */
+const LOG_CAP = 5;
+
+/**
+ * f(z) over a rectangle of the complex plane (x = Re z, y = Im z): the height is ln|f(z)| (or
+ * |f(z)|) and the color its argument, so a zero is a pit with every color around it once, and a
+ * pole a tower with the colors the other way.
+ */
+function complexGrid(spec: View3DSpec, values: Record<string, Value>): Built {
+  const cell = cellNumber(values);
+  const f = tryCompileComplex(spec.expr, (ref) => parseComplex(values[ref.replace(/\$/g, '').toUpperCase()] ?? null));
+  if ('error' in f) return { kind: 'error', message: `f(z): ${f.error}` };
+  const a0 = constant(spec.x0, -2, cell), a1 = constant(spec.x1, 2, cell);
+  const b0 = constant(spec.y0, -2, cell), b1 = constant(spec.y1, 2, cell);
+  if (a0 === a1 || b0 === b1) return { kind: 'error', message: 'Los intervalos no pueden empezar y terminar en el mismo número.' };
+  const n = Math.max(2, Math.min(MAX_N, Math.round(spec.n ?? 80)));
+  const size = n * n;
+  const x = new Float64Array(size), y = new Float64Array(size), z = new Float64Array(size), tone = new Float64Array(size);
+  const heights: number[] = [];
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      x[k] = a0 + ((a1 - a0) * i) / (n - 1);
+      y[k] = b0 + ((b1 - b0) * j) / (n - 1);
+      const w = f.f({ re: x[k], im: y[k] });
+      const m = abs(w);
+      if (!Number.isFinite(w.re) || !Number.isFinite(w.im)) {
+        // A pole hit right on the grid: as tall as the drawing goes.
+        z[k] = spec.modulus ? Infinity : LOG_CAP;
+        tone[k] = 0;
+        continue;
+      }
+      z[k] = spec.modulus ? m : Math.max(-LOG_CAP, Math.min(LOG_CAP, Math.log(m)));
+      tone[k] = m === 0 ? 0 : arg(w);
+      if (Number.isFinite(z[k])) heights.push(z[k]);
+    }
+  if (!heights.length) return { kind: 'error', message: 'f(z) no está definida en ese rectángulo.' };
+  if (spec.modulus) {
+    // |f| near a pole has no top: cut it where most of the surface already is.
+    heights.sort((p, q) => p - q);
+    const cap = Math.max(heights[Math.floor(0.95 * (heights.length - 1))] * 1.5, 1e-9);
+    for (let k = 0; k < size; k++) z[k] = Math.min(z[k], cap);
+  }
+  const bounds = { x: range(x), y: range(y), z: range(z) };
+  return { kind: 'grid', nu: n, nv: n, x, y, z, tone, phase: true, bounds, tones: [-Math.PI, Math.PI], labels: ['Re z', 'Im z', spec.modulus ? '|f(z)|' : 'ln|f(z)|'] };
+}
+
+/** The argument's color: red at 0, then yellow, green (2π/3), cyan, blue (−2π/3), magenta. */
+export function phaseColor(angle: number): [number, number, number] {
+  const h = ((((Number.isFinite(angle) ? angle : 0) / (2 * Math.PI)) % 1) + 1) % 1 * 6;
+  const c = 0.85, m = 0.1;
+  const x = c * (1 - Math.abs((h % 2) - 1));
+  const [r, g, b] = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+  return [r + m, g + m, b + m];
 }
 
 /**

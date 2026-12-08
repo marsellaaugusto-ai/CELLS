@@ -1,5 +1,6 @@
 import FormulaParser from 'fast-formula-parser';
 import * as C from './complex';
+import { dirichletL, gamma, hardyZ, kroneckerCharacter, zeta } from './zeta';
 
 // The sheet's complex-number functions (Excel's IM family, in Spanish IM.*), on top of
 // complex.ts, plus CCR and the ones the Argand plane needs: roots, polar form, from polar.
@@ -112,4 +113,46 @@ export const COMPLEX_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     const deg = !!degrees && !degrees.omitted && !!degrees.value;
     return out(() => C.polar(real(r), (real(t) * (deg ? Math.PI : 1)) / (deg ? 180 : 1)));
   },
+  /** Γ(z) for complex z (GAMMA is the real one). */
+  IMGAMMA: (a) => pole(() => gamma(z(a))),
+  /** Hardy's Z(t): real, with |Z(t)| = |ζ(½ + it)|; it changes sign at each zero of the critical line. */
+  ZHARDY: (t) => hardyZ(real(t)),
+  /** Riemann's ζ(s) for any complex s ≠ 1 (zeta.ts). */
+  ZETA: (s) => pole(() => zeta(z(s))),
+  /**
+   * L.DIRICHLET(s; χ): Σ χ(n)/nˢ. χ is a number d, the character (d/n) (−4 gives χ₄: 1, 0, −1, 0),
+   * or a range with its values χ(1), …, χ(q), repeated with period q.
+   */
+  LDIRICHLET: (s, chi) => {
+    if (!chi || chi.omitted) throw new FormulaError('#VALUE!');
+    let values: number[];
+    if (Array.isArray(chi.value) && (chi.value as unknown[][]).flat().length > 1) {
+      values = (chi.value as unknown[][]).flat().map((v) => {
+        if (v instanceof FormulaError) throw v;
+        const n = v === null || v === undefined || v === '' ? 0 : Number(v);
+        if (!Number.isFinite(n)) throw new FormulaError('#VALUE!');
+        return n;
+      });
+    } else {
+      const d = real(chi);
+      try {
+        values = kroneckerCharacter(d);
+      } catch {
+        throw new FormulaError('#NUM!');
+      }
+    }
+    return pole(() => dirichletL(z(s), values));
+  },
 };
+
+/** Like out(), but a pole (ζ at 1, Γ at 0, −1, …) is #DIV/0!. */
+function pole(f: () => C.Complex): number | string {
+  return out(() => {
+    try {
+      return f();
+    } catch (e) {
+      if (e instanceof RangeError) throw new FormulaError('#DIV/0!');
+      throw e;
+    }
+  });
+}

@@ -64,3 +64,22 @@ describe('3D views from the sheet', () => {
     expect(heatColor(1)[0]).toBeGreaterThan(0.8);
   });
 });
+
+describe('complex relief', () => {
+  it('ln|f| as height and the argument as tone, with zeros as pits', () => {
+    const b = buildView({ ...starterView('complex', 'v'), expr: 'z - A1', x0: '-1', x1: '1', y0: '-1', y1: '1', n: 3 }, vals({ A1: 1 }));
+    if (b.kind !== 'grid') throw new Error(b.kind);
+    expect(b.phase).toBe(true);
+    // The corner z = 1 − i: f = −i, |f| = 1, arg −π/2.
+    expect(b.z[2]).toBeCloseTo(0, 12);
+    expect(b.tone[2]).toBeCloseTo(-Math.PI / 2, 12);
+    // z = 1 is the zero: the deepest point, cut at −5.
+    expect(b.z[5]).toBe(-5);
+    expect(b.labels[2]).toBe('ln|f(z)|');
+  });
+  it('reads zeta, and cuts |f| near a pole', () => {
+    const b = buildView({ ...starterView('complex', 'v'), expr: 'zeta(z)', x0: '0', x1: '2', y0: '-1', y1: '1', n: 21, modulus: true }, {});
+    if (b.kind !== 'grid') throw new Error(b.kind);
+    expect(Math.max(...b.z)).toBeLessThan(100);
+  });
+});

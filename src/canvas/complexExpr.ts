@@ -5,6 +5,7 @@
 import { ExprError, parse, type Node } from './expr';
 import * as C from '../engine/complex';
 import type { Complex } from '../engine/complex';
+import { gamma, zeta } from '../engine/zeta';
 
 export type ComplexFn = (z: Complex) => Complex;
 
@@ -38,6 +39,8 @@ const FUNCS: Record<string, (...a: Complex[]) => Complex> = {
   sec: (z) => C.div(real(1), C.cos(z)),
   csc: (z) => C.div(real(1), C.sin(z)),
   cot: (z) => C.div(C.cos(z), C.sin(z)),
+  zeta,
+  gamma,
 };
 
 type Env = { z: Complex };

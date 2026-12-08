@@ -100,6 +100,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./complex').then((m) => m.complexNumbers()),
   },
   {
+    id: 'zeta',
+    title: 'Zeta de Riemann',
+    subject: 'Análisis complejo',
+    about: 'El relieve de ζ(s) en 3D con su polo y sus ceros, la recta crítica con Z(t) de Hardy, y el producto de Euler sobre los primos contra la serie, con L(s, χ₄).',
+    build: () => import('./zeta').then((m) => m.riemannZeta()),
+  },
+  {
     id: 'calculo',
     title: 'Cálculo',
     subject: 'Cálculo',

@@ -114,6 +114,24 @@ function ViewEditor({ spec, index, change }: { spec: View3DSpec; index: number; 
           <p className="muted">Puede leer celdas: A1*sen(x). Con un deslizador en A1, la superficie se mueve.</p>
         </>
       )}
+      {spec.kind === 'complex' && (
+        <>
+          {row('f(z)', 'expr', '(z^2 - 1)/(z^2 + 1)')}
+          <div className="v3-pair">
+            {row('Re z desde', 'x0', '-2')}
+            {row('hasta', 'x1', '2')}
+          </div>
+          <div className="v3-pair">
+            {row('Im z desde', 'y0', '-2')}
+            {row('hasta', 'y1', '2')}
+          </div>
+          {row('Puntos por lado', 'n', '80')}
+          <Toggle on={!!spec.modulus} onChange={(modulus) => set({ modulus: modulus || undefined })}>
+            Altura |f(z)| (si no, ln|f(z)|: los ceros se ven como pozos)
+          </Toggle>
+          <p className="muted">z es la variable; i, la unidad imaginaria. Funciones: exp, ln, sen, cos, zeta, gamma… y celdas: z^A1.</p>
+        </>
+      )}
       {(spec.kind === 'table' || spec.kind === 'bars') && (
         <>
           {row('Bloque', 'range', 'D11:W24')}

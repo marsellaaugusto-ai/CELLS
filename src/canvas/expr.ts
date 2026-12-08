@@ -7,6 +7,8 @@
 //   • cells by address (A1, $B$2), read from the sheet when the expression is compiled;
 //   • an "=" makes an equation F = G, compiled as F − G (for implicit curves).
 
+import { gamma, hardyZ, zeta } from '../engine/zeta';
+
 export type Env = Record<string, number>;
 export type Compiled = (env: Env) => number;
 
@@ -22,7 +24,19 @@ const FUNCS: Record<string, (...a: number[]) => number> = {
   atan2: Math.atan2, sec: (x) => 1 / Math.cos(x), csc: (x) => 1 / Math.sin(x), cot: (x) => 1 / Math.tan(x),
   // Parts of a complex number; on real numbers they are what they should be.
   re: (x) => x, im: () => 0, conj: (x) => x, arg: (x) => (x < 0 ? Math.PI : 0),
+  // Riemann's ζ and Euler's Γ on the real line (NaN at their poles).
+  zeta: (x) => realOf(zeta, x), gamma: (x) => realOf(gamma, x),
+  // Hardy's Z(t): real, |Z(t)| = |ζ(½ + it)|, and it changes sign at each zero of the critical line.
+  hardy: hardyZ,
 };
+
+function realOf(f: (z: { re: number; im: number }) => { re: number; im: number }, x: number): number {
+  try {
+    return f({ re: x, im: 0 }).re;
+  } catch {
+    return NaN;
+  }
+}
 
 /** Spanish (and Excel) spellings of the same functions. */
 const ALIASES: Record<string, string> = {
@@ -213,7 +227,7 @@ class Parser {
         if (this.tokens[this.i++]?.t !== ')') throw new ExprError(`Falta cerrar el paréntesis de ${word}.`);
         return { k: 'call', name: fname, f: FUNCS[fname], args };
       }
-      if (FUNCS[fname]) {
+      if (FUNCS[fname] && !this.vars.has(VAR_ALIASES[lower] ?? '')) {
         // "sen x", "sen 2x": the function of the next factor, as written on paper.
         const arg = this.power();
         return { k: 'call', name: fname, f: FUNCS[fname], args: [arg] };

@@ -169,6 +169,10 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
       { name: 'IM.POLAR', help: 'Forma polar r∠θ° (módulo y argumento en grados)' },
       { name: 'COMPLEJO.POLAR', help: 'De polar a binómica: COMPLEJO.POLAR(r; θ; [VERDADERO si θ está en grados])' },
       { name: 'IM.EXP', help: 'e^z; también IM.LN, IM.SENO, IM.COS' },
+      { name: 'IM.GAMMA', help: 'Γ(z) de Euler para z complejo: =IM.GAMMA("0,5+i")' },
+      { name: 'ZETA', help: 'ζ(s) de Riemann, también compleja: =ZETA(2) → π²/6 · =ZETA("0,5+14,1347i") ≈ 0' },
+      { name: 'Z.HARDY', help: 'Z(t) de Hardy: real, |Z(t)| = |ζ(½ + it)|; cambia de signo en cada cero de la recta crítica' },
+      { name: 'L.DIRICHLET', help: 'L(s, χ) = Σ χ(n)/nˢ: χ es un número d (−4 da χ₄) o un rango con χ(1)…χ(q). =L.DIRICHLET(1; −4) → π/4' },
     ],
   },
 ];
