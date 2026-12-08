@@ -56,7 +56,8 @@ test('questions are asked by the app, not by the browser', async ({ page }) => {
 });
 
 test('every button in the side panels can be pressed', async ({ page }) => {
-  test.setTimeout(120_000);
+  // Over a hundred buttons, each pressed and checked.
+  test.setTimeout(360_000);
   const problems = await openApp(page);
   await openExample(page, 'La secante que se vuelve');
   // Buttons that open files, leave the book or remove things are left alone.

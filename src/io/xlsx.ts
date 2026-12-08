@@ -701,7 +701,11 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
       const code = f.numFmtCode ?? (f.numFmt && f.numFmt !== 'general' ? PRESET_CODES[f.numFmt] : undefined);
       if (code || f.unit) xc.numFmt = f.unit ? formatWithUnit(code ?? 'General', f.unit) : code!;
     }
+    const merged: typeof layout.merges = [];
     for (const m of layout.merges ?? []) {
+      // Excel can't hold two merges that overlap (an old book may have them): the first one stays.
+      if (merged.some((o) => o.r0 <= m.r1 && m.r0 <= o.r1 && o.c0 <= m.c1 && m.c0 <= o.c1)) continue;
+      merged.push(m);
       // ExcelJS gives the whole block the top-left cell's style, so that cell carries the outline.
       const outline = mergedBorder(sheet, m);
       if (outline) ws.getCell(m.r0 + 1, m.c0 + 1).border = bordersTo(outline);

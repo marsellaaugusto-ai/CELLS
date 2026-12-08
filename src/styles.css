@@ -819,6 +819,7 @@ body.moving { user-select: none; cursor: move; }
 .cv-unit { fill: none; stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 3 4; opacity: 0.7; }
 .cv-eigen { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 10 5; opacity: 0.5; }
 .cv-mapline { fill: none; stroke-width: 1.4; opacity: 0.85; stroke-linejoin: round; }
+.cv-mesh { fill: none; stroke-width: 1; opacity: 0.4; }
 .cv-nodes { opacity: 0.9; }
 .cv-through { stroke-width: 3; opacity: 0.9; }
 .cv-mapsrc { fill: var(--well); stroke: var(--text); stroke-width: 1.5; }

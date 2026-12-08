@@ -283,6 +283,7 @@ function CalcLayer({ r, view, box }: { r: Extract<Ready, { kind: 'calc' }>; view
   return (
     <g className="cv-calc">
       {field && <path d={field} stroke={color} className="cv-field" />}
+      {d.mesh && <path d={d.mesh.map((pts) => pathOf(projectLine(pts, view, box))).join('')} stroke={color} className="cv-mesh" />}
       {d.fills.map((pts, i) => (
         <polygon key={i} points={poly(pts)} fill={color} stroke={many ? 'none' : color} className="cv-piece" />
       ))}

@@ -44,7 +44,7 @@ export function calculus(): Workbook {
     const r = 22 + k;
     s.set(`E${r}`, k).set(`F${r}`, `=SI(E${r}<=$B$23;SENO($B$22+E${r}*PI()/2)/FACT(E${r})*($B$24-$B$22)^E${r};0)`);
   }
-  s.note('E33', 'Las derivadas de sen se repiten cada cuatro: sen⁽ᵏ⁾(a) = sen(a + k·π/2).');
+  s.note('E34', 'Las derivadas de sen se repiten cada cuatro: sen⁽ᵏ⁾(a) = sen(a + k·π/2).');
 
   s.set('A29', "Euler: y' = x − y", head);
   s.set('A30', 'x₀').set('B30', -2, data);

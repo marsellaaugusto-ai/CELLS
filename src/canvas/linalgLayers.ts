@@ -1,6 +1,6 @@
 // A linear algebra layer made ready to draw (the tools of linalgTools.ts): a projection with
 // Gram–Schmidt, a least squares fit, the SVD of a 2×2 matrix as three moves, and the iterates
-// xₖ = Aᵏ·x₀. The math is the sheet's own (engine/decompositions.ts, engine/vectors.ts), so the
+// xₖ = Aᵏ·x₀. The vector space tools (combinations, bases, kernel…) are in spaceLayers.ts. The math is the sheet's own (engine/decompositions.ts, engine/vectors.ts), so the
 // canvas and the functions of the sheet always agree.
 
 import type { Value } from '../model/types';
@@ -14,6 +14,7 @@ import { CALC_TOOLS } from './calcTools';
 import { constant } from './expr';
 import { show } from './format';
 import { LINALG_TOOLS, type LinalgKind } from './linalgTools';
+import { prepareSpace } from './spaceLayers';
 import type { Pt } from './maps';
 import type { Layer } from './types';
 
@@ -69,6 +70,8 @@ export function prepareLinalg(layer: Layer & { kind: LinalgKind }, cell: Cell, v
         if (x0.length !== a.length || (x.length > 1 && x[0].length > 1)) return { error: `x₀ tiene que tener ${a.length} números, uno por fila de A.` };
         return dynamics(a, x0, Math.max(0, Math.min(500, Math.round(param('k')))), ready);
       }
+      default:
+        return prepareSpace(layer.kind, { param, matrix: range, raw }, ready);
     }
   } catch (e) {
     if (e instanceof LinalgError) return { error: e.message };

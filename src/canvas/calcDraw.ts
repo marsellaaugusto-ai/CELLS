@@ -26,6 +26,8 @@ export interface CalcDraw {
   paths: { pts: Pt[]; dash?: boolean }[];
   lines: { a: number; b: number; c: number; dash?: boolean }[];
   dots: { p: Pt; label?: string; hollow?: boolean }[];
+  /** A faint mesh of lines (a basis's grid, the plane moved by a matrix). */
+  mesh?: Pt[][];
   /** Vectors, as arrows; `alt` draws one in the second color (a result next to its data). */
   arrows?: { from: Pt; to: Pt; label?: string; alt?: boolean }[];
 }

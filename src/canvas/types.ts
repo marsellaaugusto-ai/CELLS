@@ -85,6 +85,12 @@ export const LAYER_KINDS: { id: LayerKind; label: string; hint: string }[] = [
   { id: 'leastSquares', label: 'Álgebra lineal · Mínimos cuadrados', hint: 'el polinomio que mejor ajusta unos puntos, y sus residuos' },
   { id: 'svd', label: 'Álgebra lineal · SVD de una matriz 2×2', hint: 'A = U·Σ·Vᵀ: girar, estirar y girar el círculo unidad' },
   { id: 'dynamics', label: 'Álgebra lineal · Aᵏx (Markov, Leslie)', hint: 'xₖ₊₁ = A·xₖ: la órbita y hacia dónde se alinea' },
+  { id: 'combination', label: 'Espacios vectoriales · Combinación lineal', hint: 'w = a·u + b·v: la cuadrícula de u y v, y lo que generan' },
+  { id: 'changeBasis', label: 'Espacios vectoriales · Cambio de base', hint: 'las coordenadas de un punto en la base b₁, b₂: P⁻¹·p' },
+  { id: 'kernel', label: 'Espacios vectoriales · Núcleo e imagen', hint: 'qué manda A a 0 y qué alcanza: rango + nulidad = n' },
+  { id: 'morph', label: 'Espacios vectoriales · De I a A', hint: 'la cuadrícula se transforma de a poco: (1 − t)·I + t·A' },
+  { id: 'eigen', label: 'Espacios vectoriales · Autovectores', hint: 'x gira y A·x lo sigue: cuando son paralelos, x es autovector' },
+  { id: 'gramSchmidt', label: 'Espacios vectoriales · Gram–Schmidt paso a paso', hint: 'de v₁, v₂ a una base ortonormal q₁, q₂' },
 ];
 
 export const LAYER_COLORS = 8;

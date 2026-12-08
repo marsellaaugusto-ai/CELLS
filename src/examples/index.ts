@@ -86,6 +86,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./linear2').then((m) => m.linearAlgebra2()),
   },
   {
+    id: 'espacios',
+    title: 'Espacios vectoriales',
+    subject: 'Matrices',
+    about: 'Combinación lineal sobre la cuadrícula de una base, cambio de base, núcleo e imagen, el plano que pasa de I a A, la búsqueda de autovectores y Gram–Schmidt paso a paso.',
+    build: () => import('./spaces').then((m) => m.vectorSpaces()),
+  },
+  {
     id: 'lienzo',
     title: 'Lienzo de funciones',
     subject: 'Cálculo y álgebra lineal',

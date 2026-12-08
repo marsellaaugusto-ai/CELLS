@@ -19,6 +19,17 @@ describe('examples', () => {
       expect(errors).toEqual([]);
     });
 
+  it('no example has merged blocks that overlap (Excel can\'t save them)', async () => {
+    for (const ex of EXAMPLES) {
+      const wb = await ex.build();
+      for (const sheet of wb.sheets) {
+        const m = sheet.layout?.merges ?? [];
+        const clash = m.flatMap((a, i) => m.slice(i + 1).filter((b) => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b.c1 && b.c0 <= a.c1).map(() => `${ex.id}/${sheet.name}`));
+        expect(clash).toEqual([]);
+      }
+    }
+  });
+
   it('the truss: pulled bottom chord, squashed top chord, ±141 kN diagonals', () => {
     const wb = trussBridge();
     const v = evaluateWorkbook(wb).values[wb.sheets[0].id];
