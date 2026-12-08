@@ -181,7 +181,7 @@ export function applyStructure(wb: Workbook, ch: StructureChange): Workbook {
     }
     if (s.id !== ch.sheetId) {
       // Charts and canvases on other sheets may read the changed one.
-      const layout = s.layout && (s.layout.charts || s.layout.canvases) ? { ...s.layout, charts: adjustDeep(s.layout.charts, own, name, ch), canvases: adjustDeep(s.layout.canvases, own, name, ch) } : s.layout;
+      const layout = s.layout && (s.layout.charts || s.layout.canvases || s.layout.views3d) ? { ...s.layout, charts: adjustDeep(s.layout.charts, own, name, ch), canvases: adjustDeep(s.layout.canvases, own, name, ch), views3d: adjustDeep(s.layout.views3d, own, name, ch) } : s.layout;
       return { ...s, cells, layout };
     }
     const size = ch.axis === 'row' ? s.rows : s.cols;
@@ -205,6 +205,7 @@ export function applyStructure(wb: Workbook, ch: StructureChange): Workbook {
       }),
       charts: adjustDeep(L.charts, own, name, ch),
       canvases: adjustDeep(L.canvases, own, name, ch),
+      views3d: adjustDeep(L.views3d, own, name, ch),
       ...(frozen ? { frozen } : {}),
     };
     for (const k of Object.keys(layout) as (keyof typeof layout)[]) if (layout[k] === undefined) delete layout[k];

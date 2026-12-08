@@ -107,6 +107,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./calculus').then((m) => m.calculus()),
   },
   {
+    id: 'tres-d',
+    title: 'Vistas en 3D',
+    subject: 'Visualización',
+    about: 'Una partícula en espiral con seis variables (x, y, z, color, tamaño y tiempo en un deslizador), una superficie que lee una celda y barras 3D.',
+    build: () => import('./space').then((m) => m.space3d()),
+  },
+  {
     id: 'inventario',
     title: 'Inventario',
     subject: 'Planilla básica',

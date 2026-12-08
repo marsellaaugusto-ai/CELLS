@@ -4,13 +4,22 @@
 
 const WP = '!wdag_wp';
 
-/** Each formula's row (0 = top): one below the deepest formula it uses. */
+/**
+ * Each formula's row (0 = top): one below the deepest formula it uses. Formulas in a loop (a
+ * plate, a flow solved by iterating) have no deepest one: the arrow that closes the loop is left
+ * out of the count.
+ */
 export function formulaRows(names: string[], edges: [string, string][]): Record<string, number> {
   const parents: Record<string, string[]> = Object.fromEntries(names.map((n) => [n, []]));
-  for (const [src, dst] of edges) parents[dst].push(src);
+  for (const [src, dst] of edges) parents[dst]?.push(src);
   const rows: Record<string, number> = {};
+  const visiting = new Set<string>();
   const rowOf = (n: string): number => {
-    if (rows[n] === undefined) rows[n] = 1 + Math.max(-1, ...parents[n].map(rowOf));
+    if (rows[n] !== undefined) return rows[n];
+    if (visiting.has(n) || !parents[n]) return -1;
+    visiting.add(n);
+    rows[n] = 1 + Math.max(-1, ...parents[n].map(rowOf));
+    visiting.delete(n);
     return rows[n];
   };
   names.forEach(rowOf);

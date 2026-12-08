@@ -1080,3 +1080,22 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
 .welcome-flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
 .welcome-flow li { display: flex; align-items: center; gap: 4px; }
 .welcome-flow svg { width: 14px; height: 13px; }
+
+/* ---------- 3D views (components/view3d) ---------- */
+.v3-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.v3-scene { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.v3-scene:active { cursor: grabbing; }
+.v3-scene canvas { display: block; }
+.v3-error { margin: auto; padding: 16px; color: var(--muted); font-size: 13px; text-align: center; }
+.v3-legend {
+  position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 2px; pointer-events: none;
+  font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--card) 80%, transparent);
+  padding: 4px 8px; border-radius: 6px;
+}
+.v3-scale { display: inline-flex; align-items: center; gap: 6px; }
+.v3-scale i { display: inline-block; width: 70px; height: 8px; border-radius: 4px; }
+.v3-hint { position: absolute; right: 8px; bottom: 6px; font-size: 10.5px; color: var(--muted); pointer-events: none; opacity: 0.8; }
+.v3-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.v3-editor { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.v3-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; min-width: 0; }
+.v3-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

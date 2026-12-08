@@ -10,6 +10,7 @@ export interface Release {
 }
 
 export const CHANGES: Release[] = [
+  { version: '2.6', date: '2026-12-08', what: 'Vista 3D (Explorar): superficies z = f(x, y) y paramétricas, el relieve de un bloque de la hoja, nubes de puntos con hasta seis variables (el tiempo en un deslizador) y barras 3D con mapa de calor; se giran y se acercan con el mouse y siguen a la hoja. Ejemplo nuevo «Vistas en 3D».' },
   { version: '2.5', date: '2026-12-07', what: 'Los paneles en el orden del trabajo, con una línea que dice para qué es cada uno; paneles nuevos Explorar (deslizadores, buscar objetivo) y Enseñar (grupos, ejercicios); una bienvenida la primera vez; ejemplos con números más grandes.' },
   { version: '2.4', date: '2026-12-07', what: 'Deslizadores en celdas: ida y vuelta, repetir o una vez, con un borde de color y una barra que avanza mientras corren; la placa con calor y un ejemplo nuevo de la barra que se calienta en el tiempo.' },
   { version: '2.3', date: '2026-12-07', what: 'Insertar y eliminar filas y columnas (las fórmulas de todo el libro siguen, como en Excel), menú de clic derecho, y seleccionar filas y columnas enteras con un clic en su número o su letra.' },

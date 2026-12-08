@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { buildView, heatColor, readBlock } from './build';
+import { starterView } from './types';
+import type { Value } from '../model/types';
+
+const vals = (o: Record<string, Value>) => o;
+
+describe('3D views from the sheet', () => {
+  it('a surface z = f(x, y) samples the grid and reads cells', () => {
+    const b = buildView({ ...starterView('surface', 'v'), expr: 'A1*x*y', x0: '0', x1: '2', y0: '0', y1: '1', n: 3 }, vals({ A1: 2 }));
+    if (b.kind !== 'grid') throw new Error(b.kind);
+    expect([b.nu, b.nv]).toEqual([3, 3]);
+    expect(b.z[8]).toBe(4); // x = 2, y = 1, A1 = 2
+    expect(b.bounds.x).toEqual([0, 2]);
+    expect(b.bounds.z).toEqual([0, 4]);
+  });
+
+  it('a parametric surface: the starter torus has its three coordinates', () => {
+    const b = buildView(starterView('parametric', 'v'), {});
+    if (b.kind !== 'grid') throw new Error(b.kind);
+    expect(b.bounds.x[1]).toBeCloseTo(2.7, 1);
+    expect(b.bounds.z[0]).toBeCloseTo(-0.7, 1);
+  });
+
+  it('says what is wrong with an expression', () => {
+    const b = buildView({ ...starterView('surface', 'v'), expr: 'x +* 2' }, {});
+    expect(b.kind).toBe('error');
+  });
+
+  it('a block with headers: first row x, first column y, empty corner', () => {
+    const values = vals({ B1: 10, C1: 20, D1: 30, A2: 1, A3: 2, B2: 1, C2: 2, D2: 3, B3: 4, C3: 5, D3: 6 });
+    // Needs more than 2 rows to take headers: a 3×4 block with its corner.
+    const block = readBlock({ ...values, A4: 3, B4: 7, C4: 8, D4: 9 }, 'A1:D4');
+    expect(block?.xs).toEqual([10, 20, 30]);
+    expect(block?.ys).toEqual([1, 2, 3]);
+    expect(block?.z[2]).toEqual([7, 8, 9]);
+    // Without headers: 1, 2, 3…
+    expect(readBlock(values, 'B2:D3')?.xs).toEqual([1, 2, 3]);
+  });
+
+  it('bars: one per cell, from zero, colored by height', () => {
+    const b = buildView({ id: 'v', kind: 'bars', range: 'A1:B2' }, vals({ A1: 1, B1: 2, A2: 3, B2: -1 }));
+    if (b.kind !== 'bars') throw new Error(b.kind);
+    expect(b.heights).toEqual([1, 2, 3, -1]);
+    expect(b.bounds.z).toEqual([-1, 3]);
+    expect(b.heat).toBe(true);
+  });
+
+  it('a cloud of points with color, size and a time played by a cell', () => {
+    const values: Record<string, Value> = { E1: 2 };
+    for (let i = 0; i < 5; i++) Object.assign(values, { [`A${i + 1}`]: i, [`B${i + 1}`]: i * i, [`C${i + 1}`]: -i, [`D${i + 1}`]: i });
+    const spec = { id: 'v', kind: 'scatter' as const, cols: { x: 'A1:A5', y: 'B1:B5', z: 'C1:C5', size: 'D1:D5', time: 'A1:A5' }, timeCell: 'E1' };
+    const b = buildView(spec, values);
+    if (b.kind !== 'points') throw new Error(b.kind);
+    expect(b.total).toBe(5);
+    expect(b.x).toEqual([0, 1, 2]); // up to time 2
+    expect(b.size).toEqual([0.5, 0.875, 1.25]);
+    expect(b.bounds.y).toEqual([0, 16]); // the box holds every point, shown or not
+  });
+
+  it('the heat colors go blue, yellow, red', () => {
+    expect(heatColor(0)[2]).toBeGreaterThan(0.6);
+    expect(heatColor(0.5)).toEqual([1, 1, 0xbf / 255]);
+    expect(heatColor(1)[0]).toBeGreaterThan(0.8);
+  });
+});

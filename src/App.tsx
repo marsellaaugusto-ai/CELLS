@@ -70,6 +70,7 @@ import { useSliders, withOverrides } from './components/useSliders';
 import { sliderFor } from './components/SlidersCard';
 import { ExplorePanel } from './components/ExplorePanel';
 import { TeachPanel } from './components/TeachPanel';
+import { Views3D } from './components/view3d/Views3D';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -1134,7 +1135,7 @@ export default function App() {
           {openTab ? (
             <CanvasTab env={canvasEnv} spec={openTab.spec} />
           ) : (
-          <SheetCanvases env={canvasEnv}>
+          <SheetCanvases env={canvasEnv} floating={<Views3D sheet={sheet} values={values} edit={edit} dark={theme === 'dark'} />}>
           <Grid
             zoom={sheetZoom}
             setZoom={setSheetZoom}

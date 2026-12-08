@@ -153,8 +153,8 @@ function dragX(e: React.PointerEvent, onMove: (x: number) => void, onEnd: () => 
 
 const CARD_W = { min: 280, normal: 440, max: 900 };
 
-/** The grid with the canvases placed on it: cards to its right, floating ones over it. */
-export function SheetCanvases({ env, children }: { env: CanvasEnv; children: ReactNode }) {
+/** The grid with the canvases placed on it: cards to its right, floating ones over it (and `floating`, more windows over it). */
+export function SheetCanvases({ env, children, floating }: { env: CanvasEnv; children: ReactNode; floating?: ReactNode }) {
   const ctx = useContext(env);
   const cards = shown(env.sheet, 'card');
   const floats = shown(env.sheet, 'float');
@@ -193,6 +193,7 @@ export function SheetCanvases({ env, children }: { env: CanvasEnv; children: Rea
           {(grab, grow) => <Frame env={env} ctx={ctx} spec={spec} place="float" onGrab={grab} grow={grow} />}
         </FloatingCanvas>
       ))}
+      {floating}
     </div>
   );
 }

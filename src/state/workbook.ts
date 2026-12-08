@@ -4,6 +4,7 @@ const overlaps = (a: Rect, b: Rect) => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b
 import type { Cell, CellFormat, Sheet, SheetLayout, Workbook } from '../model/types';
 import { newSheet, SHEET_LIMITS } from '../model/types';
 import type { CanvasSpec } from '../canvas/types';
+import type { View3DSpec } from '../view3d/types';
 import { switchMode, type Exercise } from '../model/exercise';
 import { valueWithUnit } from '../units/units';
 import { applyStructure, type StructureChange } from '../model/structure';
@@ -27,6 +28,8 @@ export type Edit =
    * Given as a function, so two changes in a row (a field saved as a button is clicked) don't undo each other.
    */
   | { type: 'canvas'; sheetId: string; id: string; update(spec: CanvasSpec | undefined): CanvasSpec | null }
+  /** Adds, changes or (null) removes a 3D view of the sheet. */
+  | { type: 'view3d'; sheetId: string; id: string; update(spec: View3DSpec | undefined): View3DSpec | null }
   | { type: 'merge'; sheetId: string; rect: Rect }
   | { type: 'unmerge'; sheetId: string; rect: Rect }
   /** Names a cell or column in the variable dictionary; null removes the entry. */
@@ -170,6 +173,16 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       if (next === cur || (next === null && !cur)) return wb;
       const canvases = next === null ? list.filter((c) => c.id !== edit.id) : cur ? list.map((c) => (c.id === edit.id ? next : c)) : [...list, next];
       return updateSheet(wb, edit.sheetId, (s) => ({ ...s, layout: { ...s.layout, canvases } }));
+    }
+    case 'view3d': {
+      const sheet = wb.sheets.find((s) => s.id === edit.sheetId);
+      if (!sheet) return wb;
+      const list = sheet.layout?.views3d ?? [];
+      const cur = list.find((c) => c.id === edit.id);
+      const next = edit.update(cur);
+      if (next === cur || (next === null && !cur)) return wb;
+      const views3d = next === null ? list.filter((c) => c.id !== edit.id) : cur ? list.map((c) => (c.id === edit.id ? next : c)) : [...list, next];
+      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, layout: { ...s.layout, views3d } }));
     }
     case 'merge': {
       const { rect } = edit;

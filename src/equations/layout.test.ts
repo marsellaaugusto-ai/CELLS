@@ -34,3 +34,14 @@ describe('orderAndRoute', () => {
     expect(performance.now() - t).toBeLessThan(1500);
   });
 });
+
+describe('rows of formulas in a loop', () => {
+  it('a loop (a plate solved by iterating) gets rows instead of overflowing the stack (a bug the random clicks found)', () => {
+    const names = ['a', 'b', 'c', 'd'];
+    const edges: [string, string][] = [['a', 'b'], ['b', 'c'], ['c', 'a'], ['c', 'd']];
+    const rows = formulaRows(names, edges);
+    // The arrow that closes the loop is left out: b → c → a in a column, d below c.
+    expect(rows).toEqual({ b: 0, c: 1, a: 2, d: 2 });
+    expect(() => orderAndRoute(names, rows, edges)).not.toThrow();
+  });
+});

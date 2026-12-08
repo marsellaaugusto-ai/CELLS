@@ -69,4 +69,13 @@ describe('the book after inserting or deleting', () => {
     expect(Object.keys(applyStructure(wb, ins('col', 0)).vars!).sort()).toEqual(['s1!C2', 's1!blk:C3:E6', 's1!col:D', 's1!row:4']);
     expect(Object.keys(applyStructure(wb, del('col', 1, 3)).vars!)).toEqual(['s1!row:4']);
   });
+
+  it('3D views follow the cells they read', () => {
+    const wb = book();
+    wb.sheets[0].layout = { views3d: [{ id: 'v', kind: 'bars', range: 'B2:D4' }, { id: 'w', kind: 'surface', expr: '$A$3*sen(x)' }] };
+    const out = applyStructure(wb, ins('row', 0)).sheets[0].layout?.views3d;
+    expect(out?.[0].range).toBe('B3:D5');
+    expect(out?.[1].expr).toBe('$A$4*sen(x)');
+    expect(out?.[0].id).toBe('v');
+  });
 });

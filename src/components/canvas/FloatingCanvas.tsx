@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { css } from '../../uiScale';
 
 // A canvas floating over the sheet, like a chart in Excel: moved by its title bar, resized from
@@ -31,9 +31,19 @@ function write(id: string, r: Rect) {
   }
 }
 
-export function FloatingCanvas({ id, index, children }: { id: string; index: number; children(grab: (e: ReactPointerEvent) => void, grow: (w: number, h: number) => void): ReactNode }) {
+export function FloatingCanvas({ id, index, right, children }: { id: string; index: number; /** The first time, at the right of the sheet (where it hides less of the data). */ right?: boolean; children(grab: (e: ReactPointerEvent) => void, grow: (w: number, h: number) => void): ReactNode }) {
   const [rect, setRect] = useState(() => read(id, index));
   const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    let saved = false;
+    try {
+      saved = localStorage.getItem(key(id)) !== null;
+    } catch {
+      /* not remembered */
+    }
+    const W = el.current?.parentElement?.clientWidth;
+    if (right && !saved && W) setRect((r) => ({ ...r, x: Math.max(0, W - r.w - 16 - index * 28) }));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const rectRef = useRef(rect);
   rectRef.current = rect;
 

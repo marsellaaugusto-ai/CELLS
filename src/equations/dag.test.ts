@@ -164,3 +164,18 @@ describe('a diagram of a selected range', () => {
     expect(dag.recompute({}).outputs[byCell.K1.name]).toBeCloseTo(((-1 * 5 + 2 * 7) / 5) * 2);
   });
 });
+
+describe('a diagram of formulas in a loop', () => {
+  it('the lid cavity (ψ and ω feed each other): every arrow drawn goes down', async () => {
+    const { lidCavity } = await import('../examples/flow');
+    const wb = lidCavity();
+    const values = evaluateWorkbook(wb).values;
+    const dag = buildDag(wb, values, { sheetId: wb.sheets[0].id, key: 'H15' }, { depth: 4, maxFormulas: 60 })!;
+    expect(dag).toBeTruthy();
+    const layers = dag.state.layers as string[][], routes = dag.state.routes as string[][];
+    const rowOf = new Map<string, number>();
+    layers.forEach((layer, i) => layer.forEach((n) => rowOf.set(n, i)));
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) expect(rowOf.get(route[route.length - 1])!).toBeGreaterThan(rowOf.get(route[0])!);
+  });
+});

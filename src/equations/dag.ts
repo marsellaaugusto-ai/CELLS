@@ -402,7 +402,9 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     const used = [...new Set([...f.body.matchAll(/\\use\{([^}]*)\}/g)].map((m) => m[1]))];
     used.forEach((src, i) => (ports[`${src}>${f.name}`] = (i + 1) / (used.length + 1) - 0.5));
   }
-  const { layers, routes, crossings } = orderAndRoute(order, rows, edges, { ports });
+  // In a loop the arrow that closes it would point up: it is left out of the drawing.
+  const down = edges.filter(([src, dst]) => rows[src] < rows[dst]);
+  const { layers, routes, crossings } = orderAndRoute(order, rows, down, { ports });
   const producers = order.filter((n) => edges.some(([src]) => src === n));
   const colorOf = (n: string) => (producers.includes(n) ? { light: PRODUCER_COLORS[producers.indexOf(n) % PRODUCER_COLORS.length].light, dark: PRODUCER_COLORS[producers.indexOf(n) % PRODUCER_COLORS.length].dark } : INK);
 

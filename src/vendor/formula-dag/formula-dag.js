@@ -1085,7 +1085,8 @@ async function render({ model, el }) {
     for (const route of model.get("routes") || []) {
       const src = route[0];
       const dst = route[route.length - 1];
-      if (!cards[src] || !cards[dst] || !(src in rowOf) || !(dst in rowOf)) continue;
+      // An arrow must go down (one that would close a loop upwards isn't drawn).
+      if (!cards[src] || !cards[dst] || !(src in rowOf) || !(dst in rowOf) || rowOf[dst] <= rowOf[src]) continue;
       const ink = formulaInk[dst];
       const uses = [...(texHtml(dst)?.querySelectorAll(`[data-fdag-use="${src}"]`) || [])];
       for (const use of uses.length ? uses : [null]) {
