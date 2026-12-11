@@ -301,6 +301,12 @@ button { cursor: pointer; }
   cursor: col-resize; z-index: 1;
 }
 .col-resize:hover { background: var(--accent); opacity: 0.6; border-radius: 3px; }
+.row-resize {
+  position: absolute; left: 0; bottom: calc(-1 * var(--gap) / 2 - 3px); height: 7px; width: 100%;
+  cursor: row-resize; z-index: 1;
+}
+.row-resize:hover { background: var(--accent); opacity: 0.6; border-radius: 3px; }
+body.resizing-rows { user-select: none; cursor: row-resize; }
 .row-head { left: 0; }
 .col-head.on, .row-head.on { color: var(--text); }
 
@@ -429,6 +435,26 @@ button { cursor: pointer; }
 .border-opt { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .border-opt .field { min-height: 28px; padding: 0 6px; }
 body.painting .grid, body.painting .cell { cursor: copy; }
+
+/* ---------- insertar función ---------- */
+.insert-fn { position: relative; display: flex; flex-direction: column; gap: 10px; max-height: min(640px, 90vh); }
+.insert-fn h2 { margin: 0; }
+.insert-fn-close { position: absolute; top: 10px; right: 10px; }
+.insert-fn-search { display: flex; gap: 6px; flex-wrap: wrap; }
+.insert-fn-search input { flex: 1 1 240px; }
+.insert-fn-search select { flex: 0 1 220px; }
+.insert-fn-list { overflow-y: auto; min-height: 120px; max-height: 50vh; display: flex; flex-direction: column; gap: 2px; }
+.insert-fn-item { text-align: left; border: 0; background: transparent; color: var(--text); padding: 6px 8px; border-radius: 6px; display: block; }
+.insert-fn-item:hover, .insert-fn-item:focus-visible { background: var(--hover); }
+.insert-fn-item .fx-help { display: block; }
+.insert-fn-about { margin: 0; color: var(--muted); }
+.insert-fn-args { display: grid; gap: 8px; }
+.insert-fn-args label { display: grid; grid-template-columns: minmax(110px, 40%) 1fr; align-items: center; gap: 8px; font-size: 13px; }
+.insert-fn-args small { color: var(--muted); }
+.insert-fn-formula { margin: 0; padding: 8px 10px; background: var(--well); border-radius: 8px; overflow-wrap: anywhere; }
+.insert-fn-actions { justify-content: space-between; }
+.formula button.fx { border: 0; background: transparent; cursor: pointer; border-radius: 4px; padding: 0; margin: 0; color: var(--faint); }
+.formula button.fx:hover { background: var(--hover); color: var(--text); }
 
 /* ---------- limpiar datos ---------- */
 .clean-head { margin: 6px 0 0; font-size: 13px; font-weight: 600; }

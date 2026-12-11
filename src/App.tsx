@@ -46,6 +46,7 @@ const EquationView = lazy(() => import('./components/EquationView').then((m) => 
 import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
 import { FindBar } from './components/FindBar';
+import { InsertFunction } from './components/InsertFunction';
 import { useEditTools } from './components/useEditTools';
 import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
 import { NotationBar, type Highlight } from './components/NotationBar';
@@ -321,8 +322,14 @@ export default function App() {
   const [hoverCell, setHoverCell] = useState<{ key: string; rect: DOMRect } | null>(null);
   const onHoverCell = useCallback((key: string | null, rect: DOMRect | null) => setHoverCell(key && rect ? { key, rect } : null), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [insertFn, setInsertFn] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.shiftKey && e.key === 'F3') {
+        e.preventDefault();
+        setInsertFn(true);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen(true);
@@ -733,6 +740,12 @@ export default function App() {
     // Read from the book itself: autofit sets several columns in a row.
     resizeColumn: (c, px) =>
       edit({ type: 'layout', sheetId: sheet.id, patch: { colWidths: { ...book.snapshot.sheets.find((x) => x.id === sheet.id)?.layout?.colWidths, [c]: px } } }),
+    resizeRow: (r, px) => {
+      const now = { ...book.snapshot.sheets.find((x) => x.id === sheet.id)?.layout?.rowHeights };
+      if (px === null) delete now[r];
+      else now[r] = px;
+      edit({ type: 'layout', sheetId: sheet.id, patch: { rowHeights: now } });
+    },
     moveBlock: async (src, to) => {
       const mv = { sheetId: sheet.id, src, to };
       const taken = coveredCells(sheet, mv);
@@ -1076,7 +1089,9 @@ export default function App() {
         <section className="display" aria-label="Barra de fórmula">
           <div className="formula">
             <span className="addr" title="Celda o rango seleccionado">{rectLabel(rect)}</span>
-            <span className="fx" aria-hidden="true">fx</span>
+            <button type="button" className="fx" aria-label="Insertar función (Mayús+F3)" title="Insertar función (Mayús+F3)" onClick={() => setInsertFn(true)}>
+              fx
+            </button>
             <input
               ref={barInput}
               aria-label={`Contenido de ${activeKey}`}
@@ -1439,6 +1454,19 @@ export default function App() {
         }}
       />
       <Notices />
+      {insertFn && (
+        <InsertFunction
+          wb={wb}
+          sheet={sheet}
+          activeKey={activeKey}
+          selection={rect.r0 === rect.r1 && rect.c0 === rect.c1 ? '' : rectLabel(rect)}
+          onClose={() => setInsertFn(false)}
+          onInsert={(raw) => {
+            setInsertFn(false);
+            edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw });
+          }}
+        />
+      )}
       {cellMenu && (
         <CellMenu
           {...cellMenu}
@@ -1464,6 +1492,7 @@ export default function App() {
             setMode('formato');
             setPanelOpen(true);
           }}
+          insertFunction={() => setInsertFn(true)}
           cleanData={() => {
             setMode('datos');
             setPanelOpen(true);

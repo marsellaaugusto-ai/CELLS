@@ -168,3 +168,63 @@ test('Quitar duplicados and Texto en columnas from the Datos panel', async ({ pa
   expect(await shown(page, 'D1')).toBe('rojo;3;alto');
   expect(problems).toEqual([]);
 });
+
+test('Insertar función: search, fill the arguments, see the result and insert', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await type(page, 'A1', '4');
+  await type(page, 'A2', '6');
+  await select(page, 'A1', 'A2');
+  await cell(page, 'B1').click({ modifiers: ['Control'] }); // a separate block: the active cell is B1
+  await select(page, 'A1', 'A2');
+  await page.getByRole('button', { name: /^Insertar función/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Insertar función' });
+  await dialog.getByLabel('Buscar una función').fill('promedio');
+  await dialog.getByRole('option', { name: /^PROMEDIO\b/ }).first().click();
+  // The selection goes in the first box.
+  await expect(dialog.getByRole('textbox').first()).toHaveValue('A1:A2');
+  await expect(dialog.locator('.insert-fn-formula')).toContainText('→ 5');
+  await dialog.getByRole('button', { name: 'Otra función' }).click();
+  await dialog.getByLabel('Buscar una función').fill('cuota');
+  await expect(dialog.getByRole('listbox').getByRole('option').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // Shift+F3 on C1: SUMA with a typed range.
+  await cell(page, 'C1').click();
+  await page.keyboard.press('Shift+F3');
+  await dialog.getByLabel('Buscar una función').fill('suma');
+  await dialog.getByRole('option', { name: /^SUMA\b/ }).first().click();
+  await dialog.getByRole('textbox').first().fill('A1:A2');
+  await dialog.getByRole('button', { name: 'Insertar' }).click();
+  expect(await shown(page, 'C1')).toBe('10');
+  expect(problems).toEqual([]);
+});
+
+test('row height: drag the edge under a row number, double click fits it, the menu resets it', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  const h = async (k: string) => (await cell(page, k).boundingBox())!.height;
+  const before = await h('A2');
+  const edge = page.getByRole('rowheader', { name: '2', exact: true }).locator('.row-resize');
+  const box = (await edge.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + 40, { steps: 6 });
+  await page.mouse.up();
+  expect(await h('A2')).toBeGreaterThan(before + 25);
+  // Double click: back to what its content needs (empty → the default).
+  await edge.dblclick();
+  expect(Math.abs((await h('A2')) - before)).toBeLessThan(2);
+
+  // Big letters in A3: double click makes room for them.
+  await type(page, 'A3', 'Título');
+  await cell(page, 'A3').click();
+  await page.getByLabel('Tamaño de letra').selectOption('28');
+  await page.getByRole('rowheader', { name: '3', exact: true }).locator('.row-resize').dblclick();
+  expect(await h('A3')).toBeGreaterThan(before + 15);
+  await page.getByRole('rowheader', { name: '3', exact: true }).click({ button: 'right' });
+  await page.getByRole('button', { name: 'Volver al alto normal' }).click();
+  expect(Math.abs((await h('A3')) - before)).toBeLessThan(2);
+  expect(problems).toEqual([]);
+});

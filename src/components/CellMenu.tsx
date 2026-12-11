@@ -27,6 +27,8 @@ export interface CellMenuProps {
   format(): void;
   /** Opens Datos → Limpiar datos (Quitar duplicados, Texto en columnas). */
   cleanData(): void;
+  /** Opens Insertar función for the active cell. */
+  insertFunction(): void;
   /** The active cell as a slider: none (it can become one), stopped, or playing. */
   slider: 'none' | 'stopped' | 'playing' | null;
   onSlider(action: 'make' | 'remove' | 'toggle'): void;
@@ -50,7 +52,7 @@ export function structureEdit(sheet: Sheet, rect: Rect, axis: 'row' | 'col', kin
   return { type: 'structure', sheetId: sheet.id, axis, kind, at: kind === 'insert' && where === 'after' ? b + 1 : a, count: b - a + 1 };
 }
 
-export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, pasteSpecial, group, format, cleanData, slider, onSlider }: CellMenuProps) {
+export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, pasteSpecial, group, format, cleanData, insertFunction, slider, onSlider }: CellMenuProps) {
   const hidden = (axis: 'row' | 'col') => (sheet.layout?.[axis === 'row' ? 'hiddenRows' : 'hiddenCols'] ?? []).length > 0;
   const rows = rect.r1 - rect.r0 + 1, cols = rect.c1 - rect.c0 + 1;
   const rowWords = rows === 1 ? `la fila ${rect.r0 + 1}` : `las filas ${rect.r0 + 1} a ${rect.r1 + 1}`;
@@ -101,6 +103,15 @@ export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, cl
           <button type="button" onClick={() => onSlider('toggle')}>{slider === 'playing' ? 'Pausar el deslizador' : 'Reproducir el deslizador'}</button>
           <button type="button" onClick={() => onSlider('remove')}>Quitar el deslizador</button>
         </>
+      )}
+      {on === 'cell' && <button type="button" onClick={insertFunction}>Insertar función… <kbd>Mayús+F3</kbd></button>}
+      {on === 'row' && Object.keys(sheet.layout?.rowHeights ?? {}).some((k) => +k >= rect.r0 && +k <= rect.r1) && (
+        <button
+          type="button"
+          onClick={() => run({ type: 'layout', sheetId: sheet.id, patch: { rowHeights: Object.fromEntries(Object.entries(sheet.layout?.rowHeights ?? {}).filter(([k]) => +k < rect.r0 || +k > rect.r1)) } })}
+        >
+          Volver al alto normal
+        </button>
       )}
       <button type="button" onClick={format}>Formato…</button>
     </ContextMenu>

@@ -97,3 +97,22 @@ describe('cleaning data', () => {
     expect(splitColumn(s, R(1, 0, 1, 0), ';', true).rows).toEqual([['Luis', 'Jujuy']]);
   });
 });
+
+import { argBoxes, buildCall } from '../components/InsertFunction';
+import { fitRow } from '../components/autofit';
+
+describe('insert function and row height', () => {
+  it('turns a signature into boxes and a call', () => {
+    expect(argBoxes('tasa; períodos; monto; [valor_final]; [tipo]').map((b) => b.optional)).toEqual([false, false, false, true, true]);
+    expect(argBoxes('número1; [número2]; …')).toHaveLength(2);
+    expect(buildCall('PAGO', ['5%/12', '36', '-100000', '', ''])).toBe('=PAGO(5%/12; 36; -100000)');
+    expect(buildCall('HOY', [])).toBe('=HOY()');
+  });
+  it('a row grows for big letters and wrapped text, and stays default otherwise', () => {
+    const s = sheet({ A1: { raw: 'Título', fmt: { fontSize: 24 } }, A2: { raw: 'corto' }, A3: { raw: 'uno dos tres cuatro cinco seis siete ocho nueve diez', fmt: { wrap: true } } });
+    const opts = { pad: 6, baseSize: 11, min: 28 };
+    expect(fitRow(s, {}, 0, () => 112, opts)!).toBeGreaterThan(40);
+    expect(fitRow(s, {}, 1, () => 112, opts)).toBeNull();
+    expect(fitRow(s, {}, 2, () => 112, opts)!).toBeGreaterThan(50);
+  });
+});

@@ -21,7 +21,7 @@ import { offsets, scrollToShow, windowOf } from './gridWindow';
 import { css } from '../uiScale';
 import type { GridGeometry } from './images/SheetImages';
 import { activeOf, addBlock, stepInBlock, type Selection } from './selection';
-import { fitColumn } from './autofit';
+import { fitColumn, fitRow } from './autofit';
 
 export type { Selection } from './selection';
 
@@ -49,6 +49,8 @@ export interface GridActions {
   /** Ctrl + "+" / Ctrl + "-" with whole rows or columns selected: insert or delete them. */
   insertOrDelete(kind: 'insert' | 'delete'): void;
   resizeColumn(c: number, px: number): void;
+  /** A row's height in pixels; null goes back to the default. */
+  resizeRow(r: number, px: number | null): void;
   /** Fills `dest` from `src` (the corner handle, Ctrl+D, Ctrl+R). */
   fill(src: Rect, dest: Rect): void;
   /** Moves the block `src` so its top-left cell lands on `to` (dragging the selection's border). */
@@ -143,6 +145,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   const moveToRef = useRef<Rect | null>(null);
   moveToRef.current = dropAt;
   const [resizing, setResizing] = useState<{ c: number; px: number } | null>(null);
+  const [rowResizing, setRowResizing] = useState<{ r: number; px: number } | null>(null);
   const rect = rectOf(sel.anchor, sel.focus);
   // The active cell (where typing goes): where the selection started, or where Tab / Enter took it.
   const { r: ar, c: ac } = activeOf(sel);
@@ -172,7 +175,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   const hiddenRows = new Set(layout.hiddenRows ?? []);
   const colW = (c: number) =>
     hiddenCols.has(c) ? 0 : resizing?.c === c ? resizing.px : layout.colWidths?.[c] ?? DEFAULT_COL_W;
-  const rowH = (r: number) => (hiddenRows.has(r) ? 0 : layout.rowHeights?.[r] ?? defaultRowH);
+  const rowH = (r: number) => (hiddenRows.has(r) ? 0 : rowResizing?.r === r ? rowResizing.px : layout.rowHeights?.[r] ?? defaultRowH);
   const spanWidth = (m: Rect) => {
     let w = 0;
     for (let c = m.c0; c <= m.c1; c++) w += colW(c) + (c > m.c0 ? gap : 0);
@@ -266,7 +269,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   // Where each row and column starts, to draw only the rows in view and to scroll to a cell.
   const rowTops = useMemo(
     () => offsets(sheet.rows, rowH, gap, show.colHeads ? HEAD_H + gap : 0),
-    [sheet.rows, layout.rowHeights, layout.hiddenRows, gap, show.colHeads, defaultRowH], // eslint-disable-line react-hooks/exhaustive-deps
+    [sheet.rows, layout.rowHeights, layout.hiddenRows, gap, show.colHeads, defaultRowH, rowResizing], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const colLefts = useMemo(
     () => offsets(sheet.cols, colW, gap, show.rowHeads ? HEAD_W + gap : 0),
@@ -533,6 +536,38 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
     }
   }
 
+  /** The rows a row-edge gesture acts on: every selected whole row when `r` is among them. */
+  const rowsFor = (r: number) =>
+    r >= rect.r0 && r <= rect.r1 && rect.c0 === 0 && rect.c1 >= sheet.cols - 1 ? Array.from({ length: rect.r1 - rect.r0 + 1 }, (_, i) => rect.r0 + i) : [r];
+  /** Double click under a row's number: as tall as its content needs (the default when that fits). */
+  function autofitRow(r: number) {
+    for (const row of rowsFor(r)) {
+      const px = fitRow(sheet, values, row, colW, { pad: PAD[show.spacing], baseSize: baseFont?.size ?? 11, min: defaultRowH });
+      if ((px ?? defaultRowH) !== rowH(row)) actions.resizeRow(row, px);
+    }
+  }
+  function startRowResize(e: ReactMouseEvent, r: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    const y0 = e.clientY;
+    const h0 = rowH(r);
+    let px = h0;
+    document.body.classList.add('resizing-rows');
+    const onMove = (ev: MouseEvent) => {
+      px = Math.max(12, Math.round(h0 + css(ev.clientY - y0) / zoom));
+      setRowResizing({ r, px });
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      document.body.classList.remove('resizing-rows');
+      setRowResizing(null);
+      if (px !== h0) for (const row of rowsFor(r)) actions.resizeRow(row, px);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
   function startResize(e: ReactMouseEvent, c: number) {
     e.preventDefault();
     e.stopPropagation();
@@ -645,6 +680,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                   style={{ gridRow: r + rowOffset, gridColumn: 1, ...(r < frozen.rows ? { top: stickTop[r], zIndex: 7 } : {}) }}
                 >
                   {r + 1}
+                  <span className="row-resize" aria-hidden="true" title="Arrastrá para cambiar el alto; doble clic lo ajusta al contenido" onMouseDown={(e) => startRowResize(e, r)} onDoubleClick={(e) => { e.stopPropagation(); autofitRow(r); }} />
                 </div>
               )}
               {cols.map((c) => {
