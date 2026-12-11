@@ -8,7 +8,7 @@ import { Field } from '../canvas/Field';
 import { starterView, VIEW3D_KINDS, type ScatterColumns, type View3DKind, type View3DSpec } from '../../view3d/types';
 import { updateView3d, view3dTitle, views3dOf } from './Views3D';
 
-// Explorar → Vista 3D: a new view (from the selection when it is a block), the sheet's views,
+// Gráficos → Vista 3D: a new view (from the selection when it is a block), the sheet's views,
 // and the one chosen, field by field.
 
 const SCATTER_FIELDS: [keyof ScatterColumns, string][] = [

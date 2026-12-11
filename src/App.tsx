@@ -23,16 +23,21 @@ import { localStore } from './storage/local';
 import { addMember, cloudStore, listMembers, removeMember, supabase } from './storage/cloud';
 import type { Store, StoredBook } from './storage/store';
 import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared';
-import { SheetChart } from './components/SheetChart';
 import { afterRelease } from './components/afterRelease';
-import { CanvasTab, RightPanel, SheetCanvases, saveCanvas, tabCanvases, type CanvasEnv } from './components/canvas/CanvasArea';
-import { canvasTitle, type CanvasSpec } from './canvas/types';
+import { SheetCanvases, saveCanvas, type CanvasEnv } from './components/canvas/CanvasArea';
+import { SheetDock } from './components/dock/SheetDock';
+import { isDockTab, type DockState, type DockTab } from './components/dock/dockState';
+import { useDockAutoOpen } from './components/dock/useDockAutoOpen';
+import { placeOf, type CanvasSpec } from './canvas/types';
 import { starterCanvas } from './canvas/starter';
 import { CommandPalette } from './components/CommandPalette';
 import { Welcome, type WelcomeChoice } from './components/Welcome';
 import { buildCommands } from './components/appCommands';
 import { DEFAULT_LINES, type LineOptions } from './equations/lines';
-import { exportPicture, fitZoom } from './equations/exportDiagrams';
+import { diagramCanvas, exportPicture, fitZoom } from './equations/exportDiagrams';
+import { SheetImages } from './components/images/SheetImages';
+import { PlaceImage, ToSheetButton } from './components/images/placeContext';
+import { useImagePlacer } from './components/images/useImagePlacer';
 import { ZoomControl, clampZoom } from './components/Zoom';
 import { EQ_ZOOM } from './components/eqZoom';
 // The equation map loads when it is first shown: it doesn't weigh on opening the app.
@@ -70,7 +75,6 @@ import { useSliders, withOverrides } from './components/useSliders';
 import { sliderFor } from './components/SlidersCard';
 import { ExplorePanel } from './components/ExplorePanel';
 import { TeachPanel } from './components/TeachPanel';
-import { Views3D } from './components/view3d/Views3D';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -313,7 +317,6 @@ export default function App() {
   const [ntBreaks, setNtBreaks] = useState<string[]>([]);
   const [hoverCell, setHoverCell] = useState<{ key: string; rect: DOMRect } | null>(null);
   const onHoverCell = useCallback((key: string | null, rect: DOMRect | null) => setHoverCell(key && rect ? { key, rect } : null), []);
-  const [chartOn, setChartOn] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -353,15 +356,19 @@ export default function App() {
   }, []);
   const [eqCrossings, setEqCrossings] = useState(0);
   const onEqLayout = useCallback((info: { crossings: number }) => setEqCrossings(info.crossings), []);
-  // The sheet chart shown under the grid (charts are saved in the sheet, as in Excel and Sheets).
+  // The chart being edited in the Gráficos panel (charts are saved in the sheet, as in Excel and Sheets).
   const [chartId, setChartId] = useState<string | null>(null);
-  // Canvases: the one shown in its own tab (if a canvas tab is open) and the right panel's state.
-  const [canvasTab, setCanvasTab] = useState<string | null>(null);
-  const [rightOpen, setRightOpenState] = useState(() => readPref('cells:rightOpen', true));
-  const setRightOpen = (v: boolean) => {
-    setRightOpenState(v);
-    writePref('cells:rightOpen', v);
-  };
+  // The right dock: charts, canvases and 3D views of the sheet, in a panel that folds.
+  const [dock, setDockState] = useState<DockState>(() => {
+    const tab = readPref<string>('cells:dockTab', 'graficos');
+    return { open: readPref('cells:dockOpen', false), tab: isDockTab(tab) ? tab : 'graficos' };
+  });
+  const setDock = useCallback((next: DockState) => {
+    setDockState(next);
+    writePref('cells:dockOpen', next.open);
+    writePref('cells:dockTab', next.tab);
+  }, []);
+  const showDock = useCallback((tab: DockTab, focus?: string | null) => setDock({ open: true, tab, focus }), [setDock]);
 
   const [ready, setReady] = useState(false);
   const [books, setBooks] = useState<WorkbookSummary[]>([]);
@@ -762,14 +769,14 @@ export default function App() {
   };
 
   const canvasEnv: CanvasEnv = { wb, sheet, evaluation, edit, selection: rectLabel(rect), activeKey };
-  const tabbed = tabCanvases(wb);
-  const openTab = tabbed.find((t) => t.spec.id === canvasTab && t.sheet.id === sheet.id);
   /** Shows a canvas where it lives (and opens it if it was closed). */
   const showCanvas = (spec: CanvasSpec) => {
     saveCanvas(canvasEnv, sheet, { ...spec, closed: false });
-    if (spec.place === 'tab') setCanvasTab(spec.id);
-    if (spec.place === 'panel') setRightOpen(true);
+    if (placeOf(spec) === 'panel') showDock('lienzos', spec.id);
   };
+  useDockAutoOpen(wb, sheet, dock, setDock);
+  const placer = useImagePlacer({ sheet, at: { r: rect.r0, c: rect.c0 }, edit, diagram: () => diagramCanvas(wb, evaluation, theme), showDock });
+  const images = sheet.layout?.images ?? [];
 
   const panelProps: PanelProps = {
     wb,
@@ -791,8 +798,7 @@ export default function App() {
     uiScale: uiScalePref,
     setUiScale: setUiScalePref,
     theme,
-    chartOn,
-    setChartOn,
+    showDock,
     recalc: () => setRecalcTick((t) => t + 1),
     insertFunction: (name) => setEditing({ initial: `=${name}(` }),
     books,
@@ -863,7 +869,6 @@ export default function App() {
   const openPanel = (id: ModeId) => {
     setMode(id);
     setPanelOpen(true);
-    if (id === 'graficos') setChartOn(true);
   };
   const commands = paletteOpen
     ? buildCommands({
@@ -876,8 +881,7 @@ export default function App() {
           if (!target) return;
           setSheetId(sid);
           saveCanvas(canvasEnv, target, { ...spec, closed: false });
-          if (spec.place === 'tab') setCanvasTab(spec.id);
-          if (spec.place === 'panel') setRightOpen(true);
+          if (placeOf(spec) === 'panel') showDock('lienzos', spec.id);
         },
         newCanvas: () => showCanvas(starterCanvas(values, rect)),
         openExample: (build) => void build().then(panelProps.openExample),
@@ -948,6 +952,7 @@ export default function App() {
   const barAssist = useFormulaAssist(barInput, ghostFormula ?? formulaValue, typeInBar);
 
   return (
+    <PlaceImage.Provider value={placer}>
     <div className={`app${panelOpen ? '' : ' panel-hidden'}`} data-spacing={show.spacing} style={appStyle}>
       <Rail
         mode={mode}
@@ -959,7 +964,6 @@ export default function App() {
           if (id === mode && panelOpen) return setPanelOpen(false);
           setMode(id);
           setPanelOpen(true);
-          if (id === 'graficos') setChartOn(true);
         }}
       />
 
@@ -1126,16 +1130,13 @@ export default function App() {
                 onChange={setSheetZoom}
                 min={SHEET_ZOOM.min}
                 max={SHEET_ZOOM.max}
-                onFit={openTab ? undefined : () => gridZoom.current?.fitSelection()}
+                onFit={() => gridZoom.current?.fitSelection()}
                 fitLabel="Ajustar a la selección"
                 fitInMenu
               />
             </span>
           </div>
-          {openTab ? (
-            <CanvasTab env={canvasEnv} spec={openTab.spec} />
-          ) : (
-          <SheetCanvases env={canvasEnv} floating={<Views3D sheet={sheet} values={values} edit={edit} dark={theme === 'dark'} />}>
+          <SheetCanvases env={canvasEnv}>
           <Grid
             zoom={sheetZoom}
             setZoom={setSheetZoom}
@@ -1161,9 +1162,11 @@ export default function App() {
             onHoverCell={notationOn ? onHoverCell : undefined}
             spill={spillArea}
             matrices={matrices}
+            overlay={images.length ? (geo) => (
+              <SheetImages images={images} geo={geo} refresh={placer.refresh} change={(id, fn) => edit({ type: 'image', sheetId: sheet.id, id, update: (cur) => (cur ? fn(cur) : null) })} />
+            ) : undefined}
           />
           </SheetCanvases>
-          )}
           {notationOn && <CellMathTip wb={wb} computed={evaluation.values} spills={evaluation.spills} sheet={sheet} hover={hoverCell} level={ntLevel} vars={ntVars} />}
         </section>
 
@@ -1224,6 +1227,7 @@ export default function App() {
                 <button type="button" className="pill" aria-pressed={eqPlot} onClick={() => setEqPlot(!eqPlot)}>
                   Gráfico grande
                 </button>
+                <ToSheetButton kind="diagram" title={`Esquema ${activeKey}`} />
                 <button
                   type="button"
                   className="pill"
@@ -1287,16 +1291,6 @@ export default function App() {
           </section>
         )}
 
-        {chartOn && (
-          <SheetChart
-            sheet={sheet}
-            values={values}
-            chartId={chartId}
-            setChartId={setChartId}
-            onClose={() => setChartOn(false)}
-          />
-        )}
-
         <div className="tabs">
           {wb.sheets.map((s) =>
             renaming === s.id ? (
@@ -1324,12 +1318,9 @@ export default function App() {
                 key={s.id}
                 type="button"
                 className="tab"
-                aria-current={s.id === sheet.id && !openTab ? 'page' : undefined}
+                aria-current={s.id === sheet.id ? 'page' : undefined}
                 title="Doble clic para renombrar"
-                onClick={() => {
-                  setSheetId(s.id);
-                  setCanvasTab(null);
-                }}
+                onClick={() => setSheetId(s.id)}
                 onDoubleClick={() => setRenaming(s.id)}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -1340,22 +1331,6 @@ export default function App() {
               </button>
             ),
           )}
-          {tabbed.map(({ sheet: s, spec, index }) => (
-            <button
-              key={spec.id}
-              type="button"
-              className="tab canvas-tab"
-              aria-current={openTab?.spec.id === spec.id ? 'page' : undefined}
-              title={`Lienzo de la hoja ${s.name} · clic derecho en el lienzo para llevarlo a otro lugar`}
-              onClick={() => {
-                setSheetId(s.id);
-                setCanvasTab(spec.id);
-              }}
-            >
-              <span aria-hidden="true">∿ </span>
-              {canvasTitle(spec, index)}
-            </button>
-          ))}
           <button type="button" className="tab" aria-label="Nueva hoja" onClick={() => edit({ type: 'addSheet' })}>
             +
           </button>
@@ -1407,7 +1382,18 @@ export default function App() {
           <VersionBadge />
         </div>
       </main>
-      <RightPanel env={canvasEnv} open={rightOpen} setOpen={setRightOpen} />
+      <SheetDock
+        env={canvasEnv}
+        values={values}
+        dark={theme === 'dark'}
+        state={dock}
+        setState={setDock}
+        editChart={(id) => {
+          setChartId(id);
+          setMode('graficos');
+          setPanelOpen(true);
+        }}
+      />
       <Notices />
       {cellMenu && (
         <CellMenu
@@ -1492,5 +1478,6 @@ export default function App() {
       )}
       {paletteOpen && <CommandPalette commands={commands} goToCell={goToCell} onClose={() => setPaletteOpen(false)} />}
     </div>
+    </PlaceImage.Provider>
   );
 }

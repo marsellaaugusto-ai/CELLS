@@ -61,6 +61,18 @@ function pageVariables(): string {
   return out.join(';');
 }
 
+function pageStyles(): string {
+  const out: string[] = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      for (const r of Array.from(sheet.cssRules)) if (!(r instanceof CSSFontFaceRule)) out.push(r.cssText);
+    } catch {
+      /* a stylesheet from another site that can't be read */
+    }
+  }
+  return out.join('\n');
+}
+
 const MAX_PIXELS = 36_000_000;
 
 /**
@@ -88,7 +100,8 @@ export async function rasterize(node: HTMLElement, opts: { crop?: DOMRect; scale
   if (w * h * scale * scale > MAX_PIXELS) scale = Math.max(1, Math.sqrt(MAX_PIXELS / (w * h)));
 
   const root = node.getRootNode() as Document | ShadowRoot;
-  const styles = Array.from(root.querySelectorAll('style')).map((s) => s.textContent ?? '').join('\n');
+  // In a shadow root, its <style>s; in the page, every stylesheet it can read (a built page links its CSS).
+  const styles = root instanceof Document ? pageStyles() : Array.from(root.querySelectorAll('style')).map((s) => s.textContent ?? '').join('\n');
   const fonts = await embeddedFonts(getComputedStyle(node).fontFamily + ',' + getComputedStyle(document.body).fontFamily);
 
   const clone = node.cloneNode(true) as HTMLElement;

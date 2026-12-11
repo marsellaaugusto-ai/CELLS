@@ -1,0 +1,19 @@
+// The right dock: a slim rail at the right edge with the sheet's charts, canvases and 3D views,
+// and the panel it opens (folds and widens like the left one).
+
+export type DockTab = 'graficos' | 'lienzos' | 'vistas3d';
+
+export const DOCK_TABS: { id: DockTab; label: string; title: string }[] = [
+  { id: 'graficos', label: '2D', title: 'Gráficos de la hoja' },
+  { id: 'lienzos', label: 'Lienzos', title: 'Lienzos de funciones' },
+  { id: 'vistas3d', label: '3D', title: 'Vistas 3D' },
+];
+
+export interface DockState {
+  open: boolean;
+  tab: DockTab;
+  /** The chart, canvas or view to bring into view when the panel opens. */
+  focus?: string | null;
+}
+
+export const isDockTab = (t: unknown): t is DockTab => DOCK_TABS.some((d) => d.id === t);

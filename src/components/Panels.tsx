@@ -18,7 +18,9 @@ import type { Spacing } from './Grid';
 import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
 import { LINE_STYLES, PRODUCER_COLORS, DEFAULT_LINES, type LineOptions } from '../equations/lines';
 import type { CanvasSpec } from '../canvas/types';
-import { CANVAS_PLACES } from '../canvas/types';
+import { CANVAS_PLACES, placeOf } from '../canvas/types';
+import type { DockTab } from './dock/dockState';
+import { View3DCard } from './view3d/View3DCard';
 import { starterCanvas } from '../canvas/starter';
 import { CHART_TYPES, guessChartType, parseRange, currentRegion, type ChartSpec } from '../model/charts';
 import { DATA_BAR_COLORS, addDataBar, removeDataBars } from '../model/databars';
@@ -73,8 +75,8 @@ export interface PanelProps {
   /** The size of the whole app. */
   uiScale: UiScalePref;
   setUiScale(s: UiScalePref): void;
-  chartOn: boolean;
-  setChartOn(v: boolean): void;
+  /** Opens the right dock on a tab (and brings a chart, canvas or view into view). */
+  showDock(tab: DockTab, focus?: string | null): void;
   recalc(): void;
   insertFunction(name: string): void;
   books: WorkbookSummary[];
@@ -531,11 +533,10 @@ export function GraficosPanel(p: PanelProps) {
     const spec: ChartSpec = { id: Math.random().toString(36).slice(2, 10), type: guessChartType(p.values, rect), range: rectLabel(rect) };
     save([...charts, spec]);
     p.setChartId(spec.id);
-    p.setChartOn(true);
+    p.showDock('graficos', spec.id);
   };
   return (
     <>
-      <CanvasCard {...p} />
       <Card title="Insertar gráfico">
         <button type="button" className="btn-primary" onClick={insert}>
           Insertar gráfico con {single ? 'los datos alrededor' : rectLabel(p.rect)}
@@ -544,7 +545,11 @@ export function GraficosPanel(p: PanelProps) {
           Seleccioná los datos con sus encabezados. La primera fila con texto da los nombres de las series y la primera
           columna con texto, las categorías. Para X-Y, la primera columna de números es el eje X.
         </p>
-        {charts.length > 0 && <Toggle on={p.chartOn} onChange={p.setChartOn}>Mostrar los gráficos de la hoja</Toggle>}
+        {charts.length > 0 && (
+          <button type="button" className="pill" onClick={() => p.showDock('graficos')}>
+            Ver los gráficos en el panel derecho
+          </button>
+        )}
       </Card>
       {active && (
         <Card title={`Editar · ${active.title || `Gráfico ${charts.indexOf(active) + 1}`}`}>
@@ -594,20 +599,22 @@ export function GraficosPanel(p: PanelProps) {
               </button>
             </div>
           </div>
-          <p>Los gráficos se guardan en la hoja y se actualizan con los datos. Al descargar en .xlsx no viajan (todavía).</p>
+          <p>Los gráficos se guardan en la hoja y se actualizan con los datos. Para llevarlos a Excel, tocá «A la hoja» en el panel derecho: quedan como imagen en la celda activa y viajan en el .xlsx.</p>
         </Card>
       )}
       {charts.length > 1 && (
         <Card title={`Gráficos de ${p.sheet.name} (${charts.length})`}>
           <div className="row">
             {charts.map((c, i) => (
-              <button key={c.id} type="button" className="pill" aria-pressed={c.id === active?.id} onClick={() => { p.setChartId(c.id); p.setChartOn(true); }}>
+              <button key={c.id} type="button" className="pill" aria-pressed={c.id === active?.id} onClick={() => { p.setChartId(c.id); p.showDock('graficos', c.id); }}>
                 {c.title || `Gráfico ${i + 1}`}
               </button>
             ))}
           </div>
         </Card>
       )}
+      <CanvasCard {...p} />
+      <View3DCard sheet={p.sheet} rect={p.rect} edit={p.edit} />
     </>
   );
 }
@@ -1172,8 +1179,7 @@ function CanvasCard(p: PanelProps) {
       <p>
         Un plano para dibujar funciones y = f(x), curvas polares y paramétricas, ecuaciones como x² + y² = 4, la cónica de
         una matriz de 3×3, y puntos o vectores tomados de la hoja. Una matriz de 3×3 seleccionada abre su cónica; una de dos
-        filas, sus vectores columna. Con clic derecho en el lienzo elegís dónde verlo: flotando, como carta a la derecha, en
-        el panel derecho o en una pestaña.
+        filas, sus vectores columna. Se abre en el panel derecho; con clic derecho en el lienzo lo dejás flotando sobre la hoja.
       </p>
       {canvases.length > 0 && (
         <div className="list">
@@ -1182,7 +1188,7 @@ function CanvasCard(p: PanelProps) {
               <button type="button" className="pill" onClick={() => p.showCanvas(c)} title={c.closed ? 'Abrir' : 'Mostrar'}>
                 {c.title || `Lienzo ${i + 1}`}
               </button>
-              <span className="hint">{c.closed ? 'cerrado' : CANVAS_PLACES.find((x) => x.id === c.place)?.label.toLowerCase()}</span>
+              <span className="hint">{c.closed ? 'cerrado' : CANVAS_PLACES.find((x) => x.id === placeOf(c))?.label.toLowerCase()}</span>
             </div>
           ))}
         </div>

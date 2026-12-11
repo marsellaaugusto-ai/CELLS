@@ -5,6 +5,7 @@ import type { Cell, CellFormat, Sheet, SheetLayout, Workbook } from '../model/ty
 import { newSheet, SHEET_LIMITS } from '../model/types';
 import type { CanvasSpec } from '../canvas/types';
 import type { View3DSpec } from '../view3d/types';
+import type { SheetImage } from '../model/images';
 import { switchMode, type Exercise } from '../model/exercise';
 import { valueWithUnit } from '../units/units';
 import { applyStructure, type StructureChange } from '../model/structure';
@@ -30,6 +31,8 @@ export type Edit =
   | { type: 'canvas'; sheetId: string; id: string; update(spec: CanvasSpec | undefined): CanvasSpec | null }
   /** Adds, changes or (null) removes a 3D view of the sheet. */
   | { type: 'view3d'; sheetId: string; id: string; update(spec: View3DSpec | undefined): View3DSpec | null }
+  /** Adds, changes or (null) removes a picture placed on the sheet. */
+  | { type: 'image'; sheetId: string; id: string; update(img: SheetImage | undefined): SheetImage | null }
   | { type: 'merge'; sheetId: string; rect: Rect }
   | { type: 'unmerge'; sheetId: string; rect: Rect }
   /** Names a cell or column in the variable dictionary; null removes the entry. */
@@ -183,6 +186,16 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       if (next === cur || (next === null && !cur)) return wb;
       const views3d = next === null ? list.filter((c) => c.id !== edit.id) : cur ? list.map((c) => (c.id === edit.id ? next : c)) : [...list, next];
       return updateSheet(wb, edit.sheetId, (s) => ({ ...s, layout: { ...s.layout, views3d } }));
+    }
+    case 'image': {
+      const sheet = wb.sheets.find((s) => s.id === edit.sheetId);
+      if (!sheet) return wb;
+      const list = sheet.layout?.images ?? [];
+      const cur = list.find((c) => c.id === edit.id);
+      const next = edit.update(cur);
+      if (next === cur || (next === null && !cur)) return wb;
+      const images = next === null ? list.filter((c) => c.id !== edit.id) : cur ? list.map((c) => (c.id === edit.id ? next : c)) : [...list, next];
+      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, layout: { ...s.layout, images } }));
     }
     case 'merge': {
       const { rect } = edit;

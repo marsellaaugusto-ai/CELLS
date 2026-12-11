@@ -1,5 +1,5 @@
 import type { MatrixMark } from '../model/matrixMarks';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
 import { currentRegion, tracksPerScreen, zoomToFit } from './gridNav';
 import { afterRelease } from './afterRelease';
@@ -19,6 +19,7 @@ import { dataBars } from '../model/databars';
 import { colorScales } from '../model/colorScales';
 import { offsets, scrollToShow, windowOf } from './gridWindow';
 import { css } from '../uiScale';
+import type { GridGeometry } from './images/SheetImages';
 import { activeOf, stepInBlock, type Selection } from './selection';
 
 export type { Selection } from './selection';
@@ -100,6 +101,8 @@ interface Props {
   units?: { units: Record<string, Unit>; issues: Record<string, string> };
   /** Exercise mode: the answer cells, and how each is going (see model/exercise.ts). */
   exercise?: Record<string, { state: 'answer' | 'right' | 'wrong' | 'empty' | 'teacher'; hint?: string }>;
+  /** Drawn over the cells, inside the grid (it scrolls and zooms with it): the sheet's pictures. */
+  overlay?(geo: GridGeometry): ReactNode;
 }
 
 export const DEFAULT_COL_W = 112;
@@ -116,7 +119,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders }: Props) {
+export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -582,7 +585,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                   onMouseEnter={() => headerEnter('col', c)}
                   onContextMenu={(e) => headerMenu(e, 'col', c)}
                   className={`col-head${c >= rect.c0 && c <= rect.c1 ? ' on' : ''}`}
-                  style={{ gridRow: 1, gridColumn: c + colOffset, ...(c < frozen.cols ? { left: stickLeft[c], zIndex: 4 } : {}) }}
+                  style={{ gridRow: 1, gridColumn: c + colOffset, ...(c < frozen.cols ? { left: stickLeft[c], zIndex: 7 } : {}) }}
                 >
                   {colName(c)}
                   <span className="col-resize" aria-hidden="true" onMouseDown={(e) => startResize(e, c)} />
@@ -601,7 +604,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                   onMouseEnter={() => headerEnter('row', r)}
                   onContextMenu={(e) => headerMenu(e, 'row', r)}
                   className={`row-head${r >= rect.r0 && r <= rect.r1 ? ' on' : ''}`}
-                  style={{ gridRow: r + rowOffset, gridColumn: 1, ...(r < frozen.rows ? { top: stickTop[r], zIndex: 4 } : {}) }}
+                  style={{ gridRow: r + rowOffset, gridColumn: 1, ...(r < frozen.rows ? { top: stickTop[r], zIndex: 7 } : {}) }}
                 >
                   {r + 1}
                 </div>
@@ -819,6 +822,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
             </span>
           </div>
         ))}
+        {overlay?.({ colLefts, rowTops, zoom })}
         {spill && (
           <div
             className="spill-outline"

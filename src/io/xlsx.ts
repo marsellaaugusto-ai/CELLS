@@ -9,6 +9,7 @@ import { DEFAULT_ITERATION } from '../engine/iterate';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
 import { maxOf } from '../model/extremes';
 import { parseUnit } from '../units/units';
+import { readImages, writeImages } from './xlsxImages';
 
 // Opening and saving Excel files (.xlsx). Google Sheets reads and writes .xlsx too, so this
 // is also the bridge to Google Sheets. The libraries are loaded only when a file is used.
@@ -411,7 +412,9 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
       layout.conditional = JSON.parse(JSON.stringify(cf));
       counts.conditional += cf.length;
     }
-    counts.images += ws.getImages().length;
+    const pictures = readImages(x, ws, layout);
+    if (pictures.length) layout.images = pictures;
+    counts.images += pictures.length;
     counts.tables += Object.keys((ws as unknown as { tables?: object }).tables ?? {}).length;
 
     const used = Object.keys(cells).map(parseKey);
@@ -452,6 +455,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   if (counts.links) kept.push(plural(counts.links, 'enlace', 'enlaces'));
   if (counts.names) kept.push(plural(counts.names, 'rango con nombre', 'rangos con nombre'));
   if (counts.validations - otherValidations > 0) kept.push('Listas desplegables (validación de datos)');
+  if (counts.images) kept.push(plural(counts.images, 'imagen', 'imágenes'));
   if (counts.rich) kept.push(`${plural(counts.rich, 'texto', 'textos')} con formatos mezclados (superíndices como m², negritas parciales)`);
 
   const preserved: string[] = [];
@@ -473,7 +477,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   const pivots = countEntries(zip, /^xl\/pivotTables\/.+\.xml$/);
   if (charts) lost.push(plural(charts, 'gráfico', 'gráficos'));
   if (pivots) lost.push(plural(pivots, 'tabla dinámica', 'tablas dinámicas') + ' (quedan sus valores)');
-  if (counts.images + droppedPictures) lost.push(plural(counts.images + droppedPictures, 'imagen', 'imágenes'));
+  if (droppedPictures) lost.push(plural(droppedPictures, 'imagen', 'imágenes'));
   if (counts.tables) lost.push(plural(counts.tables, 'tabla con formato', 'tablas con formato') + ' (quedan sus celdas)');
   if (zip.file('xl/vbaProject.bin')) lost.push('Macros (VBA)');
   if (countEntries(zip, /^xl\/slicers\//)) lost.push('Segmentaciones de datos');
@@ -711,6 +715,7 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
       if (outline) ws.getCell(m.r0 + 1, m.c0 + 1).border = bordersTo(outline);
       ws.mergeCells(m.r0 + 1, m.c0 + 1, m.r1 + 1, m.c1 + 1);
     }
+    writeImages(x, ws, layout);
     for (const rule of layout.conditional ?? []) {
       try {
         ws.addConditionalFormatting(rule as ExcelJSNs.ConditionalFormattingOptions);

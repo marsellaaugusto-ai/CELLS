@@ -170,6 +170,13 @@ export async function exportPicture(wb: Workbook, evaluation: Evaluation, theme:
   await download(name, blob, format === 'pdf' ? 'application/pdf' : 'image/png');
 }
 
+/** The whole diagram on screen as a picture with its caption (to place it in the sheet). */
+export async function diagramCanvas(wb: Workbook, evaluation: Evaluation, theme: Theme): Promise<HTMLCanvasElement> {
+  if (!live) throw new Error('No hay un esquema en pantalla: elegí una celda con fórmula.');
+  const { shadow, dag, root } = live;
+  return canvasOf(shadow, describe(wb, evaluation, dag, root).c, theme);
+}
+
 /**
  * The diagram of each cell as a PNG, in a ZIP with a summary table (resumen.csv) saying which
  * ones calculate without errors. Each diagram is drawn off screen, one after the other.

@@ -1,12 +1,11 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import type { Sheet, Value } from '../../model/types';
 import type { Edit } from '../../state/workbook';
-import { FloatingCanvas } from '../canvas/FloatingCanvas';
 import { buildView, heatColor, phaseColor, type Range } from '../../view3d/build';
 import { VIEW3D_KINDS, type View3DSpec } from '../../view3d/types';
 
-// The 3D views of a sheet, floating over it like the canvases. three.js loads the first time one
-// is shown, so the app's first load doesn't carry it.
+// The 3D views of a sheet, shown in the right panel. three.js loads the first time one is shown,
+// so the app's first load doesn't carry it.
 const View3DScene = lazy(() => import('./View3DScene'));
 
 export const views3dOf = (s: Sheet) => s.layout?.views3d ?? [];
@@ -25,37 +24,24 @@ const span = (r: Range) => `${fmt.format(r[0])} … ${fmt.format(r[1])}`;
 const PHASE = `linear-gradient(to right, ${[-3, -2, -1, 0, 1, 2, 3].map((k) => `rgb(${phaseColor((k * Math.PI) / 3).map((c) => Math.round(c * 255)).join(',')})`).join(', ')})`;
 const GRADIENT = `linear-gradient(to right, ${[0, 0.5, 1].map((t) => `rgb(${heatColor(t).map((c) => Math.round(c * 255)).join(',')})`).join(', ')})`;
 
-export function Views3D({ sheet, values, edit, dark }: { sheet: Sheet; values: Record<string, Value>; edit(e: Edit): void; dark: boolean }) {
-  const views = views3dOf(sheet);
-  return (
-    <>
-      {views.map((spec, i) =>
-        spec.closed ? null : (
-          <FloatingCanvas key={spec.id} id={spec.id} index={i} right>
-            {(grab) => <View3DFrame spec={spec} index={i} values={values} dark={dark} onGrab={grab} change={(fn) => updateView3d(edit, sheet.id, spec.id, fn)} />}
-          </FloatingCanvas>
-        ),
-      )}
-    </>
-  );
-}
-
-function View3DFrame({ spec, index, values, dark, onGrab, change }: { spec: View3DSpec; index: number; values: Record<string, Value>; dark: boolean; onGrab(e: React.PointerEvent): void; change(fn: (s: View3DSpec) => View3DSpec | null): void }) {
+/** One 3D view, in the right panel. `actions` go in its title bar (e.g. placing it in the sheet). */
+export function View3DFrame({ spec, index, values, dark, change, actions }: { spec: View3DSpec; index: number; values: Record<string, Value>; dark: boolean; change(fn: (s: View3DSpec) => View3DSpec | null): void; actions?: React.ReactNode }) {
   const built = useMemo(() => buildView(spec, values), [spec, values]);
   const [resetKey, setResetKey] = useState(0);
   const title = view3dTitle(spec, index);
   return (
-    <div className="cv-frame place-float v3-frame" role="figure" aria-label={title}>
-      <div className="cv-head" onPointerDown={onGrab} title="Arrastrá para mover">
+    <div className="cv-frame place-panel v3-frame" role="figure" aria-label={title}>
+      <div className="cv-head">
         <span className="cv-title">{title}</span>
-        <span className="cv-head-tools" onPointerDown={(e) => e.stopPropagation()}>
+        <span className="cv-head-tools">
+          {actions}
           <button type="button" className="pill" aria-pressed={!!spec.equal} title="x, y y z con la misma escala (si no, cada eje llena la caja)" onClick={() => change((s) => ({ ...s, equal: !s.equal }))}>
             Misma escala
           </button>
           <button type="button" className="pill" title="Volver a la vista de partida" onClick={() => setResetKey((k) => k + 1)}>
             Centrar
           </button>
-          <button type="button" className="icon-btn" aria-label="Cerrar la vista 3D" title="Cerrar (queda guardada: se vuelve a abrir desde Explorar)" onClick={() => change((s) => ({ ...s, closed: true }))}>
+          <button type="button" className="icon-btn" aria-label="Cerrar la vista 3D" title="Cerrar (queda guardada: se vuelve a abrir desde este panel)" onClick={() => change((s) => ({ ...s, closed: true }))}>
             ×
           </button>
         </span>

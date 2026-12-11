@@ -11,6 +11,7 @@ import { ContextMenu } from '../ContextMenu';
 import { CanvasPlot } from './CanvasPlot';
 import { CanvasSide } from './CanvasSide';
 import { svgToPng } from './exportPng';
+import { ToSheetButton, usePlaceImage } from '../images/placeContext';
 import type { CellWrite } from '../../canvas/mapResults';
 import type { CanvasUpdate } from './CanvasArea';
 import { afterRelease } from '../afterRelease';
@@ -188,9 +189,10 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCel
 
   const title = canvasTitle(spec, index);
   const showSide = sideAlways || sideOn;
+  const placer = usePlaceImage();
 
   return (
-    <div className={`cv-frame place-${place}`} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}>
+    <div className={`cv-frame place-${place}`} data-canvas-id={spec.id} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}>
       <div className="cv-head" onPointerDown={onGrab} onDoubleClick={() => setRenaming(true)} title={onGrab ? 'Arrastrá para mover · clic derecho: dónde mostrarlo' : 'Clic derecho: dónde mostrarlo'}>
         {renaming ? (
           <input
@@ -227,6 +229,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCel
               Capas y datos
             </button>
           )}
+          <ToSheetButton kind="canvas" id={spec.id} title={title} />
           <button type="button" className="icon-btn" aria-label="Opciones del lienzo" title="Opciones (también con clic derecho)" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })}>
             ⋯
           </button>
@@ -279,6 +282,12 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCel
             <span className="ctx-check" />
             Descargar como imagen PNG
           </button>
+          {placer && (
+            <button type="button" onClick={() => placer.place({ kind: 'canvas', id: spec.id }, title)}>
+              <span className="ctx-check" />
+              Colocar en la hoja como imagen
+            </button>
+          )}
           <button type="button" className="ctx-quiet" onClick={remove}>
             <span className="ctx-check" />
             Borrar el lienzo

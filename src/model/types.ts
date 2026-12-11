@@ -99,8 +99,10 @@ export interface SheetLayout {
   charts?: import('./charts').ChartSpec[];
   /** Canvases where functions, conics, points and vectors read from the sheet are drawn. */
   canvases?: import('../canvas/types').CanvasSpec[];
-  /** 3D views (surfaces, clouds of points, bars), floating over the sheet. */
+  /** 3D views (surfaces, clouds of points, bars), shown in the right panel. */
   views3d?: import('../view3d/types').View3DSpec[];
+  /** Pictures placed on the sheet (charts, canvases, 3D views or diagrams as PNG), see model/images.ts. */
+  images?: import('./images').SheetImage[];
   /** Excel page setup (paper, orientation, margins, scale), kept for the round trip. */
   pageSetup?: Record<string, unknown>;
   /** Protected blocks of cells: they still calculate, but are edited only after opening them (see model/groups.ts). */

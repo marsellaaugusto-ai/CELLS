@@ -9,7 +9,7 @@ export function space3d(): Workbook {
   const s = new SheetDraft('3D');
   s.title('A1', 'Vistas en 3D · seis variables, una superficie y barras');
   s.note('A2', 'Una partícula sube por una espiral. La nube de puntos usa seis columnas: x, y, z, la temperatura como color, la masa como tamaño y el tiempo.');
-  s.note('A3', 'Consigna: reproducí el tiempo (B6) y mirá cómo avanza la partícula. En Explorar → Vista 3D abrí la superficie y movés su amplitud con el deslizador de B5; las barras muestran el bloque de ventas.');
+  s.note('A3', 'Consigna: reproducí el tiempo (B6) y mirá cómo avanza la partícula. En el panel 3D de la derecha está la superficie y movés su amplitud con el deslizador de B5; las barras muestran el bloque de ventas.');
 
   s.set('A5', 'Amplitud de la superficie').set('B5', 1, { tint: 'teal', bold: true });
   s.slider('B5', { min: 0.2, max: 2, step: 0.05, mode: 'pingpong', seconds: 6 });

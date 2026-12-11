@@ -9,7 +9,7 @@ import { parseComplex } from '../engine/complex';
  * makes, rows of three numbers a system of lines, a matrix of two rows its column vectors,
  * two columns of numbers their points, complex numbers (3+2i) the Argand plane, anything else y = x².
  */
-export function starterCanvas(values: Record<string, Value>, rect: Rect, place: CanvasPlace = 'float'): CanvasSpec {
+export function starterCanvas(values: Record<string, Value>, rect: Rect, place: CanvasPlace = 'panel'): CanvasSpec {
   const rows = rect.r1 - rect.r0 + 1, cols = rect.c1 - rect.c0 + 1;
   let numbers = true;
   for (let r = rect.r0; r <= rect.r1 && numbers; r++) for (let c = rect.c0; c <= rect.c1; c++) if (typeof values[toKey(r, c)] !== 'number') numbers = false;

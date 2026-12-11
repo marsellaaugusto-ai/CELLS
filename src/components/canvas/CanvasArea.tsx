@@ -1,8 +1,8 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, type ReactNode } from 'react';
 import type { Sheet, Workbook } from '../../model/types';
 import type { Edit } from '../../state/workbook';
 import type { Evaluation } from '../../engine/evaluate';
-import type { CanvasPlace, CanvasSpec } from '../../canvas/types';
+import { placeOf, type CanvasSpec } from '../../canvas/types';
 import type { Context } from '../../canvas/layers';
 // The canvas itself (its drawing, layers and math) loads the first time a canvas is shown.
 const CanvasFrame = lazy(() => import('./CanvasFrame').then((m) => ({ default: m.CanvasFrame })));
@@ -11,11 +11,9 @@ import { complexValue } from '../../engine/complex';
 import { parseKey, toKey } from '../../model/address';
 import type { CellWrite } from '../../canvas/mapResults';
 import { ask } from '../Notices';
-import { css } from '../../uiScale';
 
-// Where canvases show around the sheet: floating over it, as cards to its right, in the right
-// panel, or in a tab of their own. Each canvas says where it goes (spec.place); a right click on
-// it moves it.
+// Where canvases show around the sheet: in the right panel (components/dock) or floating over the
+// grid. Each canvas says where it goes (spec.place); a right click on it moves it.
 
 export interface CanvasEnv {
   wb: Workbook;
@@ -28,12 +26,8 @@ export interface CanvasEnv {
 }
 
 export const canvasesOf = (s: Sheet) => s.layout?.canvases ?? [];
-const shown = (s: Sheet, place: CanvasPlace) => canvasesOf(s).filter((c) => c.place === place && !c.closed);
-
-/** Canvases in their own tab, from every sheet. */
-export const tabCanvases = (wb: Workbook) => wb.sheets.flatMap((sheet) => shown(sheet, 'tab').map((spec) => ({ sheet, spec, index: canvasesOf(sheet).indexOf(spec) })));
-
-export const panelCanvases = (s: Sheet) => shown(s, 'panel');
+/** The canvases of the right panel, open or closed (the older 'card' and 'tab' places included). */
+export const panelCanvases = (s: Sheet) => canvasesOf(s).filter((c) => placeOf(c) === 'panel');
 
 /** A change to a canvas, made on its current state: (spec) => the new spec. */
 export type CanvasUpdate = (spec: CanvasSpec) => CanvasSpec;
@@ -72,12 +66,12 @@ function removeCanvas(env: CanvasEnv, id: string) {
 }
 
 /** The sheet's values, ready for the canvases' layers (kept while the book doesn't change). */
-function useContext(env: CanvasEnv): Context {
+export function useCanvasContext(env: CanvasEnv): Context {
   const { wb, sheet, evaluation } = env;
   return useMemo(() => ({ wb, sheetId: sheet.id, values: evaluation.values[sheet.id] ?? {}, computed: evaluation.values, spills: evaluation.spills }), [wb, sheet.id, evaluation]);
 }
 
-function Frame({ env, ctx, spec, place, sideAlways, onGrab, grow }: { env: CanvasEnv; ctx: Context; spec: CanvasSpec; place: CanvasPlace; sideAlways?: boolean; onGrab?: (e: React.PointerEvent) => void; grow?: (w: number, h: number) => void }) {
+export function CanvasFrameIn({ env, ctx, spec, place, sideAlways, onGrab, grow }: { env: CanvasEnv; ctx: Context; spec: CanvasSpec; place: 'float' | 'panel'; sideAlways?: boolean; onGrab?: (e: React.PointerEvent) => void; grow?: (w: number, h: number) => void }) {
   return (
     <Suspense fallback={<div className="cv-loading">Cargando el lienzo…</div>}>
       {/* Keyed by canvas: switching tabs must not carry one canvas's view and sliders to the next. */}
@@ -116,7 +110,7 @@ function Frame({ env, ctx, spec, place, sideAlways, onGrab, grow }: { env: Canva
   );
 }
 
-const readNumber = (key: string, fallback: number) => {
+export const readNumber = (key: string, fallback: number) => {
   try {
     const v = Number(localStorage.getItem(key));
     return Number.isFinite(v) && v > 0 ? v : fallback;
@@ -124,7 +118,7 @@ const readNumber = (key: string, fallback: number) => {
     return fallback;
   }
 };
-const writeNumber = (key: string, v: number) => {
+export const writeNumber = (key: string, v: number) => {
   try {
     localStorage.setItem(key, String(v));
   } catch {
@@ -133,7 +127,7 @@ const writeNumber = (key: string, v: number) => {
 };
 
 /** Drags a vertical separator; `onMove` gets the pointer's x. */
-function dragX(e: React.PointerEvent, onMove: (x: number) => void, onEnd: () => void) {
+export function dragX(e: React.PointerEvent, onMove: (x: number) => void, onEnd: () => void) {
   e.preventDefault();
   const el = e.currentTarget as HTMLElement;
   el.setPointerCapture(e.pointerId);
@@ -151,130 +145,19 @@ function dragX(e: React.PointerEvent, onMove: (x: number) => void, onEnd: () => 
   el.addEventListener('pointercancel', up);
 }
 
-const CARD_W = { min: 280, normal: 440, max: 900 };
-
-/** The grid with the canvases placed on it: cards to its right, floating ones over it (and `floating`, more windows over it). */
+/** The grid with the floating canvases over it (and `floating`, more windows over it). */
 export function SheetCanvases({ env, children, floating }: { env: CanvasEnv; children: ReactNode; floating?: ReactNode }) {
-  const ctx = useContext(env);
-  const cards = shown(env.sheet, 'card');
-  const floats = shown(env.sheet, 'float');
-  const [cardW, setCardW] = useState(() => readNumber('cells:canvasCardW', CARD_W.normal));
+  const ctx = useCanvasContext(env);
+  const floats = canvasesOf(env.sheet).filter((c) => placeOf(c) === 'float' && !c.closed);
   return (
     <div className="sheet-body">
       <div className="sheet-grid">{children}</div>
-      {cards.length > 0 && (
-        <>
-          <div
-            className="panel-resizer"
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Ancho de las cartas"
-            tabIndex={0}
-            title="Arrastrá para cambiar el ancho · doble clic: ancho normal"
-            onPointerDown={(e) => {
-              const right = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().right;
-              let w = cardW;
-              dragX(e, (x) => setCardW((w = Math.round(Math.min(CARD_W.max, Math.max(CARD_W.min, css(right - x)))))), () => writeNumber('cells:canvasCardW', w));
-            }}
-            onDoubleClick={() => {
-              setCardW(CARD_W.normal);
-              writeNumber('cells:canvasCardW', CARD_W.normal);
-            }}
-          />
-          <div className="cv-cards" style={{ flexBasis: cardW }}>
-            {cards.map((spec) => (
-              <Frame key={spec.id} env={env} ctx={ctx} spec={spec} place="card" />
-            ))}
-          </div>
-        </>
-      )}
       {floats.map((spec, i) => (
         <FloatingCanvas key={spec.id} id={spec.id} index={i}>
-          {(grab, grow) => <Frame env={env} ctx={ctx} spec={spec} place="float" onGrab={grab} grow={grow} />}
+          {(grab, grow) => <CanvasFrameIn env={env} ctx={ctx} spec={spec} place="float" onGrab={grab} grow={grow} />}
         </FloatingCanvas>
       ))}
       {floating}
     </div>
-  );
-}
-
-/** A canvas in its own tab: the whole sheet area, with its layers and data beside it. */
-export function CanvasTab({ env, spec }: { env: CanvasEnv; spec: CanvasSpec }) {
-  const ctx = useContext(env);
-  return (
-    <div className="cv-tab">
-      <Frame env={env} ctx={ctx} spec={spec} place="tab" sideAlways />
-    </div>
-  );
-}
-
-const RIGHT_W = { min: 260, normal: 380, max: 820 };
-
-/**
- * The right panel: the sheet's canvases placed there, with their layers and data. It folds and
- * widens like the left panel.
- */
-export function RightPanel({ env, open, setOpen }: { env: CanvasEnv; open: boolean; setOpen(v: boolean): void }) {
-  const ctx = useContext(env);
-  const specs = panelCanvases(env.sheet);
-  const [w, setW] = useState(() => readNumber('cells:rightPanelW', RIGHT_W.normal));
-  const [pick, setPick] = useState<string | null>(null);
-  if (!specs.length) return null;
-  const spec = specs.find((s) => s.id === pick) ?? specs[0];
-  if (!open)
-    return (
-      <button type="button" className="panel-reopen" aria-label="Mostrar el panel del lienzo" title="Mostrar el panel del lienzo" onClick={() => setOpen(true)}>
-        ‹
-      </button>
-    );
-  return (
-    <>
-      <div
-        className="panel-resizer"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Ancho del panel derecho"
-        aria-valuemin={RIGHT_W.min}
-        aria-valuemax={RIGHT_W.max}
-        aria-valuenow={w}
-        tabIndex={0}
-        title="Arrastrá para cambiar el ancho del panel · doble clic: ancho normal"
-        onPointerDown={(e) => {
-          const right = (e.currentTarget.nextElementSibling as HTMLElement).getBoundingClientRect().right;
-          let next = w;
-          dragX(e, (x) => setW((next = Math.round(Math.min(RIGHT_W.max, Math.max(RIGHT_W.min, css(right - x)))))), () => writeNumber('cells:rightPanelW', next));
-        }}
-        onDoubleClick={() => {
-          setW(RIGHT_W.normal);
-          writeNumber('cells:rightPanelW', RIGHT_W.normal);
-        }}
-        onKeyDown={(e) => {
-          const d = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0;
-          if (!d) return;
-          e.preventDefault();
-          const next = Math.min(RIGHT_W.max, Math.max(RIGHT_W.min, w + d));
-          setW(next);
-          writeNumber('cells:rightPanelW', next);
-        }}
-      />
-      <aside className="panel right-panel" aria-label="Panel del lienzo" style={{ flexBasis: w }}>
-        <div className="mode-head">
-          <h1>Lienzo</h1>
-          <button type="button" className="mode-collapse" aria-label="Ocultar el panel derecho" title="Ocultar el panel (se vuelve a abrir con ‹)" onClick={() => setOpen(false)}>
-            »
-          </button>
-        </div>
-        {specs.length > 1 && (
-          <div className="row">
-            {specs.map((s) => (
-              <button key={s.id} type="button" className="pill" aria-pressed={s.id === spec.id} onClick={() => setPick(s.id)}>
-                {s.title || `Lienzo ${canvasesOf(env.sheet).indexOf(s) + 1}`}
-              </button>
-            ))}
-          </div>
-        )}
-        <Frame key={spec.id} env={env} ctx={ctx} spec={spec} place="panel" sideAlways />
-      </aside>
-    </>
   );
 }

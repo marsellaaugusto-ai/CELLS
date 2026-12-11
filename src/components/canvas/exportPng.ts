@@ -3,7 +3,8 @@
 
 const PAINT = ['stroke', 'fill', 'opacity', 'stroke-width', 'stroke-dasharray', 'font-size', 'font-family', 'font-weight'] as const;
 
-export async function svgToPng(svg: SVGSVGElement, name: string, scale = 2): Promise<void> {
+/** The SVG drawn on a canvas (with its on-screen colors), on `background` if given. */
+export async function svgToCanvas(svg: SVGSVGElement, scale = 2, background?: string): Promise<HTMLCanvasElement> {
   const copy = svg.cloneNode(true) as SVGSVGElement;
   const from = [svg, ...svg.querySelectorAll('*')];
   const to = [copy, ...copy.querySelectorAll('*')];
@@ -28,12 +29,21 @@ export async function svgToPng(svg: SVGSVGElement, name: string, scale = 2): Pro
     canvas.height = h * scale;
     const g = canvas.getContext('2d')!;
     g.scale(scale, scale);
+    if (background) {
+      g.fillStyle = background;
+      g.fillRect(0, 0, w, h);
+    }
     g.drawImage(img, 0, 0, w, h);
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = `${name.replace(/[\\/:*?"<>|]+/g, '-') || 'lienzo'}.png`;
-    a.click();
+    return canvas;
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export async function svgToPng(svg: SVGSVGElement, name: string, scale = 2): Promise<void> {
+  const canvas = await svgToCanvas(svg, scale);
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `${name.replace(/[\\/:*?"<>|]+/g, '-') || 'lienzo'}.png`;
+  a.click();
 }

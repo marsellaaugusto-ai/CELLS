@@ -6,6 +6,7 @@
 
 import { colName, parseKey, toKey, type Rect } from './address';
 import { SHEET_LIMITS, type Sheet, type Workbook } from './types';
+import { moveImages } from './images';
 
 export interface StructureChange {
   sheetId: string;
@@ -206,6 +207,7 @@ export function applyStructure(wb: Workbook, ch: StructureChange): Workbook {
       charts: adjustDeep(L.charts, own, name, ch),
       canvases: adjustDeep(L.canvases, own, name, ch),
       views3d: adjustDeep(L.views3d, own, name, ch),
+      images: moveImages(L.images, ch),
       ...(frozen ? { frozen } : {}),
     };
     for (const k of Object.keys(layout) as (keyof typeof layout)[]) if (layout[k] === undefined) delete layout[k];

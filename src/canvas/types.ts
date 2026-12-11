@@ -1,15 +1,19 @@
 // A "lienzo": a plane where functions, curves, conics, points and vectors read from the sheet are
 // drawn, and maps that carry the whole plane. Its layers are saved in the sheet's layout (like charts), so they travel with the book.
 
-/** Where the canvas is shown: floating over the sheet, as a card beside it, in the right panel, or in a tab of its own. */
+/**
+ * Where the canvas is shown: in the right panel or floating over the sheet. 'card' and 'tab' are
+ * older places, saved in books from before the right panel: they show in the panel too.
+ */
 export type CanvasPlace = 'float' | 'card' | 'panel' | 'tab';
 
-export const CANVAS_PLACES: { id: CanvasPlace; label: string }[] = [
-  { id: 'float', label: 'Flotando sobre la hoja' },
-  { id: 'card', label: 'Como carta a la derecha de la hoja' },
+export const CANVAS_PLACES: { id: 'panel' | 'float'; label: string }[] = [
   { id: 'panel', label: 'En el panel derecho' },
-  { id: 'tab', label: 'En una pestaña nueva' },
+  { id: 'float', label: 'Flotando sobre la hoja' },
 ];
+
+/** Where a canvas shows now: floating, or in the right panel (the older places go there). */
+export const placeOf = (spec: { place: CanvasPlace }): 'float' | 'panel' => (spec.place === 'float' ? 'float' : 'panel');
 
 import { presetOf, type MapGrid, type MapMode } from './maps';
 import { CALC_TOOLS, isCalc, type CalcKind } from './calcTools';
@@ -121,6 +125,6 @@ export function newLayer(kind: LayerKind, color: number, patch: Partial<Layer> =
 /** A canvas's name: its title, or "Lienzo 2" for the second one without a title. */
 export const canvasTitle = (spec: CanvasSpec, index: number) => spec.title || `Lienzo ${index + 1}`;
 
-export function newCanvas(layers: Layer[], place: CanvasPlace = 'float'): CanvasSpec {
+export function newCanvas(layers: Layer[], place: CanvasPlace = 'panel'): CanvasSpec {
   return { id: newId(), axes: 'cartesian', place, layers, marks: true };
 }
