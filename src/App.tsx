@@ -1464,6 +1464,10 @@ export default function App() {
             setMode('formato');
             setPanelOpen(true);
           }}
+          cleanData={() => {
+            setMode('datos');
+            setPanelOpen(true);
+          }}
           slider={
             rect.r0 !== rect.r1 || rect.c0 !== rect.c1 || sheet.cells[activeKey]?.raw.startsWith('=')
               ? null

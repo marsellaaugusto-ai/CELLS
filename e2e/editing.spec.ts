@@ -135,3 +135,36 @@ test('find and replace with Ctrl+F and Ctrl+H', async ({ page }) => {
   await expect(page.locator('.find-bar')).toHaveCount(0);
   expect(problems).toEqual([]);
 });
+
+test('Quitar duplicados and Texto en columnas from the Datos panel', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  for (const [k, v] of [['A1', 'Nombre'], ['B1', 'Ciudad'], ['A2', 'Ana'], ['B2', 'Salta'], ['A3', 'Luis'], ['B3', 'Jujuy'], ['A4', 'ana'], ['B4', 'salta'], ['A5', 'Eva'], ['B5', 'Salta']])
+    await type(page, k, v);
+  await select(page, 'A1', 'B5');
+  await menu(page, 'B5', 'Quitar duplicados…');
+  const card = page.locator('.card', { hasText: 'Limpiar datos de A1:B5' });
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Quitar duplicados' }).click();
+  await expect(page.getByText('Se quitó 1 fila repetida; quedan 3.')).toBeVisible();
+  expect([await shown(page, 'A4'), await shown(page, 'A5')]).toEqual(['Eva', '']);
+  // Compared only by the city: Luis (Jujuy) and the first Salta stay.
+  await select(page, 'A1', 'B4');
+  const card4 = page.locator('.card', { hasText: 'Limpiar datos de A1:B4' });
+  await card4.getByRole('checkbox', { name: 'A · Nombre' }).uncheck();
+  await card4.getByRole('button', { name: 'Quitar duplicados' }).click();
+  expect([await shown(page, 'A2'), await shown(page, 'A3'), await shown(page, 'A4')]).toEqual(['Ana', 'Luis', '']);
+
+  // Texto en columnas: "x;y;z" in D1:D2 → D:F.
+  await type(page, 'D1', 'rojo;3;alto');
+  await type(page, 'D2', 'azul;5;bajo');
+  await select(page, 'D1', 'D2');
+  await menu(page, 'D1', 'Texto en columnas…');
+  const split = page.locator('.card', { hasText: 'Limpiar datos de D1:D2' });
+  await split.getByLabel('Separador', { exact: true }).selectOption(';');
+  await split.getByRole('button', { name: 'Separar en columnas' }).click();
+  expect([await shown(page, 'D1'), await shown(page, 'E1'), await shown(page, 'F2')]).toEqual(['rojo', '3', 'bajo']);
+  await page.getByRole('button', { name: 'Deshacer (Ctrl+Z)' }).click();
+  expect(await shown(page, 'D1')).toBe('rojo;3;alto');
+  expect(problems).toEqual([]);
+});

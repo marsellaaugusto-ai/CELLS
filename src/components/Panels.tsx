@@ -1,3 +1,4 @@
+import { CleanDataCard } from './CleanDataCard';
 import { useEffect, useState } from 'react';
 import { FUNCTION_GROUPS } from '../engine/functionCatalog';
 import { rectLabel, rectKeys, type Rect } from '../model/address';
@@ -312,6 +313,7 @@ export function DatosPanel(p: PanelProps) {
         </div>
         <p>{sortable ? 'Ordena las filas seleccionadas por la primera columna.' : 'Seleccioná varias filas para ordenar.'}</p>
       </Card>
+      <CleanDataCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <Card title="Fijar al desplazarse">
         <Toggle
           on={(p.sheet.layout?.frozen?.rows ?? 0) > 0}

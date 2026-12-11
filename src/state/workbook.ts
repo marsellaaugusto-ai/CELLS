@@ -56,6 +56,8 @@ export type Edit =
   | { type: 'borders'; sheetId: string; rect: Rect; kind: BorderKind; side?: BorderSide }
   /** Takes the formats off a block and keeps the values. */
   | { type: 'clearFormat'; sheetId: string; rect: Rect }
+  /** Replaces a block: it is cleared, then `cells` (keys inside it) are written (Quitar duplicados). */
+  | { type: 'replaceRect'; sheetId: string; rect: Rect; cells: Record<string, Cell> }
   /** Format painter: the formats of `src` (on sheet `fromSheet`) onto `rect`. */
   | { type: 'copyFormat'; sheetId: string; rect: Rect; fromSheet: string; src: Rect }
   /** Makes a cell a slider (or plain again, with null). */
@@ -251,6 +253,12 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       return updateSheet(wb, edit.sheetId, (s) => ({ ...s, cells: applyBorders(s.cells, edit.rect, edit.kind, edit.side) }));
     case 'clearFormat':
       return updateSheet(wb, edit.sheetId, (s) => ({ ...s, cells: clearFormats(s.cells, edit.rect) }));
+    case 'replaceRect':
+      return updateSheet(wb, edit.sheetId, (s) => {
+        const cells = { ...s.cells };
+        for (const key of rectKeys(edit.rect)) delete cells[key];
+        return { ...s, cells: { ...cells, ...edit.cells } };
+      });
     case 'copyFormat': {
       const from = wb.sheets.find((s) => s.id === edit.fromSheet);
       if (!from) return wb;

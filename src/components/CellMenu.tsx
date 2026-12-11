@@ -25,6 +25,8 @@ export interface CellMenuProps {
   pasteSpecial(how: PasteHow): void;
   group(): void;
   format(): void;
+  /** Opens Datos → Limpiar datos (Quitar duplicados, Texto en columnas). */
+  cleanData(): void;
   /** The active cell as a slider: none (it can become one), stopped, or playing. */
   slider: 'none' | 'stopped' | 'playing' | null;
   onSlider(action: 'make' | 'remove' | 'toggle'): void;
@@ -48,7 +50,7 @@ export function structureEdit(sheet: Sheet, rect: Rect, axis: 'row' | 'col', kin
   return { type: 'structure', sheetId: sheet.id, axis, kind, at: kind === 'insert' && where === 'after' ? b + 1 : a, count: b - a + 1 };
 }
 
-export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, pasteSpecial, group, format, slider, onSlider }: CellMenuProps) {
+export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, pasteSpecial, group, format, cleanData, slider, onSlider }: CellMenuProps) {
   const hidden = (axis: 'row' | 'col') => (sheet.layout?.[axis === 'row' ? 'hiddenRows' : 'hiddenCols'] ?? []).length > 0;
   const rows = rect.r1 - rect.r0 + 1, cols = rect.c1 - rect.c0 + 1;
   const rowWords = rows === 1 ? `la fila ${rect.r0 + 1}` : `las filas ${rect.r0 + 1} a ${rect.r1 + 1}`;
@@ -90,6 +92,8 @@ export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, cl
           <button type="button" onClick={() => run({ type: 'sortRows', sheetId: sheet.id, rect, byCol: rect.c0, desc: true })}>Ordenar {rectLabel(rect)} de Z a A</button>
         </>
       )}
+      {on === 'cell' && rows > 1 && <button type="button" onClick={cleanData}>Quitar duplicados…</button>}
+      {on === 'cell' && cols === 1 && <button type="button" onClick={cleanData}>Texto en columnas…</button>}
       {on === 'cell' && <button type="button" onClick={group}>Agrupar {rectLabel(rect)} (proteger)</button>}
       {on === 'cell' && slider === 'none' && <button type="button" onClick={() => onSlider('make')}>Convertir en deslizador</button>}
       {on === 'cell' && (slider === 'stopped' || slider === 'playing') && (

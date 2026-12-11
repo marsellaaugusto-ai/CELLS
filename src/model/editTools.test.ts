@@ -72,3 +72,28 @@ describe('paste special', () => {
     expect(valueAsRaw(true)).toBe('TRUE');
   });
 });
+
+import { removeDuplicates, splitColumn } from './cleanData';
+
+describe('cleaning data', () => {
+  it('removes repeated rows, keeping the first and the titles', () => {
+    const s = sheet({ A1: { raw: 'Nombre' }, B1: { raw: 'Edad' }, A2: { raw: 'Ana' }, B2: { raw: '30' }, A3: { raw: 'ana ' }, B3: { raw: '30' }, A4: { raw: 'Luis' }, B4: { raw: '=B2+1' } });
+    const v = { A1: 'Nombre', B1: 'Edad', A2: 'Ana', B2: 30, A3: 'ana ', B3: 30, A4: 'Luis', B4: 31 };
+    const d = removeDuplicates(s, v, R(0, 0, 3, 1), [], true);
+    expect(d.removed).toBe(1);
+    expect(d.kept).toBe(2);
+    expect(d.cells.A3).toEqual({ raw: 'Luis' });
+    expect(d.cells.B3).toEqual({ raw: '=B1+1' });
+    expect(d.cells.A4).toBeUndefined();
+    // Only by the second column: Luis stays (31), the second 30 goes.
+    expect(removeDuplicates(s, v, R(1, 0, 3, 1), [1], false).removed).toBe(1);
+  });
+  it('splits a column at a separator', () => {
+    const s = sheet({ A1: { raw: 'Ana;30;Salta' }, A2: { raw: 'Luis;;Jujuy' }, B2: { raw: 'x' } });
+    const out = splitColumn(s, R(0, 0, 1, 0), ';', false);
+    expect(out.rows).toEqual([['Ana', '30', 'Salta'], ['Luis', '', 'Jujuy']]);
+    expect(out.width).toBe(3);
+    expect(out.covered).toEqual(['B2']);
+    expect(splitColumn(s, R(1, 0, 1, 0), ';', true).rows).toEqual([['Luis', 'Jujuy']]);
+  });
+});

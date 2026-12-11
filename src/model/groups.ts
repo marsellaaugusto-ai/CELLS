@@ -33,6 +33,7 @@ export function touched(edit: Edit): { sheetId: string; rect: Rect | 'sheet'; in
     case 'format':
     case 'borders':
     case 'clearFormat':
+    case 'replaceRect':
     case 'copyFormat':
     case 'clear':
     case 'sortRows':
