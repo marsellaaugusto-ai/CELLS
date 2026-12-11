@@ -31,6 +31,9 @@ export function touched(edit: Edit): { sheetId: string; rect: Rect | 'sheet'; in
       return [{ sheetId: edit.sheetId, rect: { r0: r, c0: c, r1: r, c1: c } }];
     }
     case 'format':
+    case 'borders':
+    case 'clearFormat':
+    case 'copyFormat':
     case 'clear':
     case 'sortRows':
     case 'merge':
@@ -42,6 +45,11 @@ export function touched(edit: Edit): { sheetId: string; rect: Rect | 'sheet'; in
     }
     case 'deleteSheet':
       return [{ sheetId: edit.sheetId, rect: 'sheet' }];
+    case 'moveBlock': {
+      const { src, to } = edit;
+      const dest = { r0: to.r, c0: to.c, r1: to.r + src.r1 - src.r0, c1: to.c + src.c1 - src.c0 };
+      return [{ sheetId: edit.sheetId, rect: src }, { sheetId: edit.sheetId, rect: dest }];
+    }
     case 'structure': {
       // Deleting: the rows/columns that go. Inserting: the row/column it goes before — a group
       // that starts there just moves, one it falls inside would be split (see blockedBy).

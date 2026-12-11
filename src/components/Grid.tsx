@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
 import { currentRegion, tracksPerScreen, zoomToFit } from './gridNav';
 import { afterRelease } from './afterRelease';
-import { colName, inRect, rectOf, toKey, type Pos, type Rect } from '../model/address';
+import { colName, inRect, parseKey, rectOf, toKey, type Pos, type Rect } from '../model/address';
 import type { CellFormat, Sheet, Value } from '../model/types';
 import { SHEET_LIMITS } from '../model/types';
 import { groupAt, type CellGroup } from '../model/groups';
@@ -20,7 +20,8 @@ import { colorScales } from '../model/colorScales';
 import { offsets, scrollToShow, windowOf } from './gridWindow';
 import { css } from '../uiScale';
 import type { GridGeometry } from './images/SheetImages';
-import { activeOf, stepInBlock, type Selection } from './selection';
+import { activeOf, addBlock, stepInBlock, type Selection } from './selection';
+import { fitColumn } from './autofit';
 
 export type { Selection } from './selection';
 
@@ -50,6 +51,8 @@ export interface GridActions {
   resizeColumn(c: number, px: number): void;
   /** Fills `dest` from `src` (the corner handle, Ctrl+D, Ctrl+R). */
   fill(src: Rect, dest: Rect): void;
+  /** Moves the block `src` so its top-left cell lands on `to` (dragging the selection's border). */
+  moveBlock(src: Rect, to: { r: number; c: number }): void;
 }
 
 export type Move = 'down' | 'up' | 'right' | 'left' | 'none';
@@ -77,7 +80,8 @@ interface Props {
   /** The workbook's base font, for files that bring their own (Excel's "Normal" style). */
   baseFont?: { name: string; size: number };
   onCopy(cut: boolean): string;
-  onPaste(text: string): void;
+  /** `values`: Ctrl+Mayús+V, paste only the values. */
+  onPaste(text: string, values?: boolean): void;
   /** Sheet zoom (1 = 100 %), and how to change it with Ctrl + wheel or a pinch. */
   zoom?: number;
   setZoom?(z: number): void;
@@ -131,6 +135,13 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   const [fillTo, setFillTo] = useState<Rect | null>(null);
   const fillToRef = useRef<Rect | null>(null);
   fillToRef.current = fillTo;
+  // Dragging the selection's border: the block, the cell it was grabbed by, and where it would land.
+  const moving = useRef<{ src: Rect; grab: { r: number; c: number } } | null>(null);
+  const [dropAt, setDropAt] = useState<Rect | null>(null);
+  // On a touch screen, the round handles at two corners of the selection stretch it (the fixed corner).
+  const knob = useRef<Pos | null>(null);
+  const moveToRef = useRef<Rect | null>(null);
+  moveToRef.current = dropAt;
   const [resizing, setResizing] = useState<{ c: number; px: number } | null>(null);
   const rect = rectOf(sel.anchor, sel.focus);
   // The active cell (where typing goes): where the selection started, or where Tab / Enter took it.
@@ -138,7 +149,9 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   /** Where a move starts: the moving corner when the block grows (Shift), else the active cell. */
   const from = (extend: boolean) => (extend ? sel.focus : activeOf(sel));
   /** The selection after a move: the block grown to `p` (keeping its active cell), or just `p`. */
-  const moveTo = (p: Pos, extend: boolean): Selection => (extend ? { anchor: sel.anchor, focus: p, ...(sel.active ? { active: sel.active } : {}) } : { anchor: p, focus: p });
+  const moveTo = (p: Pos, extend: boolean): Selection => (extend ? { anchor: sel.anchor, focus: p, ...(sel.active ? { active: sel.active } : {}), ...(sel.more ? { more: sel.more } : {}) } : { anchor: p, focus: p });
+  const extra = sel.more ?? [];
+  const inExtra = (r: number, c: number) => extra.some((x) => inRect(x, r, c));
   const peerAt = new Map(peers.map((p) => [p.key, p]));
   const bars = useMemo(() => dataBars(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
   const scales = useMemo(() => colorScales(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
@@ -188,10 +201,23 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       setFillTo(null);
       document.body.classList.remove('filling');
       if (src && dest && (dest.r0 !== src.r0 || dest.r1 !== src.r1 || dest.c0 !== src.c0 || dest.c1 !== src.c1)) actionsRef.current.fill(src, dest);
+      const mv = moving.current, to = moveToRef.current;
+      moving.current = null;
+      setDropAt(null);
+      document.body.classList.remove('moving');
+      if (mv && to && (to.r0 !== mv.src.r0 || to.c0 !== mv.src.c0)) actionsRef.current.moveBlock(mv.src, { r: to.r0, c: to.c0 });
     };
     window.addEventListener('mouseup', up);
     return () => window.removeEventListener('mouseup', up);
   }, []);
+
+  /** Where a dragged block lands when the pointer is over (r, c): it keeps the cell it was grabbed by under the pointer. */
+  function moveTarget(m: { src: Rect; grab: { r: number; c: number } }, r: number, c: number): Rect {
+    const h = m.src.r1 - m.src.r0, w = m.src.c1 - m.src.c0;
+    const r0 = Math.max(0, Math.min(sheet.rows - 1 - h, m.src.r0 + r - m.grab.r));
+    const c0 = Math.max(0, Math.min(sheet.cols - 1 - w, m.src.c0 + c - m.grab.c));
+    return { r0, c0, r1: r0 + h, c1: c0 + w };
+  }
 
   /** The block a fill would cover when the pointer is over (r, c): the selection stretched along one axis. */
   function fillTarget(src: Rect, r: number, c: number): Rect {
@@ -420,6 +446,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (editing) return;
     const mod = e.ctrlKey || e.metaKey;
+    // Ctrl+Mayús+V: the browser still sends a paste, which then takes only the values.
+    pasteValues.current = mod && e.shiftKey && e.key.toLowerCase() === 'v';
     if (mod && zoomKey(e)) return;
     // AltGr is Ctrl + Alt on Windows: with it, @ # [ ] { } and the like are typed, not shortcuts.
     const altGr = e.ctrlKey && e.altKey && !e.metaKey && e.key.length === 1;
@@ -495,6 +523,16 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
     }
   }
 
+  const pasteValues = useRef(false);
+  /** Double click on a column's edge: as wide as its widest content (of every selected column when it is among them). */
+  function autofit(c: number) {
+    const cols = c >= rect.c0 && c <= rect.c1 && rect.r0 === 0 && rect.r1 >= sheet.rows - 1 ? Array.from({ length: rect.c1 - rect.c0 + 1 }, (_, i) => rect.c0 + i) : [c];
+    for (const col of cols) {
+      const px = fitColumn(sheet, values, col, { pad: PAD[show.spacing], baseSize: baseFont?.size ?? 11, min: 24 }) ?? DEFAULT_COL_W;
+      if (px !== colW(col)) actions.resizeColumn(col, px);
+    }
+  }
+
   function startResize(e: ReactMouseEvent, c: number) {
     e.preventDefault();
     e.stopPropagation();
@@ -559,7 +597,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
       }}
       onCopy={(e) => { if (!editing) { e.preventDefault(); e.clipboardData.setData('text/plain', onCopy(false)); } }}
       onCut={(e) => { if (!editing) { e.preventDefault(); e.clipboardData.setData('text/plain', onCopy(true)); } }}
-      onPaste={(e) => { if (!editing) { e.preventDefault(); onPaste(e.clipboardData.getData('text/plain')); } }}
+      onPaste={(e) => { if (!editing) { e.preventDefault(); onPaste(e.clipboardData.getData('text/plain'), pasteValues.current); pasteValues.current = false; } }}
     >
       <div
         className="grid"
@@ -588,7 +626,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                   style={{ gridRow: 1, gridColumn: c + colOffset, ...(c < frozen.cols ? { left: stickLeft[c], zIndex: 7 } : {}) }}
                 >
                   {colName(c)}
-                  <span className="col-resize" aria-hidden="true" onMouseDown={(e) => startResize(e, c)} />
+                  <span className="col-resize" aria-hidden="true" title="Arrastrá para cambiar el ancho; doble clic lo ajusta al contenido" onMouseDown={(e) => startResize(e, c)} onDoubleClick={(e) => { e.stopPropagation(); autofit(c); }} />
                 </div>
               ),
             )}
@@ -628,7 +666,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 if (fmt?.tint && fmt.tint !== 'none' && !fmt.fill) cls.push(`tint-${fmt.tint}`);
                 if (typeof v === 'number') cls.push('num');
                 if (isError(v)) cls.push('err');
-                if (inRect(rect, r, c) && !(rect.r0 === rect.r1 && rect.c0 === rect.c1)) cls.push('in-sel');
+                if ((inRect(rect, r, c) && !(rect.r0 === rect.r1 && rect.c0 === rect.c1 && !extra.length)) || inExtra(r, c)) cls.push('in-sel');
                 if (active) cls.push('active');
                 if (approx.has(key)) cls.push('approx');
                 if (unitIssue) cls.push('unit-issue');
@@ -668,7 +706,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                   <div
                     key={c}
                     role="gridcell"
-                    aria-selected={inRect(rect, r, c)}
+                    aria-selected={inRect(rect, r, c) || inExtra(r, c)}
                     data-key={key}
                     className={cls.join(' ')}
                     style={{
@@ -708,11 +746,14 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                         editor.current?.commit('none');
                       }
                       dragging.current = true;
-                      actions.select(moveTo({ r, c }, e.shiftKey));
+                      // Ctrl (⌘ on a Mac) + click keeps what was selected and starts another block.
+                      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !editing) actions.select(addBlock(sel, { r, c }));
+                      else actions.select(moveTo({ r, c }, e.shiftKey));
                     }}
                     onMouseEnter={(e) => {
                       onHoverCell?.(key, e.currentTarget.getBoundingClientRect());
                       if (filling.current) setFillTo(fillTarget(filling.current, r, c));
+                      else if (moving.current) setDropAt(moveTarget(moving.current, r, c));
                       else if (dragging.current) actions.select(moveTo({ r, c }, true));
                     }}
                     onDoubleClick={(e) => {
@@ -792,6 +833,53 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
             {m.label && <span className="matrix-tag">{m.label}</span>}
           </div>
         ))}
+        {!editing && (
+          <div className="move-edges" style={{ gridRow: `${rect.r0 + rowOffset} / ${rect.r1 + rowOffset + 1}`, gridColumn: `${rect.c0 + colOffset} / ${rect.c1 + colOffset + 1}` }}>
+            {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
+              <div
+                key={side}
+                className={`move-edge move-${side}`}
+                title="Arrastrá el borde para mover las celdas (las fórmulas que las usan las siguen)"
+                onMouseDown={(e) => {
+                  if (e.button !== 0) return;
+                  // The cell under the border where it was grabbed (the block keeps it under the pointer).
+                  const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el instanceof HTMLElement && el.dataset.key);
+                  const at = under instanceof HTMLElement && under.dataset.key ? parseKey(under.dataset.key) : { r: rect.r0, c: rect.c0 };
+                  e.preventDefault();
+                  e.stopPropagation();
+                  moving.current = { src: rect, grab: { r: Math.min(rect.r1, Math.max(rect.r0, at.r)), c: Math.min(rect.c1, Math.max(rect.c0, at.c)) } };
+                  document.body.classList.add('moving');
+                  setDropAt(rect);
+                }}
+              />
+            ))}
+          </div>
+        )}
+        {!editing &&
+          (['start', 'end'] as const).map((which) => (
+            <div
+              key={which}
+              className={`sel-knob knob-${which}`}
+              aria-hidden="true"
+              style={{ gridRow: (which === 'start' ? rect.r0 : rect.r1) + rowOffset, gridColumn: (which === 'start' ? rect.c0 : rect.c1) + colOffset }}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                knob.current = which === 'start' ? { r: rect.r1, c: rect.c1 } : { r: rect.r0, c: rect.c0 };
+              }}
+              onPointerMove={(e) => {
+                if (!knob.current) return;
+                const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el instanceof HTMLElement && el.dataset.key);
+                if (under instanceof HTMLElement && under.dataset.key) actions.select({ anchor: knob.current, focus: parseKey(under.dataset.key) });
+              }}
+              onPointerUp={() => (knob.current = null)}
+              onPointerCancel={() => (knob.current = null)}
+            />
+          ))}
+        {dropAt && (
+          <div className="fill-outline move-outline" aria-hidden="true" style={{ gridRow: `${dropAt.r0 + rowOffset} / ${dropAt.r1 + rowOffset + 1}`, gridColumn: `${dropAt.c0 + colOffset} / ${dropAt.c1 + colOffset + 1}` }} />
+        )}
         {!editing && (
           <div
             className="fill-handle"

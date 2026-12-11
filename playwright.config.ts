@@ -21,7 +21,10 @@ export default defineConfig({
   projects: [
     { name: 'escritorio', use: { ...devices['Desktop Chrome'], viewport: { width: 1500, height: 900 } }, testIgnore: /mobile/ },
     { name: 'celular', use: { ...devices['Pixel 7'] }, testMatch: /mobile/ },
+    // Reference pictures (e2e/views.visual.ts): only when asked for, with npm run e2e:vistas.
+    ...(process.env.VISTAS ? [{ name: 'vistas', use: { ...devices['Desktop Chrome'], viewport: { width: 1500, height: 900 }, timezoneId: 'America/Argentina/Buenos_Aires', locale: 'es-AR' }, testMatch: /\.visual\.ts$/ }] : []),
   ],
+  snapshotPathTemplate: '{testDir}/__vistas__/{arg}{ext}',
   webServer: {
     command: 'npx vite --port 5199 --strictPort',
     url: 'http://localhost:5199/',

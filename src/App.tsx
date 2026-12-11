@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { useFormulaAssist } from './components/FormulaAssist';
-import { Notices, notify } from './components/Notices';
+import { ask, Notices, notify } from './components/Notices';
 import { inRect, parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
 import { download, toCsv } from './model/csv';
 import { fillBlock, isOwnClip, makeClip, pasteBlock, type Clip } from './state/clipboard';
+import { coveredCells } from './model/moveBlock';
 import { sampleWorkbook } from './model/sample';
 import type { WorkbookSummary } from './model/types';
 import { isError, newWorkbook } from './model/types';
@@ -44,6 +45,8 @@ import { EQ_ZOOM } from './components/eqZoom';
 const EquationView = lazy(() => import('./components/EquationView').then((m) => ({ default: m.EquationView })));
 import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
+import { FindBar } from './components/FindBar';
+import { useEditTools } from './components/useEditTools';
 import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
 import { NotationBar, type Highlight } from './components/NotationBar';
 import { CellMathTip } from './components/CellMathTip';
@@ -68,7 +71,7 @@ import { blockedBy, groupAt, type CellGroup } from './model/groups';
 import { lockedText, makeGroup, ungroup } from './components/groupOps';
 import { ContextMenu } from './components/ContextMenu';
 import { checkExercise, studentBlocks } from './model/exercise';
-import { activeOf, stepInBlock } from './components/selection';
+import { activeOf, blocksOf, stepInBlock } from './components/selection';
 import { hasUnits, inferUnits } from './units/infer';
 import { CellMenu, structureEdit, type MenuOn } from './components/CellMenu';
 import { useSliders, withOverrides } from './components/useSliders';
@@ -579,6 +582,13 @@ export default function App() {
     }
   };
   const rect = rectOf(sel.anchor, sel.focus);
+  // Ctrl + click keeps several blocks selected: formats and clearing reach all of them.
+  const blocks = blocksOf(sel);
+  const editSel = (e: Edit) => {
+    const fanOut = (e.type === 'format' || e.type === 'clear' || e.type === 'borders' || e.type === 'clearFormat') && e.sheetId === sheet.id && blocks.length > 1 && e.rect.r0 === rect.r0 && e.rect.c0 === rect.c0 && e.rect.r1 === rect.r1 && e.rect.c1 === rect.c1;
+    if (!fanOut) return edit(e);
+    for (const b of blocks) edit({ ...e, rect: b });
+  };
   // With a range selected, the equation diagram draws every formula in it.
   const eqRoots = useMemo(() => {
     if (rect.r0 === rect.r1 && rect.c0 === rect.c1) return undefined;
@@ -631,11 +641,16 @@ export default function App() {
   })();
   // Like Excel's status bar: totals of the selected numbers, when more than one cell is selected.
   const selStats = useMemo(() => {
-    if (rect.r0 === rect.r1 && rect.c0 === rect.c1) return null;
+    if (blocks.length === 1 && rect.r0 === rect.r1 && rect.c0 === rect.c1) return null;
     let sum = 0, nums = 0, count = 0, min = Infinity, max = -Infinity;
-    for (let r = rect.r0; r <= rect.r1; r++) {
-      for (let c = rect.c0; c <= rect.c1; c++) {
-        const v = values[toKey(r, c)];
+    const seen = new Set<string>();
+    for (const b of blocks)
+    for (let r = b.r0; r <= b.r1; r++) {
+      for (let c = b.c0; c <= b.c1; c++) {
+        const k = toKey(r, c);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const v = values[k];
         if (v === null || v === undefined || v === '') continue;
         count++;
         if (typeof v === 'number') {
@@ -647,7 +662,8 @@ export default function App() {
       }
     }
     return nums ? { sum, avg: sum / nums, min, max, count } : null;
-  }, [rect.r0, rect.r1, rect.c0, rect.c1, values]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(blocks), values]);
 
   const [formulaDraft, setFormulaDraft] = useState<string | null>(null);
   // The formula bar's draft, read by its blur and by a click on another cell (both can come
@@ -692,12 +708,12 @@ export default function App() {
       setSel({ anchor: next, focus: next });
     },
     cancelEdit: () => setEditing(null),
-    clear: () => edit({ type: 'clear', sheetId: sheet.id, rect }),
+    clear: () => editSel({ type: 'clear', sheetId: sheet.id, rect }),
     undo: () => book.undo(),
     redo: () => book.redo(),
     toggleBold: () => {
       const bold = !sheet.cells[activeKey]?.fmt?.bold;
-      edit({ type: 'format', sheetId: sheet.id, rect, patch: { bold } });
+      editSel({ type: 'format', sheetId: sheet.id, rect, patch: { bold } });
     },
     addRows: () => edit({ type: 'addRows', sheetId: sheet.id, count: 50 }),
     addCols: () => edit({ type: 'addCols', sheetId: sheet.id, count: 10 }),
@@ -714,8 +730,16 @@ export default function App() {
       const i = wb.sheets.findIndex((x) => x.id === sheet.id) + delta;
       if (i >= 0 && i < wb.sheets.length) setSheetId(wb.sheets[i].id);
     },
+    // Read from the book itself: autofit sets several columns in a row.
     resizeColumn: (c, px) =>
-      edit({ type: 'layout', sheetId: sheet.id, patch: { colWidths: { ...sheet.layout?.colWidths, [c]: px } } }),
+      edit({ type: 'layout', sheetId: sheet.id, patch: { colWidths: { ...book.snapshot.sheets.find((x) => x.id === sheet.id)?.layout?.colWidths, [c]: px } } }),
+    moveBlock: async (src, to) => {
+      const mv = { sheetId: sheet.id, src, to };
+      const taken = coveredCells(sheet, mv);
+      if (taken.length && !(await ask(`Se van a reemplazar ${taken.length === 1 ? 'la celda' : `${taken.length} celdas`} ${taken.slice(0, 6).join(', ')}${taken.length > 6 ? '…' : ''}.`, 'Reemplazar'))) return;
+      edit({ type: 'moveBlock', ...mv });
+      setSel({ anchor: { r: to.r, c: to.c }, focus: { r: to.r + src.r1 - src.r0, c: to.c + src.c1 - src.c0 } });
+    },
     fill: (src, dest) => {
       const block = fillBlock(sheet, src, dest);
       edit({ type: 'paste', sheetId: sheet.id, ...block });
@@ -730,7 +754,8 @@ export default function App() {
     return clip.current.text;
   };
 
-  const onPaste = (text: string) => {
+  const onPaste = (text: string, valuesOnly?: boolean) => {
+    if (valuesOnly && isOwnClip(clip.current, text)) return tools.pasteSpecial('values');
     const block = pasteBlock(text, rect, clip.current);
     if (!block) return;
     const cut = clip.current?.cut && isOwnClip(clip.current, text) ? clip.current : null;
@@ -743,6 +768,8 @@ export default function App() {
     const h = block.rows.length, w = Math.max(...block.rows.map((r) => r.length));
     if (h > 1 || w > 1) setSel({ anchor: { r: block.r, c: block.c }, focus: { r: block.r + h - 1, c: block.c + w - 1 } });
   };
+
+  const tools = useEditTools({ wb, sheet, rect, values: evaluation.values, edit, setSel, clip, notify });
 
   const exportCsv = () => {
     const used = usedRect(sheet);
@@ -784,7 +811,7 @@ export default function App() {
     values,
     evaluation,
     rect,
-    edit,
+    edit: editSel,
     show,
     setShow,
     themePref,
@@ -1023,10 +1050,27 @@ export default function App() {
           <Toolbar
             sheet={sheet}
             rect={rect}
-            edit={edit}
+            edit={editSel}
             undo={() => book.undo()}
             redo={() => book.redo()}
             onHide={() => setShow({ ...show, toolbar: false })}
+            painting={tools.painting}
+            onPaint={tools.togglePainter}
+            onAutoSum={tools.runAutoSum}
+          />
+        )}
+        {tools.find && (
+          <FindBar
+            sheet={sheet}
+            values={values}
+            replace={tools.find.replace}
+            goTo={(key) => {
+              const p = parseKey(key);
+              setSel({ anchor: p, focus: p });
+            }}
+            setCell={(key, raw) => edit({ type: 'setCell', sheetId: sheet.id, key, raw })}
+            notify={notify}
+            onClose={() => tools.setFind(null)}
           />
         )}
         <section className="display" aria-label="Barra de fórmula">
@@ -1400,7 +1444,7 @@ export default function App() {
           {...cellMenu}
           sheet={sheet}
           rect={rect}
-          edit={edit}
+          edit={editSel}
           onClose={() => setCellMenu(null)}
           copy={(cut) => {
             const text = onCopy(cut);
@@ -1410,7 +1454,8 @@ export default function App() {
             if (!navigator.clipboard?.readText) return notify('El navegador no deja pegar desde el menú: usá Ctrl+V.');
             navigator.clipboard.readText().then(onPaste, () => notify('El navegador no dejó pegar desde el menú: usá Ctrl+V.'));
           }}
-          clear={() => edit({ type: 'clear', sheetId: sheet.id, rect })}
+          clear={() => editSel({ type: 'clear', sheetId: sheet.id, rect })}
+          pasteSpecial={tools.pasteSpecial}
           group={() => {
             const why = makeGroup(sheet, rect, edit);
             if (why) notify(why);

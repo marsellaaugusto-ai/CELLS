@@ -19,3 +19,19 @@ test('a phone shows the sheet and its canvas card', async ({ page }) => {
   }
   expect(problems).toEqual([]);
 });
+
+test('on a phone, the round handles stretch the selection with a finger', async ({ page, context }) => {
+  const problems = await openApp(page);
+  await page.locator('[data-key="B2"]').tap();
+  const knob = page.locator('.knob-end');
+  await expect(knob).toBeVisible();
+  const k = (await knob.boundingBox())!, d = (await page.locator('[data-key="C4"]').boundingBox())!;
+  const cdp = await context.newCDPSession(page);
+  const at = (t: number) => ({ x: k.x + k.width / 2 + (d.x + 10 - k.x - k.width / 2) * t, y: k.y + k.height / 2 + (d.y + 10 - k.y - k.height / 2) * t });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(0)] });
+  for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(i / 8)] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const selected = await page.evaluate(() => [...document.querySelectorAll('[aria-selected="true"]')].map((e) => (e as HTMLElement).dataset.key).join(','));
+  expect(selected).toBe('B2,C2,B3,C3,B4,C4');
+  expect(problems).toEqual([]);
+});

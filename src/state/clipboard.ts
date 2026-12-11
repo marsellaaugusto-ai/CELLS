@@ -8,7 +8,7 @@
 import { toKey, type Rect } from '../model/address';
 import { parseDelimited } from '../model/csv';
 import { shiftFormula } from '../model/shift';
-import type { Sheet } from '../model/types';
+import { isError, type Sheet, type Value } from '../model/types';
 import { rectToTsv } from './workbook';
 
 /** What this window copied last: the text that went to the clipboard and where it came from. */
@@ -91,4 +91,36 @@ export function fillBlock(sheet: Sheet, src: Rect, dest: Rect): Block {
     rows.push(row);
   }
   return { r: dest.r0, c: dest.c0, rows };
+}
+
+/** How a value is written back as a cell's text (Pegar solo valores): text that would read as a number or a formula keeps a leading '. */
+export function valueAsRaw(v: Value | undefined): string {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'number') return String(v);
+  if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+  if (isError(v)) return v.error;
+  return /^[=+\-']|^\s*-?[\d.,]+\s*%?\s*$/.test(v) ? `'${v}` : v;
+}
+
+/**
+ * Pegado especial of what this window copied onto `target`: its calculated values, or its cells
+ * turned over (rows become columns; formulas keep pointing to the same place relative to themselves).
+ */
+export function specialBlock(src: Sheet, values: Record<string, Value>, clip: Clip, target: Rect, how: 'values' | 'transpose'): Block {
+  const { rect } = clip;
+  const h = rect.r1 - rect.r0 + 1, w = rect.c1 - rect.c0 + 1;
+  const rows: string[][] = [];
+  if (how === 'values') {
+    for (let i = 0; i < h; i++) rows.push(Array.from({ length: w }, (_, j) => valueAsRaw(values[toKey(rect.r0 + i, rect.c0 + j)])));
+  } else {
+    for (let j = 0; j < w; j++)
+      rows.push(
+        Array.from({ length: h }, (_, i) => {
+          const raw = src.cells[toKey(rect.r0 + i, rect.c0 + j)]?.raw ?? '';
+          // The cell at (i, j) of the block lands at (j, i) of the target.
+          return clip.cut ? raw : shiftFormula(raw, target.r0 + j - (rect.r0 + i), target.c0 + i - (rect.c0 + j));
+        }),
+      );
+  }
+  return { r: target.r0, c: target.c0, rows };
 }

@@ -286,3 +286,35 @@ test('goal seek: the value of a cell that makes a formula reach a target, undoab
   await expect(cell(page, 'A1')).toHaveText('10');
   expect(problems).toEqual([]);
 });
+
+test('selecting many cells: dragging, Shift + click and Ctrl + click for separate blocks', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  const selected = () => page.evaluate(() => [...document.querySelectorAll('[aria-selected="true"]')].map((e) => (e as HTMLElement).dataset.key).join(','));
+  // Drag from A1 to B2.
+  const a = (await cell(page, 'A1').boundingBox())!, b = (await cell(page, 'B2').boundingBox())!;
+  await page.mouse.move(a.x + 10, a.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 10, b.y + 10, { steps: 6 });
+  await page.mouse.up();
+  expect(await selected()).toBe('A1,B1,A2,B2');
+  // Ctrl + click adds D4, Ctrl + drag adds F1:F2.
+  await cell(page, 'D4').click({ modifiers: ['Control'] });
+  expect(await selected()).toBe('A1,B1,A2,B2,D4');
+  const f1 = (await cell(page, 'F1').boundingBox())!, f2 = (await cell(page, 'F2').boundingBox())!;
+  await page.keyboard.down('Control');
+  await page.mouse.move(f1.x + 10, f1.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(f2.x + 10, f2.y + 10, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+  expect(await selected()).toBe('A1,B1,F1,A2,B2,F2,D4');
+  // Bold reaches every block.
+  await page.getByRole('button', { name: /^N$|Negrita/ }).first().click();
+  for (const k of ['A1', 'B2', 'D4', 'F2']) await expect(cell(page, k)).toHaveCSS('font-weight', '700');
+  await expect(cell(page, 'C3')).not.toHaveCSS('font-weight', '700');
+  // A plain click leaves one cell.
+  await cell(page, 'C3').click();
+  expect(await selected()).toBe('C3');
+  expect(problems).toEqual([]);
+});

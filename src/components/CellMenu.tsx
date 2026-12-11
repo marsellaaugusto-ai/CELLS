@@ -1,6 +1,7 @@
 import { colName, rectLabel, type Rect } from '../model/address';
 import type { Sheet } from '../model/types';
 import type { Edit } from '../state/workbook';
+import type { PasteHow } from './useEditTools';
 import { ContextMenu } from './ContextMenu';
 
 // The right-click menu of the sheet, as in Excel and Sheets: cut, copy and paste; insert and
@@ -20,6 +21,8 @@ export interface CellMenuProps {
   copy(cut: boolean): void;
   paste(): void;
   clear(): void;
+  /** Pegado especial of what was copied in Cells: only the values, only the formats, or transposed. */
+  pasteSpecial(how: PasteHow): void;
   group(): void;
   format(): void;
   /** The active cell as a slider: none (it can become one), stopped, or playing. */
@@ -29,13 +32,24 @@ export interface CellMenuProps {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** Hides the rows/columns of the selection, or shows the hidden ones inside it (or all of them). */
+export function hideEdit(sheet: Sheet, rect: Rect, axis: 'row' | 'col', hide: boolean): Edit {
+  const key = axis === 'row' ? 'hiddenRows' : 'hiddenCols';
+  const [a, b] = axis === 'row' ? [rect.r0, rect.r1] : [rect.c0, rect.c1];
+  const now = sheet.layout?.[key] ?? [];
+  const inside = now.filter((i) => i >= a && i <= b);
+  const next = hide ? [...new Set([...now, ...Array.from({ length: b - a + 1 }, (_, i) => a + i)])].sort((x, y) => x - y) : inside.length ? now.filter((i) => i < a || i > b) : [];
+  return { type: 'layout', sheetId: sheet.id, patch: { [key]: next } };
+}
+
 /** Inserts or deletes whole rows/columns: `at` and `count` from the selection. */
 export function structureEdit(sheet: Sheet, rect: Rect, axis: 'row' | 'col', kind: 'insert' | 'delete', where: 'before' | 'after' = 'before'): Edit {
   const [a, b] = axis === 'row' ? [rect.r0, rect.r1] : [rect.c0, rect.c1];
   return { type: 'structure', sheetId: sheet.id, axis, kind, at: kind === 'insert' && where === 'after' ? b + 1 : a, count: b - a + 1 };
 }
 
-export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, group, format, slider, onSlider }: CellMenuProps) {
+export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, pasteSpecial, group, format, slider, onSlider }: CellMenuProps) {
+  const hidden = (axis: 'row' | 'col') => (sheet.layout?.[axis === 'row' ? 'hiddenRows' : 'hiddenCols'] ?? []).length > 0;
   const rows = rect.r1 - rect.r0 + 1, cols = rect.c1 - rect.c0 + 1;
   const rowWords = rows === 1 ? `la fila ${rect.r0 + 1}` : `las filas ${rect.r0 + 1} a ${rect.r1 + 1}`;
   const colWords = cols === 1 ? `la columna ${colName(rect.c0)}` : `las columnas ${colName(rect.c0)} a ${colName(rect.c1)}`;
@@ -45,6 +59,9 @@ export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, cl
       <button type="button" onClick={() => copy(true)}>Cortar <kbd>Ctrl+X</kbd></button>
       <button type="button" onClick={() => copy(false)}>Copiar <kbd>Ctrl+C</kbd></button>
       <button type="button" onClick={paste}>Pegar <kbd>Ctrl+V</kbd></button>
+      <button type="button" onClick={() => pasteSpecial('values')}>Pegar solo valores <kbd>Ctrl+Mayús+V</kbd></button>
+      <button type="button" onClick={() => pasteSpecial('formats')}>Pegar solo el formato</button>
+      <button type="button" onClick={() => pasteSpecial('transpose')}>Pegar transpuesto</button>
       <hr />
       {on !== 'col' && (
         <>
@@ -60,8 +77,13 @@ export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, cl
       )}
       {on !== 'col' && <button type="button" onClick={() => run(structureEdit(sheet, rect, 'row', 'delete'))}>Eliminar {rowWords}</button>}
       {on !== 'row' && <button type="button" onClick={() => run(structureEdit(sheet, rect, 'col', 'delete'))}>Eliminar {colWords}</button>}
+      {on === 'row' && <button type="button" onClick={() => run(hideEdit(sheet, rect, 'row', true))}>Ocultar {rowWords}</button>}
+      {on === 'col' && <button type="button" onClick={() => run(hideEdit(sheet, rect, 'col', true))}>Ocultar {colWords}</button>}
+      {on !== 'col' && hidden('row') && <button type="button" onClick={() => run(hideEdit(sheet, rect, 'row', false))}>Mostrar las filas ocultas</button>}
+      {on !== 'row' && hidden('col') && <button type="button" onClick={() => run(hideEdit(sheet, rect, 'col', false))}>Mostrar las columnas ocultas</button>}
       <hr />
       <button type="button" onClick={clear}>Borrar el contenido <kbd>Supr</kbd></button>
+      <button type="button" onClick={() => run({ type: 'clearFormat', sheetId: sheet.id, rect })}>Borrar solo el formato</button>
       {on === 'cell' && rows > 1 && (
         <>
           <button type="button" onClick={() => run({ type: 'sortRows', sheetId: sheet.id, rect, byCol: rect.c0, desc: false })}>Ordenar {rectLabel(rect)} de A a Z</button>

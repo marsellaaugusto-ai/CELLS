@@ -57,13 +57,49 @@ const unquote = (s: string) => (s.startsWith("'") ? s.slice(1, -1).replace(/''/g
  * sheet point there.
  */
 export function adjustReferences(text: string, own: string, target: string, ch: StructureChange): string {
+  const along = (x: Ref) => (ch.axis === 'row' ? x.r : x.c);
+  const put = (x: Ref, i: number): Ref => (ch.axis === 'row' ? { ...x, r: i } : { ...x, c: i });
+  return rewriteRefs(text, own, target, {
+    cell: (a) => {
+      const idx = moveIndex(along(a), ch);
+      return idx === null ? null : put(a, idx);
+    },
+    range: (a, b) => {
+      const [x, y] = [along(a), along(b)];
+      const span = moveSpan(Math.min(x, y), Math.max(x, y), ch);
+      if (!span) return null;
+      const [na, nb] = x <= y ? span : [span[1], span[0]];
+      return [put(a, na), put(b, nb)];
+    },
+  });
+}
+
+/** A cell reference as written: its column and row (0-based) and whether each has a $. */
+export interface Ref {
+  colAbs: string;
+  c: number;
+  rowAbs: string;
+  r: number;
+}
+
+/** How references to the target sheet change; null turns them into #REF!. */
+export interface RefMap {
+  cell(a: Ref): Ref | null;
+  range(a: Ref, b: Ref): [Ref, Ref] | null;
+}
+
+/**
+ * A formula with every reference to `target` passed through `map`. `own` is the name of the sheet
+ * the text lives on: its references without a sheet point there. Quoted text and names are kept.
+ */
+export function rewriteRefs(text: string, own: string, target: string, map: RefMap): string {
   const hits = (sheet: string | undefined) => (sheet ?? own).toLowerCase() === target.toLowerCase();
   const readCell = (i: number) => {
     CELL.lastIndex = i;
     const m = CELL.exec(text);
     return m ? { len: m[0].length, colAbs: m[1], c: colIndex(m[2]), rowAbs: m[3], r: Number(m[4]) - 1 } : null;
   };
-  const write = (c: { colAbs: string; c: number; rowAbs: string; r: number }) => `${c.colAbs}${colName(c.c)}${c.rowAbs}${c.r + 1}`;
+  const write = (c: Ref) => `${c.colAbs}${colName(c.c)}${c.rowAbs}${c.r + 1}`;
   let out = '';
   let i = 0;
   while (i < text.length) {
@@ -93,18 +129,11 @@ export function adjustReferences(text: string, own: string, target: string, ch: 
         const prefix = s ? s[0] : '';
         if (!hits(s ? unquote(s[1]) : undefined)) out += text.slice(i, end);
         else if (!second) {
-          const idx = moveIndex(ch.axis === 'row' ? first.r : first.c, ch);
-          out += idx === null ? '#REF!' : prefix + write(ch.axis === 'row' ? { ...first, r: idx } : { ...first, c: idx });
+          const n = map.cell(first);
+          out += n === null ? '#REF!' : prefix + write(n);
         } else {
-          const [a, b] = ch.axis === 'row' ? [first.r, second.r] : [first.c, second.c];
-          const span = moveSpan(Math.min(a, b), Math.max(a, b), ch);
-          if (!span) out += '#REF!';
-          else {
-            const [na, nb] = a <= b ? span : [span[1], span[0]];
-            const f = ch.axis === 'row' ? { ...first, r: na } : { ...first, c: na };
-            const g = ch.axis === 'row' ? { ...second, r: nb } : { ...second, c: nb };
-            out += `${prefix}${write(f)}:${write(g)}`;
-          }
+          const n = map.range(first, second);
+          out += n === null ? '#REF!' : `${prefix}${write(n[0])}:${write(n[1])}`;
         }
         i = end;
         continue;
@@ -141,17 +170,22 @@ const moveList = (xs: number[] | undefined, ch: StructureChange) => xs?.flatMap(
 
 /** Every string in an object (a chart, a canvas) that holds references, adjusted. */
 function adjustDeep<T>(value: T, own: string, target: string, ch: StructureChange): T {
+  return rewriteDeep(value, (f) => adjustReferences(f, own, target, ch));
+}
+
+/** Every string in an object (a chart, a canvas) passed through `fix` as a formula; ids are kept. */
+export function rewriteDeep<T>(value: T, fix: (formula: string) => string): T {
   if (typeof value === 'string') {
     // Only strings that mention a cell can change; formulas keep their "=".
     if (!/[A-Za-z]\$?\d/.test(value)) return value;
     const asFormula = value.startsWith('=') ? value : `=${value}`;
-    const out = adjustReferences(asFormula, own, target, ch);
+    const out = fix(asFormula);
     return (value.startsWith('=') ? out : out.slice(1)) as T;
   }
-  if (Array.isArray(value)) return value.map((v) => adjustDeep(v, own, target, ch)) as T;
+  if (Array.isArray(value)) return value.map((v) => rewriteDeep(v, fix)) as T;
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = k === 'id' ? v : adjustDeep(v, own, target, ch);
+    for (const [k, v] of Object.entries(value)) out[k] = k === 'id' ? v : rewriteDeep(v, fix);
     return out as T;
   }
   return value;

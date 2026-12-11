@@ -9,6 +9,9 @@ import type { SheetImage } from '../model/images';
 import { switchMode, type Exercise } from '../model/exercise';
 import { valueWithUnit } from '../units/units';
 import { applyStructure, type StructureChange } from '../model/structure';
+import { moveBlock, type BlockMove } from '../model/moveBlock';
+import { applyBorders, clearFormats, copyFormats, type BorderKind } from '../model/cellFormats';
+import type { BorderSide } from '../model/types';
 import type { SliderSpec } from '../model/slider';
 
 export type Edit =
@@ -47,6 +50,14 @@ export type Edit =
   | { type: 'exerciseMode'; sheetId: string; on: boolean }
   /** Insert or delete rows or columns; every reference in the book follows (see model/structure.ts). */
   | ({ type: 'structure' } & StructureChange)
+  /** Dragging a block by its border: the cells move and the formulas that pointed at them follow. */
+  | ({ type: 'moveBlock' } & BlockMove)
+  /** Borders of a block (the Bordes menu); 'none' takes them off. */
+  | { type: 'borders'; sheetId: string; rect: Rect; kind: BorderKind; side?: BorderSide }
+  /** Takes the formats off a block and keeps the values. */
+  | { type: 'clearFormat'; sheetId: string; rect: Rect }
+  /** Format painter: the formats of `src` (on sheet `fromSheet`) onto `rect`. */
+  | { type: 'copyFormat'; sheetId: string; rect: Rect; fromSheet: string; src: Rect }
   /** Makes a cell a slider (or plain again, with null). */
   | { type: 'slider'; sheetId: string; key: string; spec: SliderSpec | null };
 
@@ -234,6 +245,17 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       });
     case 'structure':
       return applyStructure(wb, edit);
+    case 'moveBlock':
+      return moveBlock(wb, edit);
+    case 'borders':
+      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, cells: applyBorders(s.cells, edit.rect, edit.kind, edit.side) }));
+    case 'clearFormat':
+      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, cells: clearFormats(s.cells, edit.rect) }));
+    case 'copyFormat': {
+      const from = wb.sheets.find((s) => s.id === edit.fromSheet);
+      if (!from) return wb;
+      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, cells: copyFormats(from.cells, edit.src, s.cells, edit.rect) }));
+    }
     case 'slider':
       return updateSheet(wb, edit.sheetId, (s) => {
         const prev = s.cells[edit.key] ?? { raw: '' };

@@ -77,3 +77,40 @@ test('a protected group can be moved by inserting before it, not split', async (
   expect([await shown(page, 'A3'), await shown(page, 'A4')]).toEqual(['5', '6']);
   expect(problems).toEqual([]);
 });
+
+test('dragging the border of a selection moves the block; formulas that use it follow', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await type(page, 'A1', '2');
+  await type(page, 'B1', '=A1*10');
+  await type(page, 'D1', '=SUM(A1:B1)');
+  await cell(page, 'A1').click();
+  await cell(page, 'B1').click({ modifiers: ['Shift'] });
+  // Grab the top border over A1 and drop it two rows down, over A3.
+  const edge = (await page.locator('.move-top').boundingBox())!;
+  const a3 = (await cell(page, 'A3').boundingBox())!;
+  await page.mouse.move(edge.x + 20, edge.y + edge.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a3.x + 20, a3.y + a3.height / 2, { steps: 8 });
+  await expect(page.locator('.move-outline')).toBeVisible();
+  await page.mouse.up();
+  await expect(cell(page, 'A1')).toHaveText('');
+  expect(await shown(page, 'A3')).toBe('2');
+  expect(await shown(page, 'B3')).toBe('20');
+  expect(await shown(page, 'D1')).toBe('22');
+  await cell(page, 'D1').click();
+  await expect(page.locator('.formula input').first()).toHaveValue(/^=SUMA?\(A3:B3\)$/);
+  // Dropping over cells with data asks first.
+  await cell(page, 'A3').click();
+  await cell(page, 'B3').click({ modifiers: ['Shift'] });
+  const edge2 = (await page.locator('.move-top').boundingBox())!;
+  const d1 = (await cell(page, 'C1').boundingBox())!;
+  await page.mouse.move(edge2.x + 20, edge2.y + edge2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(d1.x + 20, d1.y + d1.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByRole('alertdialog')).toContainText('Se van a reemplazar la celda D1');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar' }).click();
+  expect(await shown(page, 'A3')).toBe('2');
+  expect(problems).toEqual([]);
+});

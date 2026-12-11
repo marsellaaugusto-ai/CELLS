@@ -3,16 +3,24 @@
 // which is where typing goes and what the formula bar shows. The active cell is the anchor
 // unless Tab or Enter moved it through the block (data entry in a selected block).
 
-import { rectOf, type Pos } from '../model/address';
+import { rectOf, type Pos, type Rect } from '../model/address';
 
 export interface Selection {
   anchor: Pos;
   focus: Pos;
   /** The active cell when it isn't the anchor (moved by Tab / Enter inside the block). */
   active?: Pos;
+  /** Other blocks kept with Ctrl + click (Excel's multiple selection); the block above is the current one. */
+  more?: Rect[];
 }
 
 export const activeOf = (s: Selection): Pos => s.active ?? s.anchor;
+
+/** Every block selected: the extra ones (Ctrl + click) and the current one, last. */
+export const blocksOf = (s: Selection): Rect[] => [...(s.more ?? []), rectOf(s.anchor, s.focus)];
+
+/** Ctrl + click on `p`: the current block is kept and a new one starts at `p`. */
+export const addBlock = (s: Selection, p: Pos): Selection => ({ anchor: p, focus: p, more: [...(s.more ?? []), rectOf(s.anchor, s.focus)] });
 
 export type Step = 'down' | 'up' | 'right' | 'left';
 
