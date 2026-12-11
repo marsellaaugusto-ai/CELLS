@@ -4,6 +4,7 @@ import { parseKey, toKey } from '../model/address';
 import { mergedBorder } from '../model/merge';
 import type { BorderSide, BorderStyle, Cell, CellFormat, Range, RichRun, Sheet, SheetLayout, Tint, Value, Workbook } from '../model/types';
 import { isError, newId, SHEET_LIMITS } from '../model/types';
+import { fromQuoteNote, quoteNote, usesQuote } from '../quotes/excel';
 import { parseLiteral } from '../engine/evaluate';
 import { DEFAULT_ITERATION } from '../engine/iterate';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
@@ -368,7 +369,11 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
 
         const note = xc.note;
         const noteText = typeof note === 'string' ? note : (note?.texts ?? []).map((t) => t.text).join('');
-        if (noteText) {
+        const quoted = noteText ? fromQuoteNote(noteText) : null;
+        if (quoted) {
+          cell.raw = quoted.raw;
+          if (quoted.note) cell.note = quoted.note;
+        } else if (noteText) {
           cell.note = noteText;
           counts.notes++;
         }
@@ -586,9 +591,12 @@ function richRunTo(r: RichRun): ExcelJSNs.RichText {
   return Object.keys(font).length ? { text: r.text, font } : { text: r.text };
 }
 
+const EXCEL_ERRORS = new Set(['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#SPILL!', '#CALC!', '#GETTING_DATA']);
+
 function toExcelValue(v: Value): unknown {
   if (v === null) return null;
-  if (isError(v)) return { error: v.error };
+  // Excel only knows its own errors: one of Cells' (#CARGANDO, #CIRC!) goes as #N/A.
+  if (isError(v)) return { error: EXCEL_ERRORS.has(v.error) ? v.error : '#N/A' };
   return v;
 }
 
@@ -660,7 +668,8 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
       const xc = ws.getCell(key);
       const raw = cell.raw;
       const external = /\[\d+\]/.test(raw);
-      if (raw.length > 1 && raw.startsWith('=') && external) {
+      const quote = usesQuote(raw);
+      if (quote || (raw.length > 1 && raw.startsWith('=') && external)) {
         // The linked file isn't part of the export, so Excel couldn't follow the formula: keep its value.
         xc.value = toExcelValue(computed[key] ?? null) as ExcelJSNs.CellValue;
       } else if (raw.length > 1 && raw.startsWith('=')) {
@@ -672,7 +681,8 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
         const v = parseLiteral(raw);
         xc.value = cell.link ? { text: String(v), hyperlink: cell.link } : (v as ExcelJSNs.CellValue);
       }
-      if (cell.note) xc.note = cell.note;
+      if (quote) xc.note = quoteNote(raw, cell.note);
+      else if (cell.note) xc.note = cell.note;
       if (cell.validation) {
         xc.dataValidation = (cell.validation.excel as ExcelJSNs.DataValidation) ?? {
           type: 'list', allowBlank: true, formulae: [`"${(cell.validation.list ?? []).join(',')}"`],

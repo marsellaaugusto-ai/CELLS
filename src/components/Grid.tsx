@@ -72,6 +72,8 @@ interface Props {
   values: Record<string, Value>;
   /** A1 keys showing a value Excel calculated because Cells can't run the formula yet. */
   approx: Set<string>;
+  /** Cells showing a value brought from outside (COTIZACION) → where it came from. */
+  outside?: Map<string, string>;
   sel: Selection;
   editing: { initial: string } | null;
   show: { colHeads: boolean; rowHeads: boolean; formulas: boolean; compact: boolean; spacing: Spacing };
@@ -125,7 +127,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay }: Props) {
+export function Grid({ sheet, values, approx, outside, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -705,6 +707,8 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 if ((inRect(rect, r, c) && !(rect.r0 === rect.r1 && rect.c0 === rect.c1 && !extra.length)) || inExtra(r, c)) cls.push('in-sel');
                 if (active) cls.push('active');
                 if (approx.has(key)) cls.push('approx');
+                const from = outside?.get(key);
+                if (from) cls.push('outside');
                 if (unitIssue) cls.push('unit-issue');
                 const sl = sliders?.[key];
                 // In a narrow column the play button would cover the number: played from the panel instead.
@@ -732,6 +736,7 @@ export function Grid({ sheet, values, approx, sel, editing, show, theme, actions
                 const title = [
                   isError(v) ? errorHelp(v.error) : '',
                   approx.has(key) ? 'Cells todavía no calcula esta fórmula: muestra el último resultado guardado por Excel o Google Sheets.' : '',
+                  from ?? '',
                   cell?.note ?? '',
                   cell?.link ? `${cell.link} (Ctrl+clic para abrir)` : '',
                   unitIssue ? `⚠ Unidades: ${unitIssue}` : '',
@@ -1055,6 +1060,7 @@ function errorHelp(code: string): string {
     case '#ERROR!': return 'No se pudo leer la fórmula';
     case '#SPILL!': return 'Desborde bloqueado: la fórmula devuelve una matriz y alguna celda donde tiene que escribirse no está vacía. Vaciala para ver la matriz.';
     case '#N/A': return 'No disponible (por ejemplo, matrices de tamaños distintos)';
+    case '#CARGANDO': return 'Trayendo el valor de internet (COTIZACION)';
     default: return code;
   }
 }

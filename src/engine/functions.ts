@@ -7,6 +7,7 @@ import { FINANCIAL_FUNCTIONS } from './financial';
 import { MORE_FINANCIAL_FUNCTIONS } from './financialMore';
 import { BOND_FUNCTIONS } from './bonds';
 import { DATA_FUNCTIONS } from './dataFunctions';
+import { QUOTE_FUNCTIONS } from '../quotes/quoteFunction';
 import { MATRIX_FUNCTIONS } from './matrixFunctions';
 import { COMPLEX_FUNCTIONS } from './complexFunctions';
 import { maxOf, minOf } from '../model/extremes';
@@ -484,4 +485,5 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   ...NUMBER_THEORY_FUNCTIONS,
   ...MATRIX_FUNCTIONS,
   ...COMPLEX_FUNCTIONS,
+  ...QUOTE_FUNCTIONS,
 };

@@ -79,6 +79,8 @@ import { useSliders, withOverrides } from './components/useSliders';
 import { sliderFor } from './components/SlidersCard';
 import { ExplorePanel } from './components/ExplorePanel';
 import { TeachPanel } from './components/TeachPanel';
+import { useQuotes } from './quotes/useQuotes';
+import { outsideCells } from './quotes/describe';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -526,6 +528,9 @@ export default function App() {
     return ev;
   }, [calcWb, recalcTick]);
   sliders.watch(evaluation);
+  // COTIZACION: brings the dollar, inflation… the formulas ask for (see quotes/).
+  const quotes = useQuotes(book, wb, evaluation.quotes, ready);
+  const outside = useMemo(() => outsideCells(evaluation.quotes, wb.quotes, sheet.id), [evaluation.quotes, wb.quotes, sheet.id]);
   // A loop that didn't settle within one recalculation goes on by itself (a few rounds after each
   // change), as Excel does while you let it finish; the status bar says it's still iterating.
   const autoRounds = useRef(0);
@@ -819,6 +824,8 @@ export default function App() {
   const images = sheet.layout?.images ?? [];
 
   const panelProps: PanelProps = {
+    quotes,
+    putActive: (raw) => edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw }),
     wb,
     sheet,
     values,
@@ -1212,6 +1219,7 @@ export default function App() {
             theme={theme}
             actions={actions}
             approx={approx}
+            outside={outside}
             peers={peerMarks}
             baseFont={show.cellFont ? { name: show.cellFont, size: wb.defaultFont?.size ?? 11 } : wb.defaultFont}
             onCopy={onCopy}

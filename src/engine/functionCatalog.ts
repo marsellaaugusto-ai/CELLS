@@ -170,6 +170,12 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
     ],
   },
   {
+    title: 'Datos de afuera',
+    items: [
+      { name: 'COTIZACION', help: 'Dólar, euro, inflación o riesgo país desde internet: =COTIZACION("dolar"; "blue"); con fecha, el de ese día. Datos → Fuentes muestra de dónde vino cada valor' },
+    ],
+  },
+  {
     title: 'Datos, estadística e interpolación',
     items: [
       { name: 'FILTRAR', help: 'Las filas que cumplen una condición: =FILTRAR(A2:C20; B2:B20>100). Se desborda' },
@@ -214,6 +220,7 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
  * Functions not listed here are still suggested, without their arguments.
  */
 export const SIGNATURES: Record<string, string> = {
+  COTIZACION: 'tipo; [casa]; [lado]; [fecha]',
   PAGO: 'tasa; períodos; monto; [valor_final]; [tipo]',
   PAGOINT: 'tasa; período; períodos; monto; [valor_final]; [tipo]',
   PAGOPRIN: 'tasa; período; períodos; monto; [valor_final]; [tipo]',

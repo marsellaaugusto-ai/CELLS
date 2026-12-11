@@ -4,6 +4,7 @@ import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { translateFormula } from './translate';
 import { EXTRA_FUNCTIONS } from './functions';
+import { quoteCell, withQuotes } from '../quotes/scope';
 import { compileCell, DEFAULT_ITERATION, iterate, splitLoops, type IterationReport, type LoopCell } from './iterate';
 import { enableArrayOperators, keepReferencedErrors } from './arrayOps';
 import { asMatrix, MAX_SPILL_CELLS, sameSpills, spillKeys, spillTargets, spillTouches, type SpillArea, type Spills } from './spill';
@@ -39,6 +40,8 @@ export interface Evaluation {
   iteration?: IterationReport;
   /** Matrices that spilled into the cells beside their formula (see spill.ts). */
   spills: Spills;
+  /** Values from outside that COTIZACION asked for (key → the cells asking; see quotes/). */
+  quotes?: Map<string, Set<string>>;
 }
 
 export function parseLiteral(raw: string): Value {
@@ -117,12 +120,15 @@ export function parseRef(text: string): Ref | null {
  * them (in practice: never, or once more).
  */
 export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation {
-  let known: Spills = {};
-  for (let pass = 0; ; pass++) {
-    const ev = evaluateOnce(wb, previous, known);
-    if (pass === 2 || sameSpills(ev.spills, known)) return ev;
-    known = ev.spills;
-  }
+  const { result, asked } = withQuotes(wb.quotes, () => {
+    let known: Spills = {};
+    for (let pass = 0; ; pass++) {
+      const ev = evaluateOnce(wb, previous, known);
+      if (pass === 2 || sameSpills(ev.spills, known)) return ev;
+      known = ev.spills;
+    }
+  });
+  return asked.size ? { ...result, quotes: asked } : result;
 }
 
 function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spills): Evaluation {
@@ -212,6 +218,7 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
   function evalOne(sheet: Sheet, key: string): Value {
     const cell = sheet.cells[key];
     const id = nodeId(sheet, key);
+    quoteCell(id);
     // References to other files ("[1]Hoja!A1") can't be followed: use Excel's last value.
     if (/\[\d+\]/.test(cell.raw) && cell.cached !== undefined) {
       approx.add(id);

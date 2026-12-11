@@ -10,6 +10,8 @@ import { applyEdit, type Edit } from '../state/workbook';
 
 /** Origin of changes that came from another person; they are not sent back out or undone. */
 export const REMOTE = Symbol('remote');
+/** Changes the app makes by itself (values brought from outside): saved and shared, not undone. */
+const BACKGROUND = Symbol('background');
 
 type YSheet = Y.Map<unknown>;
 
@@ -51,7 +53,7 @@ function sheetFromY(y: YSheet): Sheet {
  * The book-wide settings, each kept whole under its own key of the document's meta map. Any new
  * optional field of Workbook that is not a sheet goes here, or its edits are lost.
  */
-const BOOK_SETTINGS = ['names', 'defaultFont', 'vars', 'calc'] as const satisfies readonly (keyof Workbook)[];
+const BOOK_SETTINGS = ['names', 'defaultFont', 'vars', 'calc', 'quotes', 'quoteSettings'] as const satisfies readonly (keyof Workbook)[];
 
 export function workbookFromDoc(doc: Y.Doc): Workbook {
   const meta = doc.getMap<unknown>('meta');
@@ -158,13 +160,22 @@ export class Book {
   };
 
   edit(e: Edit) {
+    this.write(e, this);
+  }
+
+  /** An edit the app makes by itself (a value brought from outside): Deshacer doesn't take it back. */
+  background(e: Edit) {
+    this.write(e, BACKGROUND);
+  }
+
+  private write(e: Edit, origin: unknown) {
     const before = this.snap;
     const after = applyEdit(before, e);
     if (after === before) return;
     this.doc.transact(() => {
       writeDiff(this.doc, before, after);
       this.doc.getMap<unknown>('meta').set('updatedAt', new Date().toISOString());
-    }, this);
+    }, origin);
   }
 
   /**
@@ -184,9 +195,9 @@ export class Book {
     this.undoManager.redo();
   }
 
-  /** True for changes made here (edits, undo, redo), false for ones received from others. */
+  /** True for changes made here (edits, undo, redo, values brought), false for ones received from others. */
   isLocal(origin: unknown) {
-    return origin === this || origin === this.undoManager;
+    return origin === this || origin === this.undoManager || origin === BACKGROUND;
   }
 
   encode() {

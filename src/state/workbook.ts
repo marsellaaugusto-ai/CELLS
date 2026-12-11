@@ -13,6 +13,7 @@ import { moveBlock, type BlockMove } from '../model/moveBlock';
 import { applyBorders, clearFormats, copyFormats, type BorderKind } from '../model/cellFormats';
 import type { BorderSide } from '../model/types';
 import type { SliderSpec } from '../model/slider';
+import type { QuoteValue } from '../quotes/catalog';
 
 export type Edit =
   | { type: 'setCell'; sheetId: string; key: string; raw: string }
@@ -42,6 +43,9 @@ export type Edit =
   | { type: 'setVar'; id: string; def: { symbol: string; label?: string } | null }
   /** Iterative calculation settings (formulas that depend on themselves). */
   | { type: 'setCalc'; patch: NonNullable<Workbook['calc']> }
+  /** Values brought from outside (null removes one); see quotes/. */
+  | { type: 'quotes'; patch: Record<string, QuoteValue | null> }
+  | { type: 'quoteSettings'; patch: NonNullable<Workbook['quoteSettings']> }
   /** Back to an earlier version (from the history): its sheets and settings, this book's id and name. */
   | { type: 'restore'; wb: Workbook }
   /** The sheet's exercise: its answers and options (null removes it). */
@@ -232,6 +236,13 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
     }
     case 'setCalc':
       return { ...wb, calc: { ...wb.calc, ...edit.patch } };
+    case 'quotes': {
+      const quotes = { ...wb.quotes };
+      for (const [k, v] of Object.entries(edit.patch)) if (v) quotes[k] = v; else delete quotes[k];
+      return { ...wb, quotes };
+    }
+    case 'quoteSettings':
+      return { ...wb, quoteSettings: { ...wb.quoteSettings, ...edit.patch } };
     case 'exercise':
       return updateSheet(wb, edit.sheetId, (s) => {
         const next = { ...s };

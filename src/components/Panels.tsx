@@ -1,4 +1,5 @@
 import { CleanDataCard } from './CleanDataCard';
+import { SourcesCard } from './SourcesCard';
 import { useEffect, useState } from 'react';
 import { FUNCTION_GROUPS } from '../engine/functionCatalog';
 import { rectLabel, rectKeys, type Rect } from '../model/address';
@@ -121,6 +122,10 @@ export interface PanelProps {
   members: string[];
   invite(email: string): Promise<void>;
   uninvite(email: string): Promise<void>;
+  /** Values brought from outside by COTIZACION (Datos → Fuentes). */
+  quotes: import('../quotes/useQuotes').QuotesState;
+  /** Writes into the active cell. */
+  putActive(raw: string): void;
 }
 
 export function ArchivoPanel(p: PanelProps) {
@@ -292,6 +297,7 @@ export function DatosPanel(p: PanelProps) {
         )}
       </Card>
       <IterationCard {...p} />
+      <SourcesCard wb={p.wb} asked={p.evaluation.quotes} quotes={p.quotes} activeKey={p.activeKey} edit={p.edit} put={p.putActive} goTo={p.goTo} />
       <Card title={`Ordenar ${rectLabel(p.rect)}`}>
         <div className="row">
           <button

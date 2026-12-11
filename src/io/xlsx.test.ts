@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
 import { evaluateWorkbook } from '../engine/evaluate';
 import { formatValue } from '../engine/format';
+import { newWorkbook } from '../model/types';
 import { calcSettings, formatWithUnit, readXlsx, unitFromFormat, writeXlsx } from './xlsx';
 import JSZip from 'jszip';
 
@@ -61,6 +62,25 @@ describe('readXlsx', () => {
     const { values, approx } = evaluateWorkbook(wb);
     expect(values[wb.sheets[0].id].A1).toBe('Tornillo');
     expect(approx.size).toBe(1);
+  });
+});
+
+describe('COTIZACION in Excel', () => {
+  it('goes as its value with a note that keeps the formula, and comes back as the formula', async () => {
+    const wb = newWorkbook();
+    const id = wb.sheets[0].id;
+    wb.sheets[0].cells.A1 = { raw: '=COTIZACION("dolar"; "blue")', note: 'Para el cierre' };
+    wb.sheets[0].cells.A2 = { raw: '=COTIZACION("euro")' };
+    const buf = await writeXlsx(wb, { [id]: { A1: 1670, A2: { error: '#CARGANDO' } } });
+    const x = new ExcelJS.Workbook();
+    await x.xlsx.load(buf);
+    const a1 = x.worksheets[0].getCell('A1');
+    expect(a1.value).toBe(1670);
+    expect(String(a1.note)).toMatch(/^=COTIZACION\("dolar"; "blue"\)\nValor traído/);
+    expect(x.worksheets[0].getCell('A2').value).toEqual({ error: '#N/A' });
+    const back = (await readXlsx(buf, 'cotizacion.xlsx')).wb.sheets[0].cells;
+    expect(back.A1).toMatchObject({ raw: '=COTIZACION("dolar"; "blue")', note: 'Para el cierre' });
+    expect(back.A2.raw).toBe('=COTIZACION("euro")');
   });
 });
 

@@ -1,3 +1,4 @@
+import type { QuoteValue } from '../quotes/catalog';
 export type NumFmt = 'general' | 'number2' | 'currency' | 'percent';
 export type Align = 'left' | 'center' | 'right' | 'justify' | 'distributed' | 'fill' | 'centerContinuous';
 export type Tint = 'none' | 'blue' | 'green' | 'teal' | 'orange' | 'yellow' | 'red' | 'purple';
@@ -139,6 +140,10 @@ export interface Workbook {
   vars?: Record<string, { symbol: string; label?: string }>;
   /** Iterative calculation for formulas that depend on themselves (on, 1000 sweeps, 0.001 by default). */
   calc?: { on?: boolean; maxIterations?: number; maxChange?: number };
+  /** Values COTIZACION brought from outside (dollar, inflation…), by request key (quotes/catalog.ts). */
+  quotes?: Record<string, QuoteValue>;
+  /** How often today's values are brought again, in minutes (15 by default; 0: only by hand). */
+  quoteSettings?: { every?: number };
 }
 
 export interface WorkbookSummary {
