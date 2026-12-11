@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { niceTicks, type ChartData, type ChartType } from '../model/charts';
 import { maxOf, minOf } from '../model/extremes';
+import { FinancePlot } from './FinancePlot';
 
 // One SVG chart for the sheet's charts and the Ecuación panel's function plot: columns, bars,
 // lines, areas, X-Y points and pies, with a legend, light grid, and the values on hover.
@@ -54,6 +55,13 @@ export function Plot({ kind, data, stacked, xLabel, yLabel, marker, fmt = fmtDef
   const M = { top: 14, right: 28, bottom: 40, left: kind === 'bar' ? Math.max(58, 16 + longest * 7) : 58 };
   const hasData = data.series.some((s) => s.values.some((v) => v !== null));
   if (!hasData) return <div ref={box} className="plot"><p className="empty">{empty ?? 'No hay números para graficar en estos datos.'}</p></div>;
+
+  if (kind === 'waterfall' || kind === 'cashflow')
+    return (
+      <div ref={box} className="plot">
+        <FinancePlot kind={kind} data={data} width={width} height={height} fmt={fmt} />
+      </div>
+    );
 
   const legendItems = kind === 'pie' ? data.categories.slice(0, 8).concat(n > 8 ? ['Otros'] : []) : data.series.map((s) => s.name);
   const legend = (kind === 'pie' || data.series.length > 1) && (

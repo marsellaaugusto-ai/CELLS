@@ -66,3 +66,18 @@ export async function press(page: Page, target: Locator) {
   await page.waitForTimeout(60);
   await page.mouse.up();
 }
+
+/** Opens the right panel on a tab of its rail ('2D', 'Lienzos' or '3D'), if it isn't already. */
+export async function dockTab(page: Page, name: '2D' | 'Lienzos' | '3D') {
+  const btn = page.locator('.right-rail .rail-btn', { hasText: name });
+  if ((await btn.getAttribute('aria-current')) !== 'page') await btn.click();
+  await expect(page.locator('.dock-panel')).toBeVisible();
+}
+
+/** Shows a canvas of the sheet in the right panel, by its title. */
+export async function openCanvas(page: Page, title: string) {
+  await dockTab(page, 'Lienzos');
+  const pick = page.locator('.dock-picks').getByRole('tab', { name: title });
+  if (await pick.count()) await pick.first().click();
+  await expect(page.locator('.dock-panel .cv-head .cv-title', { hasText: title })).toBeVisible();
+}

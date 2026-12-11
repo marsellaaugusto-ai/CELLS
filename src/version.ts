@@ -10,6 +10,7 @@ export interface Release {
 }
 
 export const CHANGES: Release[] = [
+  { version: '2.8', date: '2026-12-11', what: 'Panel derecho con los gráficos 2D, los lienzos y las vistas 3D, que se colapsa como el izquierdo. «A la hoja»: gráficos, lienzos, vistas 3D y el esquema quedan en la hoja como imágenes y viajan a Excel. Finanzas: más de 30 funciones (bonos y letras, TIRM, DVS, RECUPERO, INDICE.RENTABILIDAD, TASA.REAL…), gráficos de cascada y de flujo de fondos, tabla de sensibilidad (Explorar) y el ejemplo «Finanzas».' },
   { version: '2.7', date: '2026-12-08', what: 'Zeta de Riemann: funciones ZETA, L.DIRICHLET, Z.HARDY e IM.GAMMA; relieve 3D de una f(z) compleja (altura ln|f|, color el argumento). Lienzos de espacios vectoriales: combinación lineal, cambio de base, núcleo e imagen, de I a A, autovectores y Gram–Schmidt paso a paso. Ejemplos «Zeta de Riemann» y «Espacios vectoriales».' },
   { version: '2.6', date: '2026-12-08', what: 'Vista 3D (Explorar): superficies z = f(x, y) y paramétricas, el relieve de un bloque de la hoja, nubes de puntos con hasta seis variables (el tiempo en un deslizador) y barras 3D con mapa de calor; se giran y se acercan con el mouse y siguen a la hoja. Ejemplo nuevo «Vistas en 3D».' },
   { version: '2.5', date: '2026-12-07', what: 'Los paneles en el orden del trabajo, con una línea que dice para qué es cada uno; paneles nuevos Explorar (deslizadores, buscar objetivo) y Enseñar (grupos, ejercicios); una bienvenida la primera vez; ejemplos con números más grandes.' },

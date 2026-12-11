@@ -6,6 +6,7 @@ import { EXAMPLES } from './index';
 import { trussBridge } from './truss';
 import { heatPlate } from './heat';
 import { lidCavity } from './flow';
+import { finance } from './finance';
 
 describe('examples', () => {
   for (const ex of EXAMPLES)
@@ -28,6 +29,16 @@ describe('examples', () => {
         expect(clash).toEqual([]);
       }
     }
+  });
+
+  it('finance: the project\'s NPV and IRR agree, the loan pays off and the bond prices at its yield', () => {
+    const wb = finance();
+    const ev = evaluateWorkbook(wb);
+    const [p, l, b] = wb.sheets.map((s) => ev.values[s.id]);
+    expect(p.G11 as number).toBeCloseTo(p.D17 as number, 6);
+    expect(p.G12 as number).toBeGreaterThan(0.12);
+    expect(l.E21 as number).toBeCloseTo(0, 4);
+    expect(b.C12 as number).toBeCloseTo(0.065, 8);
   });
 
   it('the truss: pulled bottom chord, squashed top chord, ±141 kN diagonals', () => {

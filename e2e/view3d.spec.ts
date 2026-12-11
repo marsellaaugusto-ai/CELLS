@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { cell, openApp, openExample, rail, type } from './helpers';
 
-// The 3D views: made from the Explorar panel with the mouse, drawn with WebGL, following the
+// The 3D views: made from the Gráficos panel with the mouse, drawn with WebGL, following the
 // sheet (a cell typed, a slider played).
 
 test('a surface that reads a cell follows it, and the view turns with the mouse', async ({ page }) => {
   const problems = await openApp(page);
   await type(page, 'A1', '2');
-  await rail(page, 'Explorar');
+  await rail(page, 'Gráficos');
   await page.getByRole('button', { name: '+ Superficie z = f(x, y)' }).click();
   const view = page.getByRole('figure', { name: /Superficie z = f\(x, y\) 1/ });
   await expect(view.locator('canvas')).toBeVisible({ timeout: 15_000 });
@@ -43,7 +43,7 @@ test('the 3D example: six variables with the time on a slider, and bars from a b
   await expect(cloud.locator('.v3-legend')).not.toContainText('puntos (hasta');
   await type(page, 'B6', '1');
   await expect(cloud.locator('.v3-legend')).toContainText('11 de 61 puntos');
-  await rail(page, 'Explorar');
+  await rail(page, 'Gráficos');
   await page.locator('.list-item', { hasText: 'Ventas' }).getByRole('button', { name: 'Abrir' }).click();
   const bars = page.getByRole('figure', { name: 'Ventas por región y mes' });
   await expect(bars.locator('.v3-legend')).toContainText('6 columnas × 4 filas');
@@ -59,7 +59,7 @@ test('a relief of a block chosen by dragging over it', async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(b.x + 5, b.y + 5, { steps: 5 });
   await page.mouse.up();
-  await rail(page, 'Explorar');
+  await rail(page, 'Gráficos');
   await page.getByRole('button', { name: '+ Barras 3D' }).click();
   const view = page.getByRole('figure', { name: /Barras 3D 1/ });
   await expect(view.locator('.v3-legend')).toContainText('5 columnas × 5 filas');

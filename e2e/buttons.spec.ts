@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, openExample, press } from './helpers';
+import { openApp, openCanvas, openExample, press } from './helpers';
 
 // "I pressed it and nothing happened": a field that saves when it loses focus used to redraw the
 // page between the press and the release of the next button, which moved away and lost its click.
@@ -8,7 +8,7 @@ import { openApp, openExample, press } from './helpers';
 test('a button pressed right after typing in a canvas field gets its click', async ({ page }) => {
   const problems = await openApp(page);
   await openExample(page, 'Suma, producto, módulo');
-  await page.locator('.tabs button.canvas-tab', { hasText: 'z ↦ z²' }).click();
+  await openCanvas(page, 'z ↦ z²');
   const layers = page.locator('.cv-layer');
   const add = page.locator('.cv-add').getByRole('button', { name: 'Agregar capa' });
   await expect(layers).toHaveCount(1);
@@ -28,9 +28,9 @@ test('renaming a sheet, then pressing another tab', async ({ page }) => {
   await openExample(page, 'Suma, producto, módulo');
   await page.locator('.tabs button.tab').first().dblclick();
   await page.locator('.tab-input').fill('Un nombre de hoja bastante más largo');
-  await press(page, page.locator('.tabs button.canvas-tab').first());
+  await press(page, page.locator('.right-rail .rail-btn', { hasText: '2D' }));
   await expect(page.locator('.tabs button.tab').first()).toHaveText('Un nombre de hoja bastante más largo');
-  await expect(page.locator('.cv-tab')).toBeVisible();
+  await expect(page.locator('.dock-panel[aria-label="Panel Gráficos de la hoja"]')).toBeVisible();
   // Escape drops a rename.
   await page.locator('.tabs button.tab').first().dblclick();
   await page.locator('.tab-input').fill('NO');
@@ -42,7 +42,7 @@ test('renaming a sheet, then pressing another tab', async ({ page }) => {
 test('questions are asked by the app, not by the browser', async ({ page }) => {
   const problems = await openApp(page);
   await openExample(page, 'Suma, producto, módulo');
-  await page.locator('.tabs button.canvas-tab', { hasText: 'z ↦ z²' }).click();
+  await openCanvas(page, 'z ↦ z²');
   const write = page.getByRole('button', { name: 'Escribir los resultados en la hoja' });
   await write.click();
   const question = page.getByRole('alertdialog');
@@ -64,7 +64,7 @@ test('every button in the side panels can be pressed', async ({ page }) => {
   const skip = /borrar|eliminar|nuevo|libro|salir|sesión|descargar|exportar|xlsx|csv|json|png|pdf|abrir|imprimir|invitar|quitar|conectar|enviar|entrar|cerrar|deshacer|rehacer|cancelar|ocultar|»|«|×/i;
   for (const panel of ['Datos', 'Explorar', 'Formato', 'Fórmulas', 'Gráficos', 'Ecuación', 'Enseñar', 'Vista']) {
     await page.locator('button.rail-btn', { hasText: panel }).first().click();
-    const buttons = page.locator('aside.panel button:visible');
+    const buttons = page.locator('aside.panel:not(.dock-panel) button:visible');
     const n = await buttons.count();
     for (let i = 0; i < n; i++) {
       const b = buttons.nth(i);
@@ -75,7 +75,7 @@ test('every button in the side panels can be pressed', async ({ page }) => {
       await b.click({ timeout: 3000 });
       const q = page.getByRole('alertdialog');
       if (await q.count()) await q.getByRole('button', { name: 'Cancelar' }).click();
-      if (!(await page.locator('aside.panel').count())) await page.locator('button.rail-btn', { hasText: panel }).first().click();
+      if (!(await page.locator('aside.panel:not(.dock-panel)').count())) await page.locator('button.rail-btn', { hasText: panel }).first().click();
     }
   }
   expect(problems).toEqual([]);

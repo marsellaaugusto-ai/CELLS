@@ -4,7 +4,7 @@ import type { Value } from './types';
 // Charts placed on a sheet, as in Excel and Google Sheets: a range of data and how to draw it.
 // They live in the sheet's layout, so they are saved and shared with the book.
 
-export type ChartType = 'column' | 'bar' | 'line' | 'area' | 'scatter' | 'pie';
+export type ChartType = 'column' | 'bar' | 'line' | 'area' | 'scatter' | 'pie' | 'waterfall' | 'cashflow';
 
 export interface ChartSpec {
   id: string;
@@ -25,6 +25,8 @@ export const CHART_TYPES: { id: ChartType; label: string }[] = [
   { id: 'area', label: 'Área' },
   { id: 'scatter', label: 'Dispersión (X-Y)' },
   { id: 'pie', label: 'Torta' },
+  { id: 'waterfall', label: 'Cascada' },
+  { id: 'cashflow', label: 'Flujo de fondos' },
 ];
 
 export function parseRange(text: string): Rect | null {

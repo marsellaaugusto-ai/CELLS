@@ -4,6 +4,8 @@
 
 import { NUMBER_THEORY_FUNCTIONS } from './numberTheory';
 import { FINANCIAL_FUNCTIONS } from './financial';
+import { MORE_FINANCIAL_FUNCTIONS } from './financialMore';
+import { BOND_FUNCTIONS } from './bonds';
 import { DATA_FUNCTIONS } from './dataFunctions';
 import { MATRIX_FUNCTIONS } from './matrixFunctions';
 import { COMPLEX_FUNCTIONS } from './complexFunctions';
@@ -476,6 +478,8 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     return v;
   },
   ...FINANCIAL_FUNCTIONS,
+  ...MORE_FINANCIAL_FUNCTIONS,
+  ...BOND_FUNCTIONS,
   ...DATA_FUNCTIONS,
   ...NUMBER_THEORY_FUNCTIONS,
   ...MATRIX_FUNCTIONS,

@@ -85,7 +85,7 @@ for (const v of VARIANTS) {
       await expect(page.locator('.formula .addr')).toHaveText('A1:B2');
       await panel(page, 'Gráficos');
       await tap(page, page.getByRole('button', { name: /Insertar gráfico con A1:B2/ }));
-      await expect(page.locator('.chart-tabs').first()).toBeVisible();
+      await expect(page.locator('[data-chart-id]').first()).toBeVisible();
 
       // Name the book from the header, and download it as Excel. (A name without accents: the test
       // browser drops accented download names, which a normal Chrome keeps.)

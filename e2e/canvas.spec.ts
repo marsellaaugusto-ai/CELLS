@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { cell, newBook, openApp, openExample, rail, shown, type } from './helpers';
+import { cell, dockTab, newBook, openApp, openCanvas, openExample, rail, shown, type } from './helpers';
 
 // The canvas: calculus sliders (preview, save on release, ▶, a parameter that is a cell) and a
 // map writing its results in the sheet.
@@ -10,7 +10,7 @@ test('calculus sliders preview, save on release and write their cell', async ({ 
   await type(page, 'B1', '0.5');
   await rail(page, 'Gráficos');
   await page.getByRole('button', { name: 'Nuevo lienzo' }).click();
-  await page.locator('.cv-float').getByRole('button', { name: 'Capas y datos' }).click();
+  await expect(page.locator('.dock-panel .cv-layer').first()).toBeVisible();
   while (await page.getByLabel('Quitar la capa').count()) await page.getByLabel('Quitar la capa').first().click();
   await page.locator('.cv-add select').selectOption('secant');
   await page.locator('.cv-add').getByRole('button', { name: 'Agregar capa' }).click();
@@ -40,7 +40,7 @@ test('calculus sliders preview, save on release and write their cell', async ({ 
   const b2 = (await slider.boundingBox())!;
   await page.mouse.click(b2.x + b2.width * 0.95, b2.y + b2.height / 2);
   await expect(hField).toHaveValue('B1');
-  expect(Number(await shown(page, 'B1'))).toBeGreaterThan(1);
+  expect(Number((await shown(page, 'B1')).replace(',', '.'))).toBeGreaterThan(1);
   expect(problems).toEqual([]);
 });
 
@@ -48,11 +48,11 @@ test('the calculus example agrees with its sheet', async ({ page }) => {
   const problems = await openApp(page);
   await openExample(page, 'La secante que se vuelve');
   for (const tab of ['Sumas de Riemann', 'Taylor', 'Euler', 'Área polar']) {
-    await page.locator('.tabs button.canvas-tab', { hasText: tab }).click();
-    await expect(page.locator('.cv-tab .cv-facts').first()).toBeVisible();
+    await openCanvas(page, tab);
+    await expect(page.locator('.dock-panel .cv-facts').first()).toBeVisible();
   }
-  await page.locator('.tabs button.canvas-tab', { hasText: 'Euler' }).click();
-  await expect(page.locator('.cv-tab .cv-facts').first()).toContainText('y(3) = 2,027');
+  await openCanvas(page, 'Euler');
+  await expect(page.locator('.dock-panel .cv-facts').first()).toContainText('y(3) = 2,027');
   expect(problems).toEqual([]);
 });
 
@@ -64,7 +64,6 @@ test('a map writes where each point lands', async ({ page }) => {
   await cell(page, 'D3').click({ modifiers: ['Shift'] });
   await rail(page, 'Gráficos');
   await page.getByRole('button', { name: 'Nuevo lienzo' }).click();
-  await page.locator('.cv-float').getByRole('button', { name: 'Capas y datos' }).click();
   await page.locator('.cv-add select').selectOption('map');
   await page.locator('.cv-add').getByRole('button', { name: 'Agregar capa' }).click();
   await page.getByRole('button', { name: 'Escribir los resultados en la hoja' }).click();
@@ -81,21 +80,23 @@ test('linear algebra II: Gauss one step at a time, and each canvas reads its she
   await expect(cell(page, 'B11')).toHaveText('F₂ ← F₂ + (3/2)·F₁');
   await expect(cell(page, 'H5')).toHaveText('Matriz inicial');
 
-  // Each sheet with a card canvas draws it without errors.
+  // Each sheet with a canvas draws it without errors.
   for (const name of ['Descomposiciones', 'Mínimos cuadrados', 'Vectores']) {
     await page.locator('.tabs .tab', { hasText: name }).first().click();
-    await expect(page.locator('.cv-cards svg[aria-label="Lienzo de funciones"]'), name).toBeVisible();
-    await expect(page.locator('.cv-cards .cv-error'), name).toHaveCount(0);
+    await dockTab(page, 'Lienzos');
+    await expect(page.locator('.dock-panel svg[aria-label="Lienzo de funciones"]').first(), name).toBeVisible();
+    await expect(page.locator('.dock-panel .cv-error'), name).toHaveCount(0);
   }
   // Least squares: raising the degree in the sheet changes the fit.
   await page.locator('.tabs .tab', { hasText: 'Mínimos cuadrados' }).first().click();
-  await page.locator('.cv-cards').getByRole('button', { name: 'Capas y datos' }).click();
-  await expect(page.locator('.cv-cards .cv-facts')).toContainText('Polinomio de grado 2');
+  await dockTab(page, 'Lienzos');
+  await expect(page.locator('.dock-panel .cv-facts')).toContainText('Polinomio de grado 2');
   await type(page, 'B17', '1');
-  await expect(page.locator('.cv-cards .cv-facts')).toContainText('Polinomio de grado 1');
+  await expect(page.locator('.dock-panel .cv-facts')).toContainText('Polinomio de grado 1');
 
   // Leslie: the population grows like the dominant eigenvalue.
-  await page.locator('.tabs button.canvas-tab', { hasText: 'Leslie' }).click();
-  await expect(page.locator('.cv-tab .cv-facts')).toContainText('tiende al autovalor dominante, 1,1785');
+  await page.locator('.tabs .tab', { hasText: 'Dinámica' }).first().click();
+  await openCanvas(page, 'Leslie');
+  await expect(page.locator('.dock-panel .cv-facts')).toContainText('tiende al autovalor dominante, 1,1785');
   expect(problems).toEqual([]);
 });

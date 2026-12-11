@@ -27,7 +27,7 @@ export const MODES: Mode[] = [
   { id: 'formulas', label: 'Fórmulas', about: 'Todas las funciones, por tema, y cómo escribirlas.', color: '#e8743b', strong: '#b0501e', tint: '#40261a', inkLight: '#a84b1b', tintLight: '#fde4d6' },
   { id: 'datos', label: 'Datos', about: 'Recalcular, cálculo iterativo, ordenar y fijar filas o columnas.', color: '#5cc26a', strong: '#2f8f3a', tint: '#1f3a27', inkLight: '#2b7a35', tintLight: '#dcf0de' },
   { id: 'ecuacion', label: 'Ecuación', about: 'Revisar: el esquema de variables y fórmulas, y qué alimenta a qué.', color: '#ef7fb0', strong: '#a33d6e', tint: '#3b1f2e', inkLight: '#9c2f62', tintLight: '#fbe1ec' },
-  { id: 'explorar', label: 'Explorar', about: 'Mover los datos y ver qué pasa: deslizadores y buscar objetivo.', color: '#b5d335', strong: '#66780f', tint: '#2f3517', inkLight: '#5a6a0c', tintLight: '#eef5d3' },
+  { id: 'explorar', label: 'Explorar', about: 'Mover los datos y ver qué pasa: deslizadores, buscar objetivo y tablas de sensibilidad.', color: '#b5d335', strong: '#66780f', tint: '#2f3517', inkLight: '#5a6a0c', tintLight: '#eef5d3' },
   { id: 'formato', label: 'Formato', about: 'Colores, bordes, números, unidades y combinar celdas.', color: '#2bb5c9', strong: '#1c7c8a', tint: '#163a40', inkLight: '#12707d', tintLight: '#d5f1f4' },
   { id: 'graficos', label: 'Gráficos', about: 'Gráficos 2D, lienzos de funciones y vistas 3D. Se ven en el panel de la derecha.', color: '#e9b326', strong: '#8a640b', tint: '#3d3217', inkLight: '#7d5a07', tintLight: '#fbf1cf' },
   { id: 'conectar', label: 'Conectar', about: 'Guardar en la nube, compartir y editar con otros.', color: '#a77de0', strong: '#6b44a8', tint: '#2e2440', inkLight: '#6440a0', tintLight: '#ece2f8' },

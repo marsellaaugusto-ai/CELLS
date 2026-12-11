@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { cell, openApp, openExample, rail, shown, type } from './helpers';
+import { cell, dockTab, openApp, openExample, rail, shown, type } from './helpers';
 
-// Riemann's ζ: the sheet's functions, the complex relief in 3D and a relief made from Explorar.
+// Riemann's ζ: the sheet's functions, the complex relief in 3D and a relief made from Gráficos.
 
 test('the zeta example: zeros on the sheet, the relief of ζ in 3D, Euler against the series', async ({ page }) => {
   const problems = await openApp(page);
   await openExample(page, 'producto de Euler');
   await expect(cell(page, 'B14')).toContainText('E-10');
+  await dockTab(page, '3D');
   const view = page.getByRole('figure', { name: 'ζ(s): altura ln|ζ|, color arg ζ' });
   await expect(view.locator('canvas')).toBeVisible({ timeout: 15_000 });
   await expect(view.locator('.v3-legend')).toContainText('Re z: -1 … 2');
@@ -18,10 +19,10 @@ test('the zeta example: zeros on the sheet, the relief of ζ in 3D, Euler agains
   expect(problems).toEqual([]);
 });
 
-test('a complex relief from Explorar reads f(z) and a cell', async ({ page }) => {
+test('a complex relief from Gráficos reads f(z) and a cell', async ({ page }) => {
   const problems = await openApp(page);
   await type(page, 'A1', '3');
-  await rail(page, 'Explorar');
+  await rail(page, 'Gráficos');
   await page.getByRole('button', { name: '+ Relieve de f(z) compleja' }).click();
   const view = page.getByRole('figure', { name: /Relieve de f\(z\) compleja 1/ });
   await expect(view.locator('canvas')).toBeVisible({ timeout: 15_000 });

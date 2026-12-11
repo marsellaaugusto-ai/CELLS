@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, rail } from './helpers';
+import { dockTab, openApp, rail } from './helpers';
 
 // Every example of the Guía opens, and so does each of its canvases, without errors.
 
@@ -17,11 +17,20 @@ test('every example opens with its canvases', async ({ page }) => {
     await examples.nth(i).getByRole('button', { name: 'Abrir' }).click();
     await before?.waitForElementState('hidden');
     await expect(page.locator('.tabs .tab').first()).toBeVisible();
-    const tabs = page.locator('.tabs button.canvas-tab');
-    for (let t = 0; t < (await tabs.count()); t++) {
-      await tabs.nth(t).click();
-      await expect(page.locator('.cv-tab svg[aria-label="Lienzo de funciones"]'), name).toBeVisible();
-      await expect(page.locator('.cv-tab .cv-error'), `${name}: ${await tabs.nth(t).innerText()}`).toHaveCount(0);
+    // Each sheet's canvases, one by one in the right panel.
+    const sheets = page.locator('.tabs button.tab:not([aria-label])');
+    for (let s = 0; s < (await sheets.count()); s++) {
+      await sheets.nth(s).click();
+      const count = page.locator('.right-rail .rail-btn', { hasText: 'Lienzos' }).locator('.rail-count');
+      if (!(await count.count())) continue;
+      await dockTab(page, 'Lienzos');
+      const picks = page.locator('.dock-picks [role=tab]');
+      const n = Math.max(1, await picks.count());
+      for (let t = 0; t < n; t++) {
+        if (await picks.count()) await picks.nth(t).click();
+        await expect(page.locator('.dock-panel svg[aria-label="Lienzo de funciones"]'), name).toBeVisible();
+        await expect(page.locator('.dock-panel .cv-error'), `${name}: lienzo ${t + 1}`).toHaveCount(0);
+      }
     }
     expect(problems, name).toEqual([]);
   }

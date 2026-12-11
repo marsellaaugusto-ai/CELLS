@@ -128,6 +128,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./space').then((m) => m.space3d()),
   },
   {
+    id: 'finanzas',
+    title: 'Finanzas',
+    subject: 'Finanzas',
+    about: 'Un proyecto con VAN, TIR, TIRM, recupero e índice de rentabilidad, su flujo de fondos y su cascada; un préstamo en sistema francés y un bono con precio, rendimiento y duración.',
+    build: () => import('./finance').then((m) => m.finance()),
+  },
+  {
     id: 'inventario',
     title: 'Inventario',
     subject: 'Planilla básica',
