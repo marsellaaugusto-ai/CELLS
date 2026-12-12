@@ -51,7 +51,7 @@ test('Autosuma, paste values and transpose', async ({ page, context }) => {
   await page.getByRole('button', { name: /^Autosuma/ }).click();
   expect(await shown(page, 'A4')).toBe('11');
   await cell(page, 'A4').click();
-  await expect(page.locator('.formula input')).toHaveValue(/^=(SUM|SUMA)\(A1:A3\)$/);
+  await expect(page.locator('.formula input:not(.addr)')).toHaveValue(/^=(SUM|SUMA)\(A1:A3\)$/);
 
   // Alt+= sums the row to the left.
   await type(page, 'B6', '4');
@@ -65,12 +65,12 @@ test('Autosuma, paste values and transpose', async ({ page, context }) => {
   await page.keyboard.press('Control+c');
   await menu(page, 'C1', 'Pegar solo valores');
   await cell(page, 'C1').click();
-  await expect(page.locator('.formula input')).toHaveValue('6');
+  await expect(page.locator('.formula input:not(.addr)')).toHaveValue('6');
   // Ctrl+Shift+V does the same.
   await cell(page, 'C2').click();
   await page.keyboard.press('Control+Shift+v');
   await cell(page, 'C2').click();
-  await expect(page.locator('.formula input')).toHaveValue('6');
+  await expect(page.locator('.formula input:not(.addr)')).toHaveValue('6');
 
   // A1:A2 transposed onto E1 → E1:F1.
   await select(page, 'A1', 'A2');

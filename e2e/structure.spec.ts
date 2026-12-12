@@ -30,7 +30,7 @@ test('insert and delete rows and columns from the right-click menu; formulas fol
 
   // A click on a row's number selects it; its menu deletes it.
   await page.getByRole('rowheader', { name: '2', exact: true }).click();
-  await expect(page.locator('.formula .addr')).toHaveText('A2:Z2');
+  await expect(page.locator('.formula .addr')).toHaveValue('2:2');
   await rightClick(page, page.getByRole('rowheader', { name: '2', exact: true }));
   await menuItem(page, 'Eliminar la fila 2').click();
   expect([await shown(page, 'A2'), await shown(page, 'A3')]).toEqual(['2', '3']);
@@ -99,7 +99,7 @@ test('dragging the border of a selection moves the block; formulas that use it f
   expect(await shown(page, 'B3')).toBe('20');
   expect(await shown(page, 'D1')).toBe('22');
   await cell(page, 'D1').click();
-  await expect(page.locator('.formula input').first()).toHaveValue(/^=SUMA?\(A3:B3\)$/);
+  await expect(page.locator('.formula input:not(.addr)').first()).toHaveValue(/^=SUMA?\(A3:B3\)$/);
   // Dropping over cells with data asks first.
   await cell(page, 'A3').click();
   await cell(page, 'B3').click({ modifiers: ['Shift'] });

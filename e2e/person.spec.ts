@@ -82,7 +82,7 @@ for (const v of VARIANTS) {
       await page.mouse.down();
       await page.mouse.move(b.x + 10, b.y + 10, { steps: 6 });
       await page.mouse.up();
-      await expect(page.locator('.formula .addr')).toHaveText('A1:B2');
+      await expect(page.locator('.formula .addr')).toHaveValue('A1:B2');
       await panel(page, 'Gráficos');
       await tap(page, page.getByRole('button', { name: /Insertar gráfico con A1:B2/ }));
       await expect(page.locator('[data-chart-id]').first()).toBeVisible();

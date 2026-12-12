@@ -267,6 +267,7 @@ button { cursor: pointer; }
   padding: 0 10px; font-family: var(--mono); font-size: 14px;
 }
 .formula input:focus { outline: 1px solid var(--accent); }
+.formula input.addr { flex: 0 0 auto; min-height: 0; field-sizing: content; min-width: 72px; max-width: 220px; font-size: 12px; padding: 8px 10px; text-overflow: ellipsis; }
 
 /* ---------- grid ---------- */
 .grid-scroll {
@@ -308,7 +309,7 @@ button { cursor: pointer; }
 .row-resize:hover { background: var(--accent); opacity: 0.6; border-radius: 3px; }
 body.resizing-rows { user-select: none; cursor: row-resize; }
 .row-head { left: 0; }
-.col-head.on, .row-head.on { color: var(--text); }
+.col-head.on, .row-head.on { color: var(--accent); background: var(--tile-sel); font-weight: 600; }
 
 .cell {
   border-radius: var(--radius);
@@ -325,6 +326,9 @@ body.resizing-rows { user-select: none; cursor: row-resize; }
 .cell.num { font-family: var(--mono); }
 .cell.err { color: var(--bad); font-family: var(--mono); }
 .cell.in-sel { background: var(--tile-sel); }
+/* Each selected block: a tint that shows over filled cells too, and a border (thicker on the current one). */
+.sel-frame { pointer-events: none; z-index: 3; position: relative; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 2px; }
+.sel-frame.current { border-width: 2px; }
 .cell.active { box-shadow: inset 0 0 0 2px var(--accent); }
 .cell input {
   position: absolute; inset: 0; width: 100%; height: 100%;
@@ -1222,3 +1226,5 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
 button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 /* A value brought from outside (COTIZACION): a small corner mark. */
 .cell.outside { background-image: linear-gradient(225deg, var(--accent) 5px, transparent 5px); }
+
+.sel-mode { font-size: 12px; color: var(--accent); font-weight: 600; }

@@ -1,5 +1,5 @@
 import type { MatrixMark } from '../model/matrixMarks';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
 import { currentRegion, tracksPerScreen, zoomToFit } from './gridNav';
 import { afterRelease } from './afterRelease';
@@ -20,10 +20,11 @@ import { colorScales } from '../model/colorScales';
 import { offsets, scrollToShow, windowOf } from './gridWindow';
 import { css } from '../uiScale';
 import type { GridGeometry } from './images/SheetImages';
-import { activeOf, addBlock, stepInBlock, type Selection } from './selection';
+import { activeOf, addBlock, blocksOf, isSelected, nextCorner, removeCell, stepInBlock, type Selection } from './selection';
 import { fitColumn, fitRow } from './autofit';
 
 export type { Selection } from './selection';
+export type SelMode = 'extend' | 'add' | null;
 
 export interface GridActions {
   select(sel: Selection): void;
@@ -72,6 +73,9 @@ interface Props {
   values: Record<string, Value>;
   /** A1 keys showing a value Excel calculated because Cells can't run the formula yet. */
   approx: Set<string>;
+  /** F8 (grow the block) / Shift + F8 (add blocks): kept by the app, which shows it in the status bar. */
+  selMode?: SelMode;
+  setSelMode?: Dispatch<SetStateAction<SelMode>>;
   /** Cells showing a value brought from outside (COTIZACION) → where it came from. */
   outside?: Map<string, string>;
   sel: Selection;
@@ -127,7 +131,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, outside, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay }: Props) {
+export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -154,8 +158,28 @@ export function Grid({ sheet, values, approx, outside, sel, editing, show, theme
   /** Where a move starts: the moving corner when the block grows (Shift), else the active cell. */
   const from = (extend: boolean) => (extend ? sel.focus : activeOf(sel));
   /** The selection after a move: the block grown to `p` (keeping its active cell), or just `p`. */
-  const moveTo = (p: Pos, extend: boolean): Selection => (extend ? { anchor: sel.anchor, focus: p, ...(sel.active ? { active: sel.active } : {}), ...(sel.more ? { more: sel.more } : {}) } : { anchor: p, focus: p });
+  const moveTo = (p: Pos, extend: boolean): Selection =>
+    extend ? { anchor: sel.anchor, focus: p, ...(sel.active ? { active: sel.active } : {}), ...(sel.more ? { more: sel.more } : {}) } : selMode === 'add' ? kept(p) : { anchor: p, focus: p };
+  // F8: arrows and clicks grow the block (as if Shift were held). Shift + F8: clicks add blocks
+  // (as if Ctrl were held), and moving the active cell keeps what was selected. Esc leaves either.
+  const [ownMode, setOwnMode] = useState<SelMode>(null);
+  const selMode = modeProp !== undefined ? modeProp : ownMode;
+  const setSelMode = setModeProp ?? setOwnMode;
+  const extendMode = selMode === 'extend';
+  /** A move in «add» mode: the new cell, keeping the blocks selected so far (not each cell passed). */
+  const kept = (p: Pos): Selection => {
+    const single = rect.r0 === rect.r1 && rect.c0 === rect.c1;
+    const more = [...(sel.more ?? []), ...(single ? [] : [rect])];
+    return { anchor: p, focus: p, ...(more.length ? { more } : {}) };
+  };
   const extra = sel.more ?? [];
+  const blocks = blocksOf(sel);
+  const colsOn = new Set<number>();
+  const rowsOn = new Set<number>();
+  for (const b of blocks) {
+    for (let c = b.c0; c <= Math.min(b.c1, b.c0 + 2000); c++) colsOn.add(c);
+    for (let r = b.r0; r <= Math.min(b.r1, b.r0 + 5000); r++) rowsOn.add(r);
+  }
   const inExtra = (r: number, c: number) => extra.some((x) => inRect(x, r, c));
   const peerAt = new Map(peers.map((p) => [p.key, p]));
   const bars = useMemo(() => dataBars(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
@@ -387,21 +411,35 @@ export function Grid({ sheet, values, approx, outside, sel, editing, show, theme
   const wholeColsSelected = () => rect.r0 === 0 && rect.r1 === sheet.rows - 1;
   // Whole rows and columns: a click on their number or letter selects them (Shift or a drag
   // takes several), and a right click opens their menu.
-  const headerDrag = useRef<{ on: 'row' | 'col'; from: number } | null>(null);
-  const wholeLines = (on: 'row' | 'col', a: number, b: number) =>
-    on === 'col' ? block(0, Math.min(a, b), sheet.rows - 1, Math.max(a, b)) : block(Math.min(a, b), 0, Math.max(a, b), sheet.cols - 1);
+  // With Ctrl (⌘) they are added to what is selected; Ctrl + Shift grows the last block.
+  const headerDrag = useRef<{ on: 'row' | 'col'; from: number; more?: Rect[] } | null>(null);
+  const wholeLines = (on: 'row' | 'col', a: number, b: number, more?: Rect[]): Selection => {
+    // The anchor stays on the line first clicked, so Shift + click grows from there.
+    const anchor = on === 'col' ? { r: 0, c: a } : { r: a, c: 0 };
+    const focus = on === 'col' ? { r: sheet.rows - 1, c: b } : { r: b, c: sheet.cols - 1 };
+    return { anchor, focus, ...(more?.length ? { more } : {}) };
+  };
   function headerDown(e: ReactMouseEvent, on: 'row' | 'col', i: number) {
-    if (e.button !== 0 || (e.target as HTMLElement).classList.contains('col-resize')) return;
+    if (e.button !== 0 || (e.target as HTMLElement).classList.contains('col-resize') || (e.target as HTMLElement).classList.contains('row-resize')) return;
     e.preventDefault();
-    const whole = on === 'col' ? rect.r0 === 0 && rect.r1 === sheet.rows - 1 : rect.c0 === 0 && rect.c1 === sheet.cols - 1;
-    const from = e.shiftKey && whole ? (on === 'col' ? rect.c0 : rect.r0) : i;
-    headerDrag.current = { on, from };
-    actions.select(wholeLines(on, from, i));
+    const ctrl = e.ctrlKey || e.metaKey || selMode === 'add';
+    const shift = e.shiftKey || extendMode;
+    let from = i;
+    let more: Rect[] | undefined;
+    if (shift) {
+      // From the line of the active cell (or of the lines already selected), as in Excel.
+      from = on === 'col' ? sel.anchor.c : sel.anchor.r;
+      more = sel.more;
+    } else if (ctrl) {
+      more = blocksOf(sel);
+    }
+    headerDrag.current = { on, from, more };
+    actions.select(wholeLines(on, from, i, more));
     scrollRef.current?.focus({ preventScroll: true });
   }
   function headerEnter(on: 'row' | 'col', i: number) {
     const d = headerDrag.current;
-    if (d && d.on === on) actions.select(wholeLines(on, d.from, i));
+    if (d && d.on === on) actions.select(wholeLines(on, d.from, i, d.more));
   }
   function headerMenu(e: ReactMouseEvent, on: 'row' | 'col', i: number) {
     e.preventDefault();
@@ -461,6 +499,8 @@ export function Grid({ sheet, values, approx, outside, sel, editing, show, theme
       if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); actions.switchSheet(e.key === 'PageDown' ? 1 : -1); }
       else if (e.key === ' ') { e.preventDefault(); if (e.shiftKey) selectAll(); else actions.select(block(0, rect.c0, sheet.rows - 1, rect.c1)); }
       else if (e.key === 'Backspace') { e.preventDefault(); reveal(); }
+      // Ctrl + . : the active cell to the block's next corner.
+      else if (e.key === '.') { e.preventDefault(); actions.select(nextCorner(sel)); }
       // Only with whole rows or columns selected; otherwise the browser's own zoom keys work.
       else if ((e.key === '+' || (e.key === '=' && e.shiftKey) || e.key === '-') && (wholeRowsSelected() || wholeColsSelected())) {
         e.preventDefault();
@@ -495,16 +535,27 @@ export function Grid({ sheet, values, approx, outside, sel, editing, show, theme
       else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); page(e.key === 'PageDown' ? 1 : -1, true, e.shiftKey); }
       return;
     }
+    if (e.key === 'F8') {
+      e.preventDefault();
+      const next = e.shiftKey ? 'add' : 'extend';
+      setSelMode((m) => (m === next ? null : next));
+      return;
+    }
+    if (e.key === 'Backspace' && e.shiftKey) {
+      // Shift + Backspace: only the active cell stays selected.
+      e.preventDefault();
+      return actions.select({ anchor: activeOf(sel), focus: activeOf(sel) });
+    }
     if (e.key === ' ' && e.shiftKey) {
       // Shift + Space: the whole rows of the selection.
       e.preventDefault();
       return actions.select(block(rect.r0, 0, rect.r1, sheet.cols - 1));
     }
     switch (e.key) {
-      case 'ArrowUp': e.preventDefault(); return move(-1, 0, e.shiftKey);
-      case 'ArrowDown': e.preventDefault(); return move(1, 0, e.shiftKey);
-      case 'ArrowLeft': e.preventDefault(); return move(0, -1, e.shiftKey);
-      case 'ArrowRight': e.preventDefault(); return move(0, 1, e.shiftKey);
+      case 'ArrowUp': e.preventDefault(); return move(-1, 0, e.shiftKey || extendMode);
+      case 'ArrowDown': e.preventDefault(); return move(1, 0, e.shiftKey || extendMode);
+      case 'ArrowLeft': e.preventDefault(); return move(0, -1, e.shiftKey || extendMode);
+      case 'ArrowRight': e.preventDefault(); return move(0, 1, e.shiftKey || extendMode);
       case 'Tab': {
         // In a selected block, Tab walks through it (Shift: backwards); otherwise it moves on.
         e.preventDefault();
@@ -515,7 +566,10 @@ export function Grid({ sheet, values, approx, outside, sel, editing, show, theme
       case 'End': e.preventDefault(); return goTo(from(e.shiftKey).r, lastUsed().c, e.shiftKey);
       case 'PageDown': e.preventDefault(); return page(1, false, e.shiftKey);
       case 'PageUp': e.preventDefault(); return page(-1, false, e.shiftKey);
-      case 'Escape': if (openGroup) { e.preventDefault(); actions.closeGroup(); } return;
+      case 'Escape':
+        if (selMode) { e.preventDefault(); setSelMode(null); return; }
+        if (openGroup) { e.preventDefault(); actions.closeGroup(); }
+        return;
       case 'Enter':
       case 'F2': e.preventDefault(); typed.current = false; return actions.startEdit();
       case 'Delete':
@@ -659,7 +713,7 @@ export function Grid({ sheet, values, approx, outside, sel, editing, show, theme
                   onMouseDown={(e) => headerDown(e, 'col', c)}
                   onMouseEnter={() => headerEnter('col', c)}
                   onContextMenu={(e) => headerMenu(e, 'col', c)}
-                  className={`col-head${c >= rect.c0 && c <= rect.c1 ? ' on' : ''}`}
+                  className={`col-head${colsOn.has(c) ? ' on' : ''}`}
                   style={{ gridRow: 1, gridColumn: c + colOffset, ...(c < frozen.cols ? { left: stickLeft[c], zIndex: 7 } : {}) }}
                 >
                   {colName(c)}
@@ -678,7 +732,7 @@ export function Grid({ sheet, values, approx, outside, sel, editing, show, theme
                   onMouseDown={(e) => headerDown(e, 'row', r)}
                   onMouseEnter={() => headerEnter('row', r)}
                   onContextMenu={(e) => headerMenu(e, 'row', r)}
-                  className={`row-head${r >= rect.r0 && r <= rect.r1 ? ' on' : ''}`}
+                  className={`row-head${rowsOn.has(r) ? ' on' : ''}`}
                   style={{ gridRow: r + rowOffset, gridColumn: 1, ...(r < frozen.rows ? { top: stickTop[r], zIndex: 7 } : {}) }}
                 >
                   {r + 1}
@@ -787,9 +841,15 @@ export function Grid({ sheet, values, approx, outside, sel, editing, show, theme
                         editor.current?.commit('none');
                       }
                       dragging.current = true;
-                      // Ctrl (⌘ on a Mac) + click keeps what was selected and starts another block.
-                      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !editing) actions.select(addBlock(sel, { r, c }));
-                      else actions.select(moveTo({ r, c }, e.shiftKey));
+                      // Ctrl (⌘ on a Mac) + click keeps what was selected and starts another block;
+                      // on a cell already selected it takes that cell out (as in Excel 365).
+                      const ctrl = (e.ctrlKey || e.metaKey) && !editing;
+                      const shift = e.shiftKey || extendMode;
+                      if (ctrl && !shift && isSelected(sel, { r, c }) && (blocks.length > 1 || rect.r0 !== rect.r1 || rect.c0 !== rect.c1)) {
+                        dragging.current = false;
+                        actions.select(removeCell(sel, { r, c }));
+                      } else if ((ctrl || selMode === 'add') && !shift && !editing) actions.select(addBlock(sel, { r, c }));
+                      else actions.select(moveTo({ r, c }, shift));
                     }}
                     onMouseEnter={(e) => {
                       onHoverCell?.(key, e.currentTarget.getBoundingClientRect());
@@ -874,6 +934,15 @@ export function Grid({ sheet, values, approx, outside, sel, editing, show, theme
             {m.label && <span className="matrix-tag">{m.label}</span>}
           </div>
         ))}
+        {(blocks.length > 1 || rect.r0 !== rect.r1 || rect.c0 !== rect.c1) &&
+          blocks.map((b, i) => (
+            <div
+              key={`frame-${i}`}
+              className={`sel-frame${i === blocks.length - 1 ? ' current' : ''}`}
+              aria-hidden="true"
+              style={{ gridRow: `${b.r0 + rowOffset} / ${b.r1 + rowOffset + 1}`, gridColumn: `${b.c0 + colOffset} / ${b.c1 + colOffset + 1}` }}
+            />
+          ))}
         {!editing && (
           <div className="move-edges" style={{ gridRow: `${rect.r0 + rowOffset} / ${rect.r1 + rowOffset + 1}`, gridColumn: `${rect.c0 + colOffset} / ${rect.c1 + colOffset + 1}` }}>
             {(['top', 'right', 'bottom', 'left'] as const).map((side) => (

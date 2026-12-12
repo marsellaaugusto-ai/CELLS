@@ -32,3 +32,41 @@ describe('the active cell inside a selected block', () => {
     expect(stepInBlock({ anchor: { r: 0, c: 0 }, focus: { r: 0, c: 0 } }, 'down')).toBeNull();
   });
 });
+
+import { addLines, blocksOf, fromBlocks, isSelected, nextCorner, parseSelection, removeCell, selectionLabel } from './selection';
+
+describe('selecting like Excel', () => {
+  const R = (r0: number, c0: number, r1: number, c1: number) => ({ r0, c0, r1, c1 });
+  it('Ctrl + click on a selected cell takes it out, splitting the block', () => {
+    const s = fromBlocks([R(0, 0, 2, 2)]);
+    const out = removeCell(s, { r: 1, c: 1 });
+    expect(isSelected(out, { r: 1, c: 1 })).toBe(false);
+    for (const [r, c] of [[0, 0], [0, 2], [1, 0], [1, 2], [2, 1]]) expect(isSelected(out, { r, c })).toBe(true);
+    expect(blocksOf(out).reduce((n, b) => n + (b.r1 - b.r0 + 1) * (b.c1 - b.c0 + 1), 0)).toBe(8);
+    // The last cell left can't be taken out.
+    expect(removeCell(fromBlocks([R(4, 4, 4, 4)]), { r: 4, c: 4 })).toEqual({ anchor: { r: 4, c: 4 }, focus: { r: 4, c: 4 } });
+  });
+  it('labels every block, whole rows and columns as Excel does', () => {
+    expect(selectionLabel(fromBlocks([R(0, 0, 0, 0), R(0, 2, 2, 4)]), 100, 26)).toBe('A1, C1:E3');
+    expect(selectionLabel(fromBlocks([R(0, 2, 99, 3), R(4, 0, 5, 25)]), 100, 26)).toBe('C:D, 5:6');
+  });
+  it('reads what is typed in the name box', () => {
+    expect(parseSelection('b2:d10', 100, 26)).toEqual([R(1, 1, 9, 3)]);
+    expect(parseSelection('$A$1; D4:C2, E', 100, 26)).toEqual([R(0, 0, 0, 0), R(1, 2, 3, 3), R(0, 4, 99, 4)]);
+    expect(parseSelection('3:5', 100, 26)).toEqual([R(2, 0, 4, 25)]);
+    expect(parseSelection('A200', 100, 26)).toBeNull();
+    expect(parseSelection('hola mundo', 100, 26)).toBeNull();
+  });
+  it('Ctrl + click on a header adds the line as another block', () => {
+    const s = addLines(fromBlocks([R(1, 1, 2, 2)]), R(0, 4, 99, 4));
+    expect(blocksOf(s)).toEqual([R(1, 1, 2, 2), R(0, 4, 99, 4)]);
+  });
+  it('Ctrl + . walks the corners clockwise and Shift + arrows then grow from the other side', () => {
+    let s = fromBlocks([R(1, 1, 3, 4)]);
+    s = nextCorner(s);
+    expect(s.anchor).toEqual({ r: 1, c: 4 });
+    expect(s.focus).toEqual({ r: 3, c: 1 });
+    s = nextCorner(nextCorner(nextCorner(s)));
+    expect(s.anchor).toEqual({ r: 1, c: 1 });
+  });
+});

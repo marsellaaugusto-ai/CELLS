@@ -29,6 +29,9 @@ export interface CellMenuProps {
   cleanData(): void;
   /** Opens Insertar función for the active cell. */
   insertFunction(): void;
+  /** Taps / clicks add blocks to the selection (Shift + F8), for when there's no Ctrl at hand. */
+  addMode?: boolean;
+  toggleAddMode?(): void;
   /** The active cell as a slider: none (it can become one), stopped, or playing. */
   slider: 'none' | 'stopped' | 'playing' | null;
   onSlider(action: 'make' | 'remove' | 'toggle'): void;
@@ -52,7 +55,7 @@ export function structureEdit(sheet: Sheet, rect: Rect, axis: 'row' | 'col', kin
   return { type: 'structure', sheetId: sheet.id, axis, kind, at: kind === 'insert' && where === 'after' ? b + 1 : a, count: b - a + 1 };
 }
 
-export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, pasteSpecial, group, format, cleanData, insertFunction, slider, onSlider }: CellMenuProps) {
+export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, pasteSpecial, group, format, cleanData, insertFunction, addMode, toggleAddMode, slider, onSlider }: CellMenuProps) {
   const hidden = (axis: 'row' | 'col') => (sheet.layout?.[axis === 'row' ? 'hiddenRows' : 'hiddenCols'] ?? []).length > 0;
   const rows = rect.r1 - rect.r0 + 1, cols = rect.c1 - rect.c0 + 1;
   const rowWords = rows === 1 ? `la fila ${rect.r0 + 1}` : `las filas ${rect.r0 + 1} a ${rect.r1 + 1}`;
@@ -105,6 +108,11 @@ export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, cl
         </>
       )}
       {on === 'cell' && <button type="button" onClick={insertFunction}>Insertar función… <kbd>Mayús+F3</kbd></button>}
+      {toggleAddMode && (
+        <button type="button" onClick={() => { toggleAddMode(); onClose(); }}>
+          {addMode ? 'Dejar de agregar a la selección' : 'Agregar otra selección'} <kbd>Mayús+F8</kbd>
+        </button>
+      )}
       {on === 'row' && Object.keys(sheet.layout?.rowHeights ?? {}).some((k) => +k >= rect.r0 && +k <= rect.r1) && (
         <button
           type="button"

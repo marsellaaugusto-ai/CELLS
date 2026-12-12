@@ -80,6 +80,7 @@ import { sliderFor } from './components/SlidersCard';
 import { ExplorePanel } from './components/ExplorePanel';
 import { TeachPanel } from './components/TeachPanel';
 import { useQuotes } from './quotes/useQuotes';
+import { NameBox } from './components/NameBox';
 import { outsideCells } from './quotes/describe';
 
 type SaveState = 'saved' | 'saving' | 'error';
@@ -251,6 +252,7 @@ export default function App() {
   const [sheetId, setSheetId] = useState(wb.sheets[0].id);
   const sheet = wb.sheets.find((s) => s.id === sheetId) ?? wb.sheets[0];
   const [sel, setSel] = useState<Selection>({ anchor: { r: 0, c: 0 }, focus: { r: 0, c: 0 } });
+  const [selMode, setSelMode] = useState<'extend' | 'add' | null>(null);
   const [editing, setEditing] = useState<{ initial: string } | null>(null);
   const [mode, setMode] = useState<ModeId>(() => (authNotice ? 'conectar' : 'datos'));
   // The first time in this browser: how to start (empty, a file, an example).
@@ -1095,7 +1097,7 @@ export default function App() {
         )}
         <section className="display" aria-label="Barra de fórmula">
           <div className="formula">
-            <span className="addr" title="Celda o rango seleccionado">{rectLabel(rect)}</span>
+            <NameBox sel={sel} rows={sheet.rows} cols={sheet.cols} names={wb.names} select={setSel} notify={notify} done={focusGrid} />
             <button type="button" className="fx" aria-label="Insertar función (Mayús+F3)" title="Insertar función (Mayús+F3)" onClick={() => setInsertFn(true)}>
               fx
             </button>
@@ -1220,6 +1222,8 @@ export default function App() {
             actions={actions}
             approx={approx}
             outside={outside}
+            selMode={selMode}
+            setSelMode={setSelMode}
             peers={peerMarks}
             baseFont={show.cellFont ? { name: show.cellFont, size: wb.defaultFont?.size ?? 11 } : wb.defaultFont}
             onCopy={onCopy}
@@ -1412,6 +1416,11 @@ export default function App() {
               </button>
             </span>
           )}
+          {selMode && (
+            <span className="sel-mode" role="status">
+              {selMode === 'extend' ? 'Extender selección (F8)' : 'Agregar a la selección (Mayús+F8)'} · Esc para salir
+            </span>
+          )}
           {selStats && (
             <span className="sel-stats" aria-label="Totales de la selección">
               <span>Suma <b>{statFmt.format(selStats.sum)}</b></span>
@@ -1501,6 +1510,8 @@ export default function App() {
             setPanelOpen(true);
           }}
           insertFunction={() => setInsertFn(true)}
+          addMode={selMode === 'add'}
+          toggleAddMode={() => setSelMode((m) => (m === 'add' ? null : 'add'))}
           cleanData={() => {
             setMode('datos');
             setPanelOpen(true);

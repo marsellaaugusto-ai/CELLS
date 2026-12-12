@@ -46,7 +46,7 @@ test('copy, fill, Ctrl+D and undo', async ({ page, context }) => {
   await cell(page, 'C3').click();
   await page.keyboard.press('Control+v');
   await cell(page, 'C3').click();
-  await expect(page.locator('.formula input')).toHaveValue('=B3*2');
+  await expect(page.locator('.formula input:not(.addr)')).toHaveValue('=B3*2');
 
   // The fill handle continues the series 5, 7 → 9, 11, 13.
   await cell(page, 'A1').click();
@@ -76,7 +76,7 @@ test('copy, fill, Ctrl+D and undo', async ({ page, context }) => {
 test('the formula bar: Enter saves, Escape drops the draft', async ({ page }) => {
   const problems = await openApp(page);
   await newBook(page);
-  const bar = page.locator('.formula input');
+  const bar = page.locator('.formula input:not(.addr)');
   await cell(page, 'A1').click();
   await bar.click();
   await bar.fill('42');
@@ -241,7 +241,7 @@ test('typing into a selected block: Enter and Tab walk through it', async ({ pag
   await page.keyboard.press('Shift+ArrowDown');
   await page.keyboard.press('Shift+ArrowRight');
   await expect(active).toHaveAttribute('data-key', 'B2');
-  await expect(page.locator('.formula .addr')).toHaveText('B2:C3');
+  await expect(page.locator('.formula .addr')).toHaveValue('B2:C3');
 
   // Enter goes down the column, then to the next one; the block stays selected.
   for (const v of ['1', '2', '3', '4']) {
@@ -250,7 +250,7 @@ test('typing into a selected block: Enter and Tab walk through it', async ({ pag
   }
   expect([await shown(page, 'B2'), await shown(page, 'B3'), await shown(page, 'C2'), await shown(page, 'C3')]).toEqual(['1', '2', '3', '4']);
   await expect(active).toHaveAttribute('data-key', 'B2');
-  await expect(page.locator('.formula .addr')).toHaveText('B2:C3');
+  await expect(page.locator('.formula .addr')).toHaveValue('B2:C3');
 
   // Tab goes along the row; Shift+Tab back.
   await page.keyboard.press('Tab');
@@ -263,7 +263,7 @@ test('typing into a selected block: Enter and Tab walk through it', async ({ pag
   // An arrow leaves the block from the active cell.
   await page.keyboard.press('ArrowDown');
   await expect(active).toHaveAttribute('data-key', 'C3');
-  await expect(page.locator('.formula .addr')).toHaveText('C3');
+  await expect(page.locator('.formula .addr')).toHaveValue('C3');
   expect(problems).toEqual([]);
 });
 
