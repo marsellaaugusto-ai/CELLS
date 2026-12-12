@@ -8,6 +8,7 @@ import type { View3DSpec } from '../view3d/types';
 import type { SheetImage } from '../model/images';
 import { switchMode, type Exercise } from '../model/exercise';
 import { valueWithUnit } from '../units/units';
+import { typedDate } from '../model/typedDate';
 import { applyStructure, type StructureChange } from '../model/structure';
 import { moveBlock, type BlockMove } from '../model/moveBlock';
 import { applyBorders, clearFormats, copyFormats, type BorderKind } from '../model/cellFormats';
@@ -85,12 +86,15 @@ function withRaw(prev: Cell | undefined, raw: string): Cell {
   if (typed) return withRaw({ ...prev, raw: '', fmt: { ...prev?.fmt, unit: typed.unit.label } }, String(typed.value));
   const cell: Cell = { ...prev, raw };
   if (cell.rich && prev?.raw !== raw) delete cell.rich;
+  // A date or time typed in a cell without a number format gets one, as in Excel.
+  const date = raw.startsWith('=') || raw.startsWith("'") || prev?.fmt?.numFmtCode ? null : typedDate(raw);
+  if (date) cell.fmt = { ...prev?.fmt, numFmtCode: date.code };
   return cell;
 }
 
 function withCell(cells: Record<string, Cell>, key: string, cell: Cell | undefined) {
   const next = { ...cells };
-  if (!cell || (cell.raw === '' && !cell.fmt)) delete next[key];
+  if (!cell || (cell.raw === '' && !cell.fmt && !cell.validation)) delete next[key];
   else next[key] = cell;
   return next;
 }

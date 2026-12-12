@@ -65,6 +65,25 @@ export class SheetDraft {
     return this;
   }
 
+  /** A drop-down list of allowed values in these cells (Excel's data validation). */
+  choices(range: string, list: string[]) {
+    for (const key of keysOf(range)) this.cells[key] = { ...this.cells[key], raw: this.cells[key]?.raw ?? '', validation: { list } };
+    return this;
+  }
+
+  /** Header filters (▾) on a block whose first row has the titles. */
+  filter(range: string) {
+    const [a, b] = range.split(':').map(parseKey);
+    this.layout.autoFilter = { ref: { r0: a.r, c0: a.c, r1: b.r, c1: b.c } };
+    return this;
+  }
+
+  /** Keeps the first rows and columns in view while scrolling. */
+  freeze(rows: number, cols = 0) {
+    this.layout.frozen = { rows, cols };
+    return this;
+  }
+
   /** A conditional format rule (Excel's shape), such as a color scale. */
   conditional(range: string, rule: Record<string, unknown>) {
     const priority = (this.layout.conditional?.length ?? 0) + 1;

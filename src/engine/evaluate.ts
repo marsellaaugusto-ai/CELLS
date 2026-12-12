@@ -1,4 +1,5 @@
 import FormulaParser from 'fast-formula-parser';
+import { typedDate } from '../model/typedDate';
 import { parseKey, toKey } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
@@ -6,7 +7,7 @@ import { translateFormula } from './translate';
 import { EXTRA_FUNCTIONS } from './functions';
 import { outsideCell, withOutside } from '../quotes/scope';
 import { compileCell, DEFAULT_ITERATION, iterate, splitLoops, type IterationReport, type LoopCell } from './iterate';
-import { enableArrayOperators, keepReferencedErrors } from './arrayOps';
+import { blankCriteriaAsZero, enableArrayOperators, keepReferencedErrors } from './arrayOps';
 import { asMatrix, MAX_SPILL_CELLS, sameSpills, spillKeys, spillTargets, spillTouches, type SpillArea, type Spills } from './spill';
 
 const { FormulaError, DepParser, FormulaHelpers } = FormulaParser;
@@ -62,6 +63,8 @@ export function parseLiteral(raw: string): Value {
   else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(body)) n = Number(body.replace(/,/g, ''));
   else if (/^-?\d+(\.\d+)?e[+-]?\d+$/i.test(body)) n = Number(body);
   if (n !== null && Number.isFinite(n)) return pct ? n / 100 : n;
+  const date = typedDate(s);
+  if (date) return date.value;
   return raw;
 }
 
@@ -216,6 +219,7 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
       return out;
     },
   });
+  blankCriteriaAsZero(parser);
 
   function evalOne(sheet: Sheet, key: string): Value {
     const cell = sheet.cells[key];

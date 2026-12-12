@@ -2,6 +2,7 @@ import { SparklinesCard } from './SparklinesCard';
 import { ConstantPricesCard } from './ConstantPricesCard';
 import { CleanDataCard } from './CleanDataCard';
 import { FiltersCard } from './FiltersCard';
+import { TemplatesCard } from './TemplatesCard';
 import { SourcesCard } from './SourcesCard';
 import { LinksCard } from './LinksCard';
 import { useEffect, useState } from 'react';
@@ -162,6 +163,7 @@ export function ArchivoPanel(p: PanelProps) {
           + Libro nuevo
         </button>
       </Card>
+      <TemplatesCard wb={p.wb} open={p.openExample} />
       <HistoryCard wb={p.wb} edit={p.edit} openCopy={p.openExample} />
       <Card title={p.storeKind === 'cloud' ? 'Mis libros (en la nube)' : p.storeKind === 'shared' ? 'Libros de esta página' : 'Mis libros (en este navegador)'}>
         <div className="list">

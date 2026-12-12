@@ -46,12 +46,39 @@ function elementWise(op: Op, NAError: () => unknown): Op {
 }
 
 /** Teaches the engine to run operators on matrices. Safe to call more than once. */
+const coll = new Intl.Collator('es', { sensitivity: 'accent' });
+
+/**
+ * Comparisons as Excel makes them: an empty cell is "" next to a text, FALSO next to a logical
+ * and 0 next to a number (the engine took it as 0 always, so =A1="" was false for an empty A1),
+ * and texts are compared without minding capitals ("si" = "SI").
+ */
+export function excelCompare(op: Op): Op {
+  return (v1, infix, v2, isArray1, isArray2) => {
+    if (isArray1 || isArray2) return op(v1, infix, v2, isArray1, isArray2);
+    const blank = (x: unknown, other: unknown) => (x != null ? x : typeof other === 'string' ? '' : typeof other === 'boolean' ? false : 0);
+    const a = blank(v1, v2), b = blank(v2, v1);
+    if (typeof a === 'string' && typeof b === 'string') {
+      const c = coll.compare(a, b);
+      switch (infix) {
+        case '=': return c === 0;
+        case '<>': return c !== 0;
+        case '<': return c < 0;
+        case '>': return c > 0;
+        case '<=': return c <= 0;
+        case '>=': return c >= 0;
+      }
+    }
+    return op(a, infix, b, false, false);
+  };
+}
+
 export function enableArrayOperators(FormulaError: new (code: string) => unknown) {
   const { Infix } = operators;
   if (Infix.__cellsArrays) return;
   const na = () => new FormulaError('#N/A');
   Infix.mathOp = elementWise(Infix.mathOp, na);
-  Infix.compareOp = elementWise(Infix.compareOp, na);
+  Infix.compareOp = elementWise(excelCompare(Infix.compareOp), na);
   Infix.concatOp = elementWise(Infix.concatOp, na);
   Infix.__cellsArrays = true;
 }
@@ -72,4 +99,42 @@ export function keepReferencedErrors(Parser: { prototype: Record<string, unknown
     return check.call(this, result, allowReturnArray);
   };
   proto.__cellsRefErrors = true;
+}
+
+/** Where the criteria go in each function that takes them (0 = the first argument). */
+const CRITERIA: Record<string, (i: number) => boolean> = {
+  SUMIF: (i) => i === 1,
+  COUNTIF: (i) => i === 1,
+  AVERAGEIF: (i) => i === 1,
+  COUNTIFS: (i) => i % 2 === 1,
+  SUMIFS: (i) => i > 0 && i % 2 === 0,
+  AVERAGEIFS: (i) => i > 0 && i % 2 === 0,
+};
+
+/**
+ * Criteria taken from an empty cell (=SUMAR.SI(C:C; A9; E:E) with A9 empty) count as 0, as in
+ * Excel, instead of failing the whole formula.
+ */
+type EngineParser = {
+  functions: Record<string, (...args: unknown[]) => unknown>;
+  funsNeedContext: string[];
+  funsNeedContextAndNoDataRetrieve: string[];
+};
+
+export function blankCriteriaAsZero(parser: EngineParser) {
+  for (const [name, isCriteria] of Object.entries(CRITERIA)) {
+    const f = parser.functions[name];
+    if (!f) continue;
+    if (parser.funsNeedContext.includes(name) || parser.funsNeedContextAndNoDataRetrieve.includes(name)) {
+      parser.functions[name] = (context: unknown, ...args: unknown[]) => {
+        // These get references unread: read a criterion to see whether it is empty.
+        const read = (a: unknown) => (context as { utils: { extractRefValue(a: unknown): { val: unknown } } }).utils.extractRefValue(a).val;
+        return f(context, ...args.map((a, i) => (isCriteria(i) && a && typeof a === 'object' && read(a) == null ? 0 : a)));
+      };
+    } else {
+      // These get each argument read: { value, isArray, … }.
+      parser.functions[name] = (...args: unknown[]) =>
+        f(...args.map((a, i) => (isCriteria(i) && a && typeof a === 'object' && (a as { value?: unknown }).value == null ? { ...a, value: 0 } : a)));
+    }
+  }
 }
