@@ -1420,3 +1420,21 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .slv-table td { padding: 2px 4px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
 .slv-table td + td, .slv-table th + th { text-align: right; }
 .slv-tight td { font-weight: 600; }
+
+/* Archivo → Imprimir: settings beside the pages */
+.welcome.pp-dialog { width: min(1080px, 100%); height: min(860px, calc(100vh - 32px)); display: grid; grid-template-columns: 300px 1fr; gap: 0; padding: 0; overflow: hidden; }
+.pp-settings { display: flex; flex-direction: column; gap: 10px; padding: 18px; overflow-y: auto; border-right: 1px solid var(--line); font-size: 13px; }
+.pp-settings h2 { margin: 0; }
+.pp-actions, .pp-pills, .pp-inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pp-inline .field { flex: 1; min-width: 0; }
+.pp-field { display: flex; flex-direction: column; gap: 3px; }
+.pp-field.pp-inline { flex-direction: row; }
+.pp-count { margin: 0; color: var(--muted); }
+.pp-preview { overflow-y: auto; background: var(--well); padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.pp-thumb { position: relative; flex: none; overflow: hidden; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); }
+.pp-fit { transform-origin: 0 0; width: max-content; }
+.pp-num { position: absolute; right: 6px; bottom: 4px; font-size: 11px; color: #777; background: rgba(255, 255, 255, 0.8); padding: 0 4px; border-radius: 4px; }
+@media (max-width: 720px) {
+  .welcome.pp-dialog { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: calc(100vh - 32px); }
+  .pp-settings { max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); }
+}

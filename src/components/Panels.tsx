@@ -96,6 +96,8 @@ export interface PanelProps {
   exportJson(): void;
   openFile(file: File): Promise<void>;
   exportXlsx(): Promise<void>;
+  /** Opens the print screen (Ctrl+P). */
+  openPrint(): void;
   report: ImportReport | null;
   clearReport(): void;
   busy: string | null;
@@ -213,6 +215,9 @@ export function ArchivoPanel(p: PanelProps) {
           </button>
           <button type="button" className="pill" onClick={p.exportJson}>
             Descargar JSON
+          </button>
+          <button type="button" className="pill" onClick={p.openPrint}>
+            Imprimir o PDF (Ctrl+P)
           </button>
         </div>
         {p.busy && <p>{p.busy}</p>}

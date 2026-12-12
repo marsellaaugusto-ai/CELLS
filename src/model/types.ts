@@ -107,6 +107,8 @@ export interface SheetLayout {
   images?: import('./images').SheetImage[];
   /** Excel page setup (paper, orientation, margins, scale), kept for the round trip. */
   pageSetup?: Record<string, unknown>;
+  /** Excel header and footer ("&L…&C…&R…", see print/headerFooter.ts). */
+  headerFooter?: import('../print/setup').HeaderFooter;
   /** Minigráficos: a small chart inside cells, drawn from a row or column of numbers (see model/sparklines.ts). */
   sparklines?: import('./sparklines').SparkGroup[];
   /** Filtros en encabezados: the rows under a header row that some columns' values leave out (see model/autoFilter.ts). */

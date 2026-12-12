@@ -42,6 +42,7 @@ import { useImagePlacer } from './components/images/useImagePlacer';
 import { ZoomControl, clampZoom } from './components/Zoom';
 import { EQ_ZOOM } from './components/eqZoom';
 // The equation map loads when it is first shown: it doesn't weigh on opening the app.
+const PrintDialog = lazy(() => import('./components/print/PrintDialog').then((m) => ({ default: m.PrintDialog })));
 const EquationView = lazy(() => import('./components/EquationView').then((m) => ({ default: m.EquationView })));
 import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
@@ -332,8 +333,15 @@ export default function App() {
   const onHoverCell = useCallback((key: string | null, rect: DOMRect | null) => setHoverCell(key && rect ? { key, rect } : null), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [insertFn, setInsertFn] = useState(false);
+  const [printing, setPrinting] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl+P: Cells' own print screen (the pages of the sheet), not the browser's print of the app.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setPrinting(true);
+        return;
+      }
       if (e.shiftKey && e.key === 'F3') {
         e.preventDefault();
         setInsertFn(true);
@@ -910,6 +918,7 @@ export default function App() {
     exportCsv,
     openFile,
     exportXlsx,
+    openPrint: () => setPrinting(true),
     report,
     clearReport: () => setReport(null),
     busy,
@@ -975,6 +984,7 @@ export default function App() {
         newBook: () => void panelProps.newBook(),
         exportXlsx: () => void exportXlsx(),
         exportCsv,
+        print: () => setPrinting(true),
         toggleNotation: () => setNotationOn(!notationOn),
         toggleTheme: () => setThemePref(theme === 'dark' ? 'light' : 'dark'),
         groups: sheet.layout?.groups ?? [],
@@ -1527,6 +1537,11 @@ export default function App() {
         }}
       />
       <Notices />
+      {printing && (
+        <Suspense fallback={null}>
+          <PrintDialog wb={wb} sheet={sheet} values={evaluation.values} rect={rect} edit={edit} onClose={() => setPrinting(false)} />
+        </Suspense>
+      )}
       {insertFn && (
         <InsertFunction
           wb={wb}

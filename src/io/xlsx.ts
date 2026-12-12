@@ -417,6 +417,8 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
       frozenSheets++;
     }
     if (ws.pageSetup && Object.keys(ws.pageSetup).length) layout.pageSetup = JSON.parse(JSON.stringify(ws.pageSetup));
+    const hf = ws.headerFooter as { oddHeader?: string; oddFooter?: string } | undefined;
+    if (hf?.oddHeader || hf?.oddFooter) layout.headerFooter = { ...(hf.oddHeader ? { oddHeader: hf.oddHeader } : {}), ...(hf.oddFooter ? { oddFooter: hf.oddFooter } : {}) };
     const cf = (ws as unknown as { conditionalFormattings?: unknown[] }).conditionalFormattings ?? [];
     if (cf.length) {
       layout.conditional = JSON.parse(JSON.stringify(cf));
@@ -481,6 +483,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   if (counts.names) kept.push(plural(counts.names, 'rango con nombre', 'rangos con nombre'));
   if (counts.validations - otherValidations > 0) kept.push('Listas desplegables (validación de datos)');
   if (counts.images) kept.push(plural(counts.images, 'imagen', 'imágenes'));
+  if (sheets.some((s) => s.layout?.pageSetup)) kept.push('Configuración de impresión (papel, márgenes, escala, área)');
   if (counts.filters) kept.push(plural(counts.filters, 'hoja con filtros', 'hojas con filtros'));
   if (counts.sparklines) kept.push(plural(counts.sparklines, 'grupo de minigráficos', 'grupos de minigráficos'));
   if (counts.rich) kept.push(`${plural(counts.rich, 'texto', 'textos')} con formatos mezclados (superíndices como m², negritas parciales)`);
@@ -493,7 +496,6 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
     preserved.push(`Fórmulas con funciones que Cells todavía no calcula: ${list}. Muestran el último resultado de Excel.`);
   }
   if (hiddenSheets) preserved.push(`${plural(hiddenSheets, 'hoja oculta', 'hojas ocultas')} (se muestran)`);
-  if (sheets.some((s) => s.layout?.pageSetup)) preserved.push('Configuración de impresión (papel, orientación, márgenes, escala): se guarda para Excel; Cells todavía no imprime');
   if (counts.external) {
     const from = externalFiles.length ? ` (${externalFiles.join(', ')})` : '';
     preserved.push(`${plural(counts.external, 'fórmula lee', 'fórmulas leen')} otro archivo${from}: muestran el último valor que guardó Excel y, al descargar, quedan como valores fijos`);
@@ -685,6 +687,7 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
     for (const r of layout.hiddenRows ?? []) ws.getRow(r + 1).hidden = true;
     if (layout.frozen) ws.views = [{ state: 'frozen', xSplit: layout.frozen.cols, ySplit: layout.frozen.rows }];
     if (layout.pageSetup) Object.assign(ws.pageSetup, layout.pageSetup);
+    if (layout.headerFooter) Object.assign(ws.headerFooter, layout.headerFooter);
 
     const computed = values[sheet.id] ?? {};
     const filter = sheetFilter(sheet, computed);
