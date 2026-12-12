@@ -99,7 +99,15 @@ export function NodeCard(p: NodeViewProps) {
       );
       break;
     case 'formula':
-      body = <Field label="Fórmula" value={n.formula} onSave={(v) => p.change({ formula: v.replace(/^=/, '') })} placeholder="n/2" />;
+      body = (
+        <>
+          <Field label="Fórmula" value={n.formula} onSave={(v) => p.change({ formula: v.replace(/^=/, '') })} placeholder="n/2" />
+          <label className="pg-row">
+            <span>nombre</span>
+            <Field label="Nombre del paso" value={n.label ?? ''} mono={false} onSave={(v) => p.change({ label: v.trim() || undefined } as Partial<ProgramNode>)} placeholder="dividir, ¿es par?…" />
+          </label>
+        </>
+      );
       break;
     case 'cases':
       body = <CasesBody n={n} chosen={p.chosen} change={p.change} />;

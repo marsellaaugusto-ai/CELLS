@@ -1551,16 +1551,18 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-wire-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
 .pg-wire.pg-selected .pg-wire-line { stroke: var(--accent); stroke-width: 3.5; }
 .pg-wire-draft { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 4; }
-.pg-wire-delete { position: absolute; right: 12px; bottom: 12px; background: var(--card); }
+.pg-wire-tools { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 8px; }
+.pg-wire-tools .pill { background: var(--card); }
 
 .pg-node, .pg-frame { position: absolute; font-size: 12px; color: var(--text); }
 .pg-node {
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
 }
 .pg-node.pg-selected, .pg-frame.pg-selected { outline: 2px solid var(--accent); outline-offset: 1px; }
-.pg-node-input { border-left: 4px solid var(--tint-blue, #4b9ff0); }
-.pg-node-output { border-right: 4px solid var(--ok); }
-.pg-node-value { border-left: 4px solid var(--muted); }
+/* Color strips drawn inside, so the border stays 1px and the ports sit on the edge. */
+.pg-node-input { box-shadow: inset 4px 0 0 var(--tint-blue, #4b9ff0), var(--shadow); }
+.pg-node-output { box-shadow: inset -4px 0 0 var(--ok), var(--shadow); }
+.pg-node-value { box-shadow: inset 4px 0 0 var(--muted), var(--shadow); }
 .pg-head {
   height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; cursor: grab;
   border-bottom: 1px solid var(--line); user-select: none; touch-action: none;
@@ -1584,7 +1586,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-dot:hover { transform: scale(1.3); }
 .pg-port-label { font-family: var(--mono); font-size: 11px; color: var(--muted); padding: 0 6px; display: inline-flex; gap: 6px; }
 .pg-port-value { color: var(--text); font-weight: 600; }
-.pg-label-left { flex-direction: row-reverse; }
+/* The dot sits on the port's spot: a label on its left grows leftward, not past the border. */
+.pg-label-left { flex-direction: row-reverse; transform: translate(-100%, -50%); }
 .pg-label-left .pg-dot { margin-left: 0; margin-right: -6px; }
 .pg-body { padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 4px; }
 .pg-body .field, .pg-frame-settings .field, .pg-cases .field { min-height: 28px; font-size: 12px; padding: 0 8px; }

@@ -1,6 +1,6 @@
 import { newId } from '../model/types';
-import { formulasOf, formulaVars, portsOf } from './ports';
-import { nodeHeight, nodeWidth } from './layout';
+import { formulasOf, formulaVars, portsOf, variableProblem } from './ports';
+import { FRAME_HEAD, INNER, nodeHeight, nodeWidth, portSpot } from './layout';
 import type { NodeKind, Program, ProgramNode, PortRef } from './types';
 import { isFrame } from './types';
 
@@ -197,4 +197,54 @@ export function bounds(p: Program): { w: number; h: number } {
     h = Math.max(h, n.y + (isFrame(n) ? n.h : 180) + 80);
   }
   return { w, h };
+}
+
+/**
+ * A step put in the middle of a wire: a Fórmula node that at first gives back what it gets
+ * (n → n), so nothing changes until its formula is written (n+1, IM.CONJUGADA(n)…). It lives
+ * where the wire's value is read, so it runs in every round when the wire goes into a frame.
+ */
+export function insertStep(p: Program, wireId: string): { program: Program; id: string } | null {
+  const w = p.wires.find((m) => m.id === wireId);
+  const from = w && p.nodes.find((m) => m.id === w.from.node);
+  const to = w && p.nodes.find((m) => m.id === w.to.node);
+  if (!w || !from || !to) return null;
+  const s = portSpot(from, w.from.port, 'from'), t = portSpot(to, w.to.port, 'to');
+  if (!s || !t) return null;
+  const innerTo = !!portsOf(to).innerIns?.some((q) => q.id === w.to.port);
+  const scope = innerTo ? to.id : to.parent;
+  // The variable keeps the name the value already has: the state, the input or the variable read.
+  const toVar = (to.kind === 'formula' || to.kind === 'cases') && w.to.port;
+  const state = /^(?:cur|out):(.+)$/.exec(w.from.port)?.[1] ?? /^(?:next|in):(.+)$/.exec(w.to.port)?.[1];
+  const candidates = [toVar, state, from.kind === 'input' ? from.name : undefined, 'x'];
+  const name = candidates.find((c): c is string => !!c && !variableProblem(c))!;
+  const id = newId();
+  const node: ProgramNode = { id, kind: 'formula', formula: name, label: 'paso', x: 0, y: 0, ...(scope ? { parent: scope } : {}) };
+  const nw = nodeWidth(node), nh = nodeHeight(node);
+  let x = Math.round((s.x + t.x) / 2 - nw / 2), y = Math.round((s.y + t.y) / 2 - nh / 2);
+  const frame = scope ? p.nodes.find((m) => m.id === scope) : undefined;
+  if (frame && isFrame(frame)) {
+    x = Math.max(frame.x + INNER + 40, Math.min(x, frame.x + frame.w - INNER - 40 - nw));
+    y = Math.max(frame.y + FRAME_HEAD + 10, y);
+  } else {
+    // Out of every frame: not drawn over one.
+    for (const f of p.nodes) if (isFrame(f) && x + nw > f.x && x < f.x + f.w && y + nh > f.y && y < f.y + f.h) x = f.x + f.w + 30;
+  }
+  const spot = freeSpot(p, { ...node, x, y });
+  const placed = { ...node, ...spot } as ProgramNode;
+  let nodes = [...p.nodes, placed];
+  // The frames around it grow to hold it.
+  for (let f = frame, child: ProgramNode = placed, g = 0; f && isFrame(f) && g < 50; g++) {
+    const need = { w: Math.max(f.w, child.x + nodeWidth(child) + INNER + 40 - f.x), h: Math.max(f.h, child.y + nodeHeight(child) + 30 - f.y) };
+    const grown = { ...f, ...need } as ProgramNode;
+    nodes = nodes.map((m) => (m.id === f!.id ? grown : m));
+    child = grown;
+    f = f.parent ? (nodes.find((m) => m.id === f!.parent) as typeof f) : undefined;
+  }
+  const wires = [
+    ...p.wires.filter((m) => m.id !== wireId),
+    { id: newId(), from: w.from, to: { node: id, port: name } },
+    { id: newId(), from: { node: id, port: 'out' }, to: w.to },
+  ];
+  return { program: { ...p, nodes, wires }, id };
 }

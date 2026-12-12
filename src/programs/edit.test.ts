@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addNode, connect, deleteNode, freeSpot, moveNode, newNode, updateNode } from './edit';
+import { addNode, connect, deleteNode, freeSpot, insertStep, moveNode, newNode, updateNode } from './edit';
+import { analyze } from './structure';
 import { PROGRAM_TEMPLATES, programFrom } from './templates';
 import type { IterateNode, Program } from './types';
 
@@ -49,8 +50,8 @@ describe('editar programas', () => {
     const p = collatz();
     const f = frameOf(p);
     const q = updateNode(p, f.id, { states: ['m'], stop: 'm=1' } as Partial<IterateNode>);
-    const ports = q.wires.flatMap((w) => [w.from, w.to]).filter((r) => r.node === f.id).map((r) => r.port).sort();
-    expect(ports).toEqual(['cur:m', 'hist:m', 'in:m', 'motivo', 'next:m', 'pasos']);
+    const ports = q.wires.flatMap((w) => [w.from, w.to]).filter((r) => r.node === f.id).map((r) => r.port);
+    expect([...new Set(ports)].sort()).toEqual(['cur:m', 'hist:m', 'in:m', 'motivo', 'next:m', 'pasos']);
   });
 
   it('una fórmula que deja de leer una variable pierde ese cable, pero no mientras está a medio escribir', () => {
@@ -68,5 +69,25 @@ describe('editar programas', () => {
     const n = newNode('output', c.x, c.y, p);
     const spot = freeSpot(p, n);
     expect(spot).not.toEqual({ x: c.x, y: c.y });
+  });
+
+  it('un paso en el medio de un cable: deja pasar el valor y queda en el marco que lo lee', () => {
+    const p = collatz();
+    const f = frameOf(p);
+    const c = p.nodes.find((n) => n.kind === 'cases')!;
+    const back = p.wires.find((w) => w.from.node === c.id && w.to.port === 'next:n')!;
+    const r = insertStep(p, back.id)!;
+    const step = r.program.nodes.find((n) => n.id === r.id)!;
+    expect(step).toMatchObject({ kind: 'formula', formula: 'n', parent: f.id });
+    expect(r.program.wires.some((w) => w.id === back.id)).toBe(false);
+    expect(r.program.wires.filter((w) => w.from.node === r.id || w.to.node === r.id)).toHaveLength(2);
+    expect(analyze(r.program).badWires.size).toBe(0);
+    // From an input into the frame: the step stays outside, named like the input.
+    const first = p.wires.find((w) => w.to.port === 'in:n')!;
+    const r2 = insertStep(p, first.id)!;
+    const s2 = r2.program.nodes.find((n) => n.id === r2.id)!;
+    expect(s2).toMatchObject({ formula: 'n' });
+    expect(s2.parent).toBeUndefined();
+    expect(analyze(r2.program).badWires.size).toBe(0);
   });
 });

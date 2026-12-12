@@ -24,7 +24,7 @@ export function nodeWidth(n: ProgramNode): number {
 export function nodeHeight(n: ProgramNode): number {
   if (isFrame(n)) return n.h;
   if (n.kind === 'cases') return HEAD + portsOf(n).ins.length * ROW + 40 + (n.cases.length + 1) * 32;
-  if (n.kind === 'formula') return HEAD + Math.max(1, portsOf(n).ins.length) * ROW + 56;
+  if (n.kind === 'formula') return HEAD + Math.max(1, portsOf(n).ins.length) * ROW + 86;
   return n.kind === 'input' ? 104 : 96;
 }
 

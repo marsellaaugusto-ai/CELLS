@@ -93,6 +93,27 @@ describe('programas', () => {
     expect(out(r2, 'pasos')).toBe(1);
   });
 
+  it('Collatz por divisibilidad: el divisor es un nodo', () => {
+    const p = make('collatz');
+    const set = (label: string, formula: string) => (q: Program): Program => ({ ...q, nodes: q.nodes.map((n) => (n.kind === 'formula' && n.label === label ? { ...n, formula } : n)) });
+    // n/3 si es múltiplo de 3; si no, 2n+1 … no siempre llega: Iterar dice por qué paró.
+    const q = set('sumando', '-1')(set('multiplicador', '2')(set('divisor', '3')(p)));
+    const r = run(q, [9]);
+    expect(col(out(r, 'historial')).slice(0, 4)).toEqual([9, 3, 1]);
+    expect(out(r, 'motivo')).toBe('condición cumplida');
+    const r2 = run(q, [5]);
+    expect(col(out(r2, 'historial')).slice(0, 5)).toEqual([5, 9, 3, 1]);
+  });
+
+  it('Collatz con complejos: a + b par divide por 1+i, si no n + 1', () => {
+    const r = run(make('collatz-gauss'), ['7+4i']);
+    expect(out(r, 'motivo')).toBe('condición cumplida');
+    const h = col(out(r, 'historial'));
+    expect(h[0]).toBe('7+4i');
+    expect(h[1]).toBe('8+4i');
+    expect(h[2]).toBe('6-2i');
+  });
+
   it('enteros enormes: avisa en vez de seguir con números falsos', () => {
     const r = run(make('collatz'), [2 ** 53 - 1]);
     expect(out(r, 'motivo')).toMatch(/demasiado grandes/);

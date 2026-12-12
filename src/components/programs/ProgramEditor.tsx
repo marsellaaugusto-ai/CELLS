@@ -6,7 +6,7 @@ import { programFunctions } from '../../programs/functions';
 import { runProgram } from '../../programs/run';
 import { analyze } from '../../programs/structure';
 import { sampleValues } from '../../programs/sample';
-import { addNode, bounds, freeSpot, connect, deleteNode, descendants, disconnect, duplicateNode, isInside, moveNode, newNode, resizeFrame, updateNode } from '../../programs/edit';
+import { addNode, bounds, freeSpot, connect, deleteNode, descendants, disconnect, duplicateNode, insertStep, isInside, moveNode, newNode, resizeFrame, updateNode } from '../../programs/edit';
 import { frameMin, portSpot, wirePath } from '../../programs/layout';
 import { isFrame, type FrameNode, type NodeKind, type Program, type ProgramNode } from '../../programs/types';
 import { ZoomControl } from '../Zoom';
@@ -305,9 +305,22 @@ export function ProgramEditor({ wb, program, edit, onCreate }: { wb: Workbook; p
           </div>
         </div>
         {selected.wire && (
-          <button type="button" className="pill pg-wire-delete" onClick={() => { change((p) => disconnect(p, selected.wire!)); setSelected({}); }}>
-            Borrar el cable
-          </button>
+          <div className="pg-wire-tools" onPointerDown={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="pill"
+              title="Pone un nodo Fórmula en el medio del cable, que al principio deja pasar el valor igual"
+              onClick={() => {
+                change((p) => insertStep(p, selected.wire!)?.program ?? p);
+                setSelected({});
+              }}
+            >
+              Agregar un paso en el cable
+            </button>
+            <button type="button" className="pill" onClick={() => { change((p) => disconnect(p, selected.wire!)); setSelected({}); }}>
+              Borrar el cable
+            </button>
+          </div>
         )}
       </div>
       {iterFrames.length > 0 && <Recorrer frames={iterFrames} traces={run.frames} scrub={scrub} setScrub={setScrub} />}

@@ -39,13 +39,13 @@ test('un programa con nodos se usa en la hoja como una función', async ({ page 
   await expect(page.locator('.pg-round')).toHaveText('vuelta 1 de 16');
   await page.getByRole('button', { name: 'Vuelta siguiente' }).click();
   await expect(page.locator('.pg-round')).toHaveText('vuelta 2 de 16');
-  await expect(editor.locator('.pg-case.pg-chosen input').first()).toHaveValue('ES.PAR(n)');
+  await expect(editor.locator('.pg-case.pg-chosen input').first()).toHaveValue('divide');
   await page.getByRole('button', { name: 'Ver el final' }).click();
 
-  // Changing a node's formula changes the sheet: 3n−1 falls into a cycle instead of reaching 1.
-  const otherwise = editor.getByLabel('Resultado si no');
-  await otherwise.fill('3*n-1');
-  await otherwise.press('Enter');
+  // Changing a node changes the sheet: with the sumando at −1, 3n−1 falls into a cycle instead of reaching 1.
+  const sumando = editor.locator('.pg-node', { hasText: 'sumando' }).getByLabel('Fórmula', { exact: true });
+  await sumando.fill('-1');
+  await sumando.press('Enter');
   await type(page, 'E1', '=COLLATZ(5;"motivo")');
   await expect.poll(() => shown(page, 'E1')).toMatch(/^ciclo/);
   expect(problems).toEqual([]);
@@ -72,4 +72,47 @@ test('se conecta un cable arrastrando de una salida a una entrada', async ({ pag
   await expect.poll(() => shown(page, 'A1')).toBe('5');
   await expect.poll(() => shown(page, 'A2')).toBe('5');
   expect(problems).toEqual([]);
+});
+
+test('un paso extra en el medio de un cable', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'En blanco');
+  const editor = page.locator('.pg-editor');
+  const output = editor.locator('.pg-node-output');
+  await expect(output.locator('.pg-result')).toHaveText('= 10');
+  // The wire from the formula to the output, picked with the mouse.
+  const wires = editor.locator('.pg-wire-hit');
+  await expect(wires).toHaveCount(2);
+  // The middle of its box is on the curve.
+  await wires.nth(1).click({ force: true });
+  await editor.getByRole('button', { name: 'Agregar un paso en el cable' }).click();
+  await expect(editor.locator('.pg-node-formula')).toHaveCount(2);
+  await expect(output.locator('.pg-result')).toHaveText('= 10');
+  const step = editor.locator('.pg-node-formula', { hasText: 'paso' }).getByLabel('Fórmula', { exact: true });
+  await expect(step).toHaveValue('x');
+  await step.fill('x+1');
+  await step.press('Enter');
+  await expect(output.locator('.pg-result')).toHaveText('= 11');
+  await type(page, 'A1', '=MI.PROGRAMA(3)');
+  await expect.poll(() => shown(page, 'A1')).toBe('11');
+  expect(problems).toEqual([]);
+});
+
+test('cada punto de conexión queda sobre el borde de su nodo, donde llegan los cables', async ({ page }) => {
+  await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'En blanco');
+  const editor = page.locator('.pg-editor');
+  for (const kind of ['input', 'formula', 'output']) {
+    const node = (await editor.locator(`.pg-node-${kind}`).boundingBox())!;
+    for (const dot of await editor.locator(`.pg-node-${kind} .pg-dot`).all()) {
+      const d = (await dot.boundingBox())!;
+      const cx = d.x + d.width / 2;
+      const edge = (await dot.getAttribute('data-pg-dir')) === 'out' ? node.x + node.width : node.x;
+      expect(Math.abs(cx - edge), `${kind}`).toBeLessThan(3);
+    }
+  }
 });
