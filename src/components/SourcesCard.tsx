@@ -99,7 +99,7 @@ export function SourcesCard({ wb, asked, quotes, activeKey, edit, put, goTo }: P
         <code>=COTIZACION("dolar"; "blue")</code> trae el dólar blue de hoy; con una fecha (<code>=COTIZACION("dolar"; "mep"; "venta"; FECHA(2026;1;5))</code>) trae el de ese día.
       </p>
       <div className="row">
-        <select aria-label="Valor para insertar" value={preset} onChange={(e) => setPreset(+e.target.value)}>
+        <select className="field" aria-label="Valor para insertar" value={preset} onChange={(e) => setPreset(+e.target.value)}>
           {PRESETS.map((x, i) => (
             <option key={x.label} value={i}>
               {x.label}
@@ -125,7 +125,7 @@ export function SourcesCard({ wb, asked, quotes, activeKey, edit, put, goTo }: P
           <button type="button" className="btn-primary" disabled={busy || !used.length} onClick={quotes.refresh}>
             {busy ? 'Actualizando…' : 'Actualizar ahora'}
           </button>
-          <select aria-label="Frecuencia" value={every} onChange={(e) => edit({ type: 'quoteSettings', patch: { every: +e.target.value } })}>
+          <select className="field" aria-label="Frecuencia" value={every} onChange={(e) => edit({ type: 'quoteSettings', patch: { every: +e.target.value } })}>
             {EVERY.map((x) => (
               <option key={x.v} value={x.v}>
                 {x.label}

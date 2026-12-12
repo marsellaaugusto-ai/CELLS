@@ -1228,7 +1228,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .cell.outside { background-image: linear-gradient(225deg, var(--accent) 5px, transparent 5px); }
 
 .sel-mode { font-size: 12px; color: var(--accent); font-weight: 600; }
-.link-build { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.link-build { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 8px 0; }
 .link-build .pill { grid-column: 1 / -1; justify-self: start; }
 
 /* ---------- what tools are doing with the cells (GridFrames.tsx) ---------- */
@@ -1460,3 +1460,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .ctx-legend i { display: block; width: 14px; height: 34px; border-radius: 4px; background: linear-gradient(#d7191c, #ffffbf, #2c7bb6); }
 .ctx-close { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; align-self: flex-start; }
 .ctx-close:hover { color: var(--text); }
+
+/* Datos → Cálculo iterativo: the two limits side by side, each label over its field. */
+.iter-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.iter-limits label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }

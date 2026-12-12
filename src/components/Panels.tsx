@@ -270,14 +270,14 @@ function IterationCard(p: PanelProps) {
         recalcula una y otra vez hasta que los valores dejan de cambiar. Con esto apagado, muestra <span className="mono">#CIRC!</span>.
       </p>
       {calc.on && (
-        <div className="row">
+        <div className="iter-limits">
           <label>
             Iteraciones máximas
-            <input type="number" min={1} max={100000} value={calc.maxIterations} onChange={(e) => set({ maxIterations: Math.max(1, Number(e.target.value) || 1) })} />
+            <input className="field mono" type="number" min={1} max={100000} value={calc.maxIterations} onChange={(e) => set({ maxIterations: Math.max(1, Number(e.target.value) || 1) })} />
           </label>
           <label>
             Cambio máximo
-            <input type="number" min={0} step="any" value={calc.maxChange} onChange={(e) => set({ maxChange: Math.max(0, Number(e.target.value) || 0) })} />
+            <input className="field mono" type="number" min={0} step="any" value={calc.maxChange} onChange={(e) => set({ maxChange: Math.max(0, Number(e.target.value) || 0) })} />
           </label>
         </div>
       )}

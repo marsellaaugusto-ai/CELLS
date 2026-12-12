@@ -117,7 +117,7 @@ export function LinksCard({ wb, sheet, rect, asked, links, books, activeKey, edi
       </p>
       {others.length ? (
         <div className="link-build">
-          <select aria-label="Libro para enlazar" value={chosen?.id ?? ''} onChange={(e) => setBookId(e.target.value)}>
+          <select className="field" aria-label="Libro para enlazar" value={chosen?.id ?? ''} onChange={(e) => setBookId(e.target.value)}>
             {others.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -125,7 +125,7 @@ export function LinksCard({ wb, sheet, rect, asked, links, books, activeKey, edi
             ))}
           </select>
           {names && names.length > 0 ? (
-            <select aria-label="Nombre en ese libro" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <select className="field" aria-label="Nombre en ese libro" value={target} onChange={(e) => setTarget(e.target.value)}>
               {names.map((n) => (
                 <option key={n} value={n}>
                   {n}
