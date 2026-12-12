@@ -88,5 +88,5 @@ export function useEditTools({ wb, sheet, rect, values, edit, setSel, clip, noti
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  return { painting: !!painter, togglePainter, runAutoSum, pasteSpecial, find, setFind, hasClip: () => !!clip.current };
+  return { painting: !!painter, painter, togglePainter, runAutoSum, pasteSpecial, find, setFind, hasClip: () => !!clip.current };
 }

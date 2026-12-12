@@ -46,6 +46,7 @@ const EquationView = lazy(() => import('./components/EquationView').then((m) => 
 import { auditWorkbook, type Finding } from './equations/audit';
 import { Toolbar } from './components/Toolbar';
 import { FindBar } from './components/FindBar';
+import { useClipMark, useGridFrames } from './components/useGridFrames';
 import { InsertFunction } from './components/InsertFunction';
 import { useEditTools } from './components/useEditTools';
 import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
@@ -776,8 +777,10 @@ export default function App() {
 
   // What this window copied last, so a paste moves its formulas (and a cut moves the cells).
   const clip = useRef<Clip | null>(null);
+  const [clipMark, setClipMark] = useClipMark();
   const onCopy = (cut: boolean) => {
     clip.current = makeClip(sheet, rect, cut);
+    setClipMark(clip.current);
     return clip.current.text;
   };
 
@@ -790,6 +793,7 @@ export default function App() {
     if (cut) {
       edit({ type: 'clear', sheetId: cut.sheetId, rect: cut.rect });
       clip.current = null;
+      setClipMark(null);
     }
     edit({ type: 'paste', sheetId: sheet.id, ...block });
     const h = block.rows.length, w = Math.max(...block.rows.map((r) => r.length));
@@ -797,6 +801,25 @@ export default function App() {
   };
 
   const tools = useEditTools({ wb, sheet, rect, values: evaluation.values, edit, setSel, clip, notify });
+
+  // While a formula is written (in the cell or the formula bar), the sheet frames its references.
+  const [cellDraft, setCellDraft] = useState<{ text: string; pointFrom: number | null } | null>(null);
+  const [barFocused, setBarFocused] = useState(false);
+  const [findHits, setFindHits] = useState<{ hits: string[]; current: number } | null>(null);
+  useEffect(() => {
+    if (!editing) setCellDraft(null);
+  }, [editing]);
+  const writing = editing ? cellDraft?.text ?? editing.initial : barFocused ? formulaDraft ?? activeRaw : null;
+  const frames = useGridFrames({
+    sheetId: sheet.id,
+    sheetName: sheet.name,
+    clip: clipMark,
+    painter: tools.painter,
+    formula: writing,
+    pointFrom: editing ? cellDraft?.pointFrom ?? null : null,
+    names: wb.names,
+    find: findHits && findHits.hits.length ? findHits : null,
+  });
 
   const exportCsv = () => {
     const used = usedRect(sheet);
@@ -1102,6 +1125,7 @@ export default function App() {
             setCell={(key, raw) => edit({ type: 'setCell', sheetId: sheet.id, key, raw })}
             notify={notify}
             onClose={() => tools.setFind(null)}
+            onHits={(hits, current) => setFindHits({ hits, current })}
           />
         )}
         <section className="display" aria-label="Barra de fórmula">
@@ -1127,17 +1151,21 @@ export default function App() {
             <input
               ref={barInput}
               aria-label={`Contenido de ${activeKey}`}
-              value={ghostFormula ?? formulaValue}
+              value={editing ? cellDraft?.text ?? editing.initial : ghostFormula ?? formulaValue}
               className={ghostFormula ? 'spilled' : undefined}
               readOnly={!!activeLocked || studentLocked}
               title={
                 activeLocked ? lockedText(activeLocked) : ghostFormula ? `Parte de la matriz que escribe ${spillAnchor}. Para cambiarla, editá ${spillAnchor}.` : undefined
               }
               placeholder="Escribí un valor o una fórmula que empiece con ="
-              onFocus={() => ghostFormula && setFormulaDraft('')}
+              onFocus={() => {
+                setBarFocused(true);
+                if (ghostFormula) setFormulaDraft('');
+              }}
               onChange={(e) => typeInBar(e.target.value)}
               onSelect={barAssist.onSelect}
               onBlur={() => {
+                setBarFocused(false);
                 saveDraft();
                 setFormulaDraft(null);
               }}
@@ -1256,6 +1284,8 @@ export default function App() {
             onHoverCell={notationOn ? onHoverCell : undefined}
             spill={spillArea}
             matrices={matrices}
+            frames={frames}
+            onEditText={(text, pointFrom) => setCellDraft({ text, pointFrom })}
             overlay={images.length ? (geo) => (
               <SheetImages images={images} geo={geo} refresh={placer.refresh} change={(id, fn) => edit({ type: 'image', sheetId: sheet.id, id, update: (cur) => (cur ? fn(cur) : null) })} />
             ) : undefined}

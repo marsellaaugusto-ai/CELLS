@@ -2,7 +2,6 @@ import type { MatrixMark } from '../model/matrixMarks';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
 import { currentRegion, tracksPerScreen, zoomToFit } from './gridNav';
-import { afterRelease } from './afterRelease';
 import { colName, inRect, parseKey, rectOf, toKey, type Pos, type Rect } from '../model/address';
 import type { CellFormat, Sheet, Value } from '../model/types';
 import { SHEET_LIMITS } from '../model/types';
@@ -10,7 +9,8 @@ import { groupAt, type CellGroup } from '../model/groups';
 import { plainer, type Unit } from '../units/units';
 import { isError } from '../model/types';
 import { fitGeneral, formatValue } from '../engine/format';
-import { useFormulaAssist } from './FormulaAssist';
+import { CellEditor, type EditorApi } from './CellEditor';
+import { GridFrames, type GridFrame } from './GridFrames';
 import { openLink } from '../model/csv';
 import { ensureFont, fontStack } from '../model/fonts';
 import { cellLook, richRunLook, type ThemeName } from './cellStyle';
@@ -58,15 +58,8 @@ export interface GridActions {
   moveBlock(src: Rect, to: { r: number; c: number }): void;
 }
 
-export type Move = 'down' | 'up' | 'right' | 'left' | 'none';
-
-/** What the cell editor lets the grid do while a formula is being typed. */
-interface EditorApi {
-  /** True when the formula is waiting for an operand (after =, an operator, ( or ;). */
-  pointing(): boolean;
-  insert(ref: string): void;
-  commit(move: Move): void;
-}
+export type { Move } from './CellEditor';
+import type { Move } from './CellEditor';
 
 interface Props {
   sheet: Sheet;
@@ -113,6 +106,10 @@ interface Props {
   units?: { units: Record<string, Unit>; issues: Record<string, string> };
   /** Exercise mode: the answer cells, and how each is going (see model/exercise.ts). */
   exercise?: Record<string, { state: 'answer' | 'right' | 'wrong' | 'empty' | 'teacher'; hint?: string }>;
+  /** What tools are doing with some cells right now: copied, brush source, formula references, matches. */
+  frames?: GridFrame[];
+  /** The text being typed in the cell, and where the address being pointed starts. */
+  onEditText?(text: string, pointFrom: number | null): void;
   /** Drawn over the cells, inside the grid (it scrolls and zooms with it): the sheet's pictures. */
   overlay?(geo: GridGeometry): ReactNode;
 }
@@ -131,11 +128,13 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay }: Props) {
+export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
   const editor = useRef<EditorApi | null>(null);
+  /** The first corner of a block being pointed at with the mouse while writing a formula. */
+  const pointDrag = useRef<Pos | null>(null);
   /** The edit began by typing over the cell (arrows then move on, as in Excel), not with F2 or Enter. */
   const typed = useRef(false);
   // Dragging the fill handle: the selection it started from and the block it would fill.
@@ -225,6 +224,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
   useEffect(() => {
     const up = () => {
       dragging.current = false;
+      pointDrag.current = null;
       const src = filling.current, dest = fillToRef.current;
       filling.current = null;
       setFillTo(null);
@@ -759,7 +759,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 if (typeof v === 'number') cls.push('num');
                 if (isError(v)) cls.push('err');
                 if ((inRect(rect, r, c) && !(rect.r0 === rect.r1 && rect.c0 === rect.c1 && !extra.length)) || inExtra(r, c)) cls.push('in-sel');
-                if (active) cls.push('active');
+                if (active) cls.push(editing ? 'active editing' : 'active');
                 if (approx.has(key)) cls.push('approx');
                 const from = outside?.get(key);
                 if (from) cls.push('outside');
@@ -835,7 +835,10 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                         e.preventDefault();
                         if (active) return;
                         if (editor.current?.pointing()) {
-                          editor.current.insert(key);
+                          // Shift + click stretches the address pointed before; a drag stretches it too.
+                          const from = e.shiftKey ? editor.current.pointAnchor() : null;
+                          editor.current.point(from ?? { r, c }, { r, c });
+                          pointDrag.current = from ?? { r, c };
                           return;
                         }
                         editor.current?.commit('none');
@@ -853,7 +856,8 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                     }}
                     onMouseEnter={(e) => {
                       onHoverCell?.(key, e.currentTarget.getBoundingClientRect());
-                      if (filling.current) setFillTo(fillTarget(filling.current, r, c));
+                      if (pointDrag.current) editor.current?.point(pointDrag.current, { r, c });
+                      else if (filling.current) setFillTo(fillTarget(filling.current, r, c));
                       else if (moving.current) setDropAt(moveTarget(moving.current, r, c));
                       else if (dragging.current) actions.select(moveTo({ r, c }, true));
                     }}
@@ -865,7 +869,17 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                     }}
                   >
                     {active && editing ? (
-                      <CellEditor initial={editing.initial} options={cell?.validation?.list ?? null} actions={actions} api={editor} typed={typed.current} />
+                      <CellEditor
+                        initial={editing.initial}
+                        options={cell?.validation?.list ?? null}
+                        at={{ r, c }}
+                        size={{ rows: sheet.rows, cols: sheet.cols }}
+                        commitEdit={actions.commitEdit}
+                        cancelEdit={actions.cancelEdit}
+                        api={editor}
+                        typed={typed.current}
+                        onText={onEditText}
+                      />
                     ) : cell?.rich && !show.formulas ? (
                       <span>
                         {cell.rich.map((run, i) => (
@@ -943,6 +957,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
               style={{ gridRow: `${b.r0 + rowOffset} / ${b.r1 + rowOffset + 1}`, gridColumn: `${b.c0 + colOffset} / ${b.c1 + colOffset + 1}` }}
             />
           ))}
+        <GridFrames frames={frames} rows={sheet.rows} cols={sheet.cols} rowOffset={rowOffset} colOffset={colOffset} />
         {!editing && (
           <div className="move-edges" style={{ gridRow: `${rect.r0 + rowOffset} / ${rect.r1 + rowOffset + 1}`, gridColumn: `${rect.c0 + colOffset} / ${rect.c1 + colOffset + 1}` }}>
             {(['top', 'right', 'bottom', 'left'] as const).map((side) => (
@@ -1042,80 +1057,6 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
         )}
       </div>
     </div>
-  );
-}
-
-function CellEditor({ initial, options, actions, api, typed }: { initial: string; options: string[] | null; actions: GridActions; api: React.MutableRefObject<EditorApi | null>; typed: boolean }) {
-  const [text, setText] = useState(initial);
-  const input = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-  const textRef = useRef(text);
-  textRef.current = text;
-  const assist = useFormulaAssist(input, text, setText);
-  const finish = (move: Move) => {
-    if (done.current) return;
-    done.current = true;
-    actions.commitEdit(textRef.current, move);
-  };
-  // After =, an operator, ( or a separator, a click on a cell writes its address.
-  const pointing = () => {
-    const el = input.current;
-    const t = textRef.current;
-    if (!el || !t.startsWith('=') || el.selectionStart !== t.length) return false;
-    return /[=(+\-*/^;,:<>&]\s*$/.test(t);
-  };
-  useEffect(() => {
-    api.current = {
-      pointing,
-      insert: (ref) => {
-        const next = textRef.current + ref;
-        setText(next);
-        textRef.current = next;
-        requestAnimationFrame(() => {
-          // Unless more was typed meanwhile, the caret goes after the address.
-          if (input.current?.value === next) input.current.setSelectionRange(next.length, next.length);
-        });
-      },
-      commit: finish,
-    };
-    return () => {
-      api.current = null;
-    };
-  });
-  return (
-    <>
-    {options && (
-      <datalist id="cell-options">
-        {options.map((o) => (
-          <option key={o} value={o} />
-        ))}
-      </datalist>
-    )}
-    <input
-      ref={input}
-      autoFocus
-      list={options ? 'cell-options' : undefined}
-      aria-label="Editar celda"
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onSelect={assist.onSelect}
-      // Saved once the press that took the focus is released, so the button pressed still gets its click.
-      onBlur={() => afterRelease(() => finish('none'))}
-      onMouseDown={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        if (assist.onKeyDown(e)) return;
-        if (e.key === 'Enter') { e.preventDefault(); finish(e.shiftKey ? 'up' : 'down'); }
-        else if (e.key === 'Tab') { e.preventDefault(); finish(e.shiftKey ? 'left' : 'right'); }
-        else if (e.key === 'Escape') { e.preventDefault(); done.current = true; actions.cancelEdit(); }
-        // Typed over the cell (not a formula): the arrows save and move on, as in Excel.
-        else if (typed && !text.startsWith('=') && e.key.startsWith('Arrow')) {
-          e.preventDefault();
-          finish(({ ArrowDown: 'down', ArrowUp: 'up', ArrowLeft: 'left', ArrowRight: 'right' } as const)[e.key as 'ArrowDown'] ?? 'none');
-        }
-      }}
-    />
-    {assist.popup}
-    </>
   );
 }
 

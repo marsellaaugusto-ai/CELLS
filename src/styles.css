@@ -1230,3 +1230,40 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .sel-mode { font-size: 12px; color: var(--accent); font-weight: 600; }
 .link-build { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
 .link-build .pill { grid-column: 1 / -1; justify-self: start; }
+
+/* ---------- what tools are doing with the cells (GridFrames.tsx) ---------- */
+/* The cell being edited lets its editor grow over the cells to the right, as in Excel. */
+.cell.editing { overflow: visible; z-index: 7; position: relative; }
+.cell.editing input {
+  right: auto; width: auto; min-width: 100%; max-width: min(70vw, 900px);
+  field-sizing: content; padding-right: calc(var(--cell-pad) + 6px);
+}
+.grid-frame { pointer-events: none; position: relative; z-index: 4; border-radius: 2px; }
+/* Copied or cut: a dashed edge that runs around the block until Esc or a paste of the cut. */
+.frame-copy, .frame-cut, .frame-point {
+  --ant: var(--accent);
+  background:
+    linear-gradient(90deg, var(--ant) 50%, transparent 0) repeat-x top left / 8px 2px,
+    linear-gradient(90deg, var(--ant) 50%, transparent 0) repeat-x bottom left / 8px 2px,
+    linear-gradient(0deg, var(--ant) 50%, transparent 0) repeat-y top left / 2px 8px,
+    linear-gradient(0deg, var(--ant) 50%, transparent 0) repeat-y top right / 2px 8px;
+  animation: ants 0.6s linear infinite;
+}
+.frame-cut { --ant: var(--bad); }
+@keyframes ants {
+  to { background-position: 8px 0, -8px 100%, 0 -8px, 100% 8px; }
+}
+/* The brush's source: what will be copied onto the next cells chosen. */
+.frame-paint { border: 2px dashed var(--mode, var(--accent)); background: color-mix(in srgb, var(--mode, var(--accent)) 10%, transparent); }
+/* References of the formula being written: each its own color, the same as Excel's order of colors. */
+.ref-c0 { --ref: #4b9ff0; } .ref-c1 { --ref: #e5534b; } .ref-c2 { --ref: #a371f7; } .ref-c3 { --ref: #3fb950; }
+.ref-c4 { --ref: #d29922; } .ref-c5 { --ref: #db61a2; } .ref-c6 { --ref: #39c5cf; } .ref-c7 { --ref: #f0883e; }
+.frame-ref { border: 2px solid var(--ref); background: color-mix(in srgb, var(--ref) 12%, transparent); }
+/* The one being pointed at with the mouse or the arrows: dashed and moving, in its color. */
+.frame-point { --ant: var(--ref); background-color: color-mix(in srgb, var(--ref) 12%, transparent); }
+/* Buscar: every match lit, the one shown framed. */
+.frame-find { background: color-mix(in srgb, #f2cc60 30%, transparent); border-radius: 2px; }
+.frame-find-current { background: color-mix(in srgb, #f2cc60 45%, transparent); border: 2px solid #d4a72c; }
+@media (prefers-reduced-motion: reduce) {
+  .frame-copy, .frame-cut, .frame-point { animation: none; }
+}

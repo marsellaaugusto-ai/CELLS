@@ -14,9 +14,11 @@ interface Props {
   setCell(key: string, raw: string): void;
   notify(text: string): void;
   onClose(): void;
+  /** Told the matches and which one is shown, so the sheet can frame them. */
+  onHits?(hits: string[], current: number): void;
 }
 
-export function FindBar({ sheet, values, replace: withReplace, goTo, setCell, notify, onClose }: Props) {
+export function FindBar({ sheet, values, replace: withReplace, goTo, setCell, notify, onClose, onHits }: Props) {
   const [query, setQuery] = useState('');
   const [by, setBy] = useState('');
   const [showReplace, setShowReplace] = useState(withReplace);
@@ -30,6 +32,8 @@ export function FindBar({ sheet, values, replace: withReplace, goTo, setCell, no
   const opts = showReplace ? { ...o, inFormulas: true } : o;
   const hits = useMemo(() => findCells(sheet, values, query, opts), [sheet, values, query, opts.matchCase, opts.wholeCell, opts.inFormulas]); // eslint-disable-line react-hooks/exhaustive-deps
   const cur = hits.length ? Math.min(at, hits.length - 1) : -1;
+  useEffect(() => onHits?.(hits, walked ? cur : -1), [hits, cur, walked]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onHits?.([], -1), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = (i: number) => {
     if (!hits.length) return;
