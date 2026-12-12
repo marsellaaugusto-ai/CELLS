@@ -20,6 +20,9 @@ interface Props {
   painting: boolean;
   onPaint(): void;
   onAutoSum(): void;
+  /** Análisis de contexto (Alt+C). */
+  contextOn: boolean;
+  onContext(): void;
 }
 
 // Each kind of border with a small picture of what it draws (a 3×3 block of cells).
@@ -69,7 +72,7 @@ const Icon = ({ d }: { d: string }) => (
   </svg>
 );
 
-export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPaint, onAutoSum }: Props) {
+export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPaint, onAutoSum, contextOn, onContext }: Props) {
   const [line, setLine] = useState<BorderStyle>('thin');
   const [lineColor, setLineColor] = useState('');
   const first: CellFormat = sheet.cells[rectKeys(rect).next().value as string]?.fmt ?? {};
@@ -199,6 +202,13 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
         </select>
         <Tool label="Autosuma (Alt+=)" onClick={onAutoSum}>
           <b aria-hidden="true">Σ</b>
+        </Tool>
+        <Tool label={contextOn ? 'Análisis de contexto: activo (Esc lo cierra)' : 'Análisis de contexto: la fila y la columna en un mapa de calor (Alt+C)'} pressed={contextOn} onClick={onContext}>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="6" y="1" width="4" height="14" rx="1" fill="#d7191c" opacity="0.85" />
+            <rect x="1" y="6" width="14" height="4" rx="1" fill="#2c7bb6" opacity="0.85" />
+            <rect x="6" y="6" width="4" height="4" fill="#ffffbf" />
+          </svg>
         </Tool>
         <details className="tool-colors">
           <summary aria-label="Color de celda" title="Color de celda">

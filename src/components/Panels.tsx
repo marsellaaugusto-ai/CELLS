@@ -918,6 +918,9 @@ const KIND_TEXT: Record<Finding['kind'], string> = {
   external: 'Vínculos a otros archivos',
   approx: 'Fórmulas que Cells no calcula',
   unreadable: 'Fórmulas que no se pudieron leer',
+  outlier: 'Valores fuera de lo común',
+  'as-text': 'Números guardados como texto',
+  units: 'Unidades que no cuadran',
 };
 
 type NameScope = 'cell' | 'column' | 'matrix';

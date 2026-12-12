@@ -65,3 +65,22 @@ describe('working with units', () => {
     expect(plainer(20, u('°C'))).toBeNull();
   });
 });
+
+describe('units for physics and chemistry', () => {
+  it('reads the newer units with their prefixes', () => {
+    expect(parseUnit('cP')!.scale).toBeCloseTo(1e-3);
+    expect(parseUnit('mM')!.scale).toBeCloseTo(1);
+    expect(sameDim(parseUnit('µS')!.dim, parseUnit('A/V')!.dim)).toBe(true);
+    expect(parseUnit('Å')!.scale).toBe(1e-10);
+    expect(convert(1, parseUnit('ksi')!, parseUnit('MPa')!)).toBeCloseTo(6.894757, 5);
+    expect(convert(60, parseUnit('rpm')!, parseUnit('Hz')!)).toBeCloseTo(1);
+    expect(convert(491.67, parseUnit('°R')!, parseUnit('K')!)).toBeCloseTo(273.15, 2);
+  });
+
+  it('does not read ambiguous symbols from typed text', () => {
+    expect(valueWithUnit('5 M')).toBeNull();
+    expect(valueWithUnit('3 u')).toBeNull();
+    expect(valueWithUnit('12 ppm')?.unit.label).toBe('ppm');
+    expect(valueWithUnit('0,5 mM')?.value).toBe(0.5);
+  });
+});

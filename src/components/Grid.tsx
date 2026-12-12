@@ -1,6 +1,7 @@
 import type { MatrixMark } from '../model/matrixMarks';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
+import { heatColor } from '../review/context';
 import { currentRegion, tracksPerScreen, zoomToFit } from './gridNav';
 import { colName, inRect, parseKey, rectLabel, rectOf, toKey, type Pos, type Rect } from '../model/address';
 import type { CellFormat, Sheet, Value } from '../model/types';
@@ -99,6 +100,8 @@ interface Props {
   marks?: ReadonlySet<string>;
   /** Cells that break the pattern of a copied formula, marked while the notation is on. */
   breaks?: ReadonlySet<string>;
+  /** Análisis de contexto: the heat and the flags of the active cell's row and column (see review/). */
+  context?: ReadonlyMap<string, import('../review/lineStats').Mark>;
   /** The cell under the pointer (null when it leaves the sheet), for the equation tip. */
   onHoverCell?(key: string | null, rect: DOMRect | null): void;
   /** The spilled matrix the active cell belongs to, outlined as Excel does. */
@@ -135,7 +138,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText }: Props) {
+export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -792,6 +795,8 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 if (sl) cls.push('slider', ...(sl.playing ? ['playing'] : []), ...(slWide ? [] : ['narrow']));
                 if (marks?.has(key)) cls.push('nt-mark');
                 if (breaks?.has(key)) cls.push('nt-break');
+                const ctx = context?.get(key);
+                if (ctx?.flag) cls.push('ctx-flag', `ctx-${ctx.flag}`);
                 if (cell?.link) cls.push('link');
                 const dataBar = bars.get(key);
                 if (dataBar) cls.push('has-bar');
@@ -820,6 +825,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                   cell?.note ?? '',
                   cell?.link ? `${cell.link} (Ctrl+clic para abrir)` : '',
                   unitIssue ? `⚠ Unidades: ${unitIssue}` : '',
+                  ctx?.why ? `⚠ ${ctx.why}` : '',
                   typeof v === 'number' && units?.units[key] ? plainerOf(v, units.units[key]) : '',
                   ex?.state === 'wrong' ? `Todavía no${ex.hint ? `. Pista: ${ex.hint}` : ''}` : ex?.state === 'right' ? 'Correcta' : ex ? 'Celda de respuesta' : '',
                 ].filter(Boolean).join('\n');
@@ -838,6 +844,8 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                       ...cellLook(v, fmt, theme),
                       // A color scale paints the cell, unless it has its own fill (a car drawn in a flow field).
                       ...(fmt?.fill ? undefined : scales.get(key)),
+                      // The heat of the context is laid over the cell's own color.
+                      ...(ctx?.heat !== undefined && !active ? { backgroundImage: `linear-gradient(${heatColor(ctx.heat, theme === 'dark' ? 0.5 : 0.55)}, ${heatColor(ctx.heat, theme === 'dark' ? 0.5 : 0.55)})` } : {}),
                       ...sticky,
                       ...(shadows.length && !active ? { boxShadow: shadows.join(', ') } : {}),
                     }}

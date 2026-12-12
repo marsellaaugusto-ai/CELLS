@@ -12,7 +12,7 @@ import { parseFormula, walk, type Node } from './parse';
 export type Severity = 'error' | 'warn' | 'info';
 
 export interface Finding {
-  kind: 'error' | 'inconsistent' | 'manual' | 'constant' | 'empty-ref' | 'external' | 'approx' | 'unreadable';
+  kind: 'error' | 'inconsistent' | 'manual' | 'constant' | 'empty-ref' | 'external' | 'approx' | 'unreadable' | 'outlier' | 'as-text' | 'units';
   severity: Severity;
   sheetId: string;
   key: string;
@@ -203,6 +203,11 @@ export function auditWorkbook(wb: Workbook, evaluation: Evaluation): Finding[] {
     }
   }
 
+  return sortFindings(findings);
+}
+
+/** Errors first, then warnings, then notes (stable within each). */
+export function sortFindings(findings: Finding[]): Finding[] {
   const rank: Record<Severity, number> = { error: 0, warn: 1, info: 2 };
   return findings.sort((a, b) => rank[a.severity] - rank[b.severity]);
 }

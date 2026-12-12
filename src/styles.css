@@ -1438,3 +1438,25 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
   .welcome.pp-dialog { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: calc(100vh - 32px); }
   .pp-settings { max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); }
 }
+
+/* Análisis de contexto: flags on the cells and the strip under the sheet */
+.cell.ctx-flag { outline: 2px dashed var(--red); outline-offset: -3px; }
+.cell.ctx-outlier, .cell.ctx-error { outline: 2px solid var(--red); }
+.cell.ctx-empty { outline-color: #e0a020; background-image: repeating-linear-gradient(135deg, rgba(224, 160, 32, 0.28) 0 4px, transparent 4px 9px) !important; }
+.cell.ctx-text { outline-color: #a77de0; }
+.cell.ctx-unit-missing, .cell.ctx-unit-other, .cell.ctx-unit-scale { outline-color: #e8743b; }
+.ctx-strip { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 12px; color: var(--text); }
+.ctx-lines { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.ctx-line-sum { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.ctx-title { color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-quiet { color: var(--muted); }
+.ctx-ok { color: var(--good, #5cc26a); }
+.ctx-chip { font: inherit; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--red); background: transparent; color: var(--text); cursor: pointer; font-family: var(--mono); }
+.ctx-chip.ctx-empty { border-color: #e0a020; }
+.ctx-chip.ctx-text { border-color: #a77de0; }
+.ctx-chip.ctx-unit-missing, .ctx-chip.ctx-unit-other, .ctx-chip.ctx-unit-scale { border-color: #e8743b; }
+.ctx-chip:hover, .ctx-chip:focus-visible { background: var(--hover); outline: none; }
+.ctx-legend { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--muted); font-size: 10.5px; }
+.ctx-legend i { display: block; width: 14px; height: 34px; border-radius: 4px; background: linear-gradient(#d7191c, #ffffbf, #2c7bb6); }
+.ctx-close { border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; align-self: flex-start; }
+.ctx-close:hover { color: var(--text); }

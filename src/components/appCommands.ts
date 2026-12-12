@@ -26,6 +26,7 @@ export interface CommandContext {
   exportXlsx(): void;
   exportCsv(): void;
   print(): void;
+  context(): void;
   toggleNotation(): void;
   toggleTheme(): void;
   /** The current sheet's groups; grouping the selection, opening and undoing one. */
@@ -48,6 +49,7 @@ export function buildCommands(x: CommandContext): Command[] {
     { id: 'book', group: 'Acción', title: 'Libro nuevo', keywords: 'crear vacio', run: x.newBook },
     { id: 'xlsx', group: 'Acción', title: 'Descargar como Excel (.xlsx)', keywords: 'exportar guardar', run: x.exportXlsx },
     { id: 'csv', group: 'Acción', title: 'Descargar la hoja como CSV', keywords: 'exportar', run: x.exportCsv },
+    { id: 'context', group: 'Acción', title: 'Análisis de contexto: la fila y la columna en un mapa de calor (Alt+C)', keywords: 'errores atípicos fuera de rango revisar datos unidades calor', run: x.context },
     { id: 'print', group: 'Acción', title: 'Imprimir o guardar como PDF (Ctrl+P)', keywords: 'pdf papel página vista previa', run: x.print },
     { id: 'open', group: 'Acción', title: 'Abrir un archivo de Excel o CSV', keywords: 'importar xlsx', run: () => x.openPanel('archivo') },
     { id: 'notation', group: 'Acción', title: 'Mostrar u ocultar la notación', hint: 'La fórmula escrita como matemática', keywords: 'latex katex', run: x.toggleNotation },

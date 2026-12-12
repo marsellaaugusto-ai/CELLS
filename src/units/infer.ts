@@ -8,7 +8,7 @@ import { parseFormula, type Node } from '../equations/parse';
 import { SPANISH_FUNCTIONS } from '../engine/translate';
 import { parseKey, toKey } from '../model/address';
 import type { Sheet, Workbook } from '../model/types';
-import { describeDim, dimensionless, ONE, over, parseUnit, power, sameDim, times, type Unit } from './units';
+import { describeDim, dimensionless, quantityName, ONE, over, parseUnit, power, sameDim, times, type Unit } from './units';
 
 export interface UnitResult {
   /** The unit each cell shows, by sheet id and key: declared, or worked out for a formula. */
@@ -73,7 +73,7 @@ export function inferUnits(wb: Workbook): UnitResult {
   /** Two units that are added (or compared, or the two answers of an IF) must agree. */
   function agree(a: Unit | null, b: Unit | null, problems: string[], what: string): Unit | null {
     if (!a || !b) return a ?? b;
-    if (!sameDim(a.dim, b.dim)) problems.push(`${what} ${show(a)} con ${show(b)}: no son la misma magnitud.`);
+    if (!sameDim(a.dim, b.dim)) problems.push(`${what} ${show(a)} con ${show(b)}: no son la misma magnitud, el resultado no tiene sentido físico.`);
     else if (!close(a.scale, b.scale)) problems.push(`${what} ${a.label} con ${b.label}: misma magnitud pero distinta escala (×${fmt(b.scale / a.scale)}). Convertí antes con CONVERTIR.`);
     return a;
   }
@@ -204,4 +204,7 @@ function literal(n: Node): number | null {
 
 const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b));
 const fmt = (x: number) => (x >= 1e-3 && x < 1e6 ? String(+x.toPrecision(6)) : x.toExponential(2));
-const show = (u: Unit) => (u.label ? `${u.label} (${describeDim(u.dim)})` : describeDim(u.dim));
+const show = (u: Unit) => {
+  const what = quantityName(u.dim) ?? describeDim(u.dim);
+  return u.label ? `${u.label} (${what})` : what;
+};

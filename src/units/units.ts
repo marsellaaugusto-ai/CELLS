@@ -49,21 +49,52 @@ const BASE: Record<string, Base> = {
   t: { dim: d(0, 1), scale: 1000, prefixes: true },
   bar: { dim: d(-1, 1, -2), scale: 1e5, prefixes: true },
   eV: { dim: d(2, 1, -2), scale: 1.602176634e-19, prefixes: true },
+  S: { dim: d(-2, -1, 3, 2), scale: 1, prefixes: true },
+  sr: { dim: d(), scale: 1 },
+  lm: { dim: d(0, 0, 0, 0, 0, 0, 1), scale: 1, prefixes: true },
+  lx: { dim: d(-2, 0, 0, 0, 0, 0, 1), scale: 1, prefixes: true },
+  Bq: { dim: d(0, 0, -1), scale: 1, prefixes: true },
+  Gy: { dim: d(2, 0, -2), scale: 1, prefixes: true },
+  Sv: { dim: d(2, 0, -2), scale: 1, prefixes: true },
+  kat: { dim: d(0, 0, -1, 0, 0, 1), scale: 1, prefixes: true },
+  // Chemistry and physics outside the SI
+  M: { dim: d(-3, 0, 0, 0, 0, 1), scale: 1000, prefixes: true },
+  Da: { dim: d(0, 1), scale: 1.66053906660e-27, prefixes: true },
+  u: { dim: d(0, 1), scale: 1.66053906660e-27 },
+  Å: { dim: d(1), scale: 1e-10 },
+  au: { dim: d(1), scale: 149597870700 },
+  ly: { dim: d(1), scale: 9.4607304725808e15 },
+  pc: { dim: d(1), scale: 3.0856775814913673e16, prefixes: true },
+  // CGS
+  erg: { dim: d(2, 1, -2), scale: 1e-7 },
+  dyn: { dim: d(1, 1, -2), scale: 1e-5 },
+  P: { dim: d(-1, 1, -1), scale: 0.1, prefixes: true },
+  St: { dim: d(2, 0, -1), scale: 1e-4, prefixes: true },
+  G: { dim: d(0, 1, -2, -1), scale: 1e-4 },
+  Torr: { dim: d(-1, 1, -2), scale: 101325 / 760 },
   // Time
   min: { dim: d(0, 0, 1), scale: 60 },
   h: { dim: d(0, 0, 1), scale: 3600 },
   día: { dim: d(0, 0, 1), scale: 86400 },
   dia: { dim: d(0, 0, 1), scale: 86400 },
   año: { dim: d(0, 0, 1), scale: 31557600 },
+  semana: { dim: d(0, 0, 1), scale: 604800 },
+  rpm: { dim: d(0, 0, -1), scale: 1 / 60 },
   // Angles and ratios (no dimension)
   rad: { dim: d(), scale: 1 },
   '°': { dim: d(), scale: Math.PI / 180 },
   deg: { dim: d(), scale: Math.PI / 180 },
   '%': { dim: d(), scale: 0.01 },
+  '‰': { dim: d(), scale: 0.001 },
+  ppm: { dim: d(), scale: 1e-6 },
+  arcmin: { dim: d(), scale: Math.PI / 10800 },
+  arcsec: { dim: d(), scale: Math.PI / 648000 },
+  gon: { dim: d(), scale: Math.PI / 200 },
   // Temperatures
   '°C': { dim: d(0, 0, 0, 0, 1), scale: 1, offset: 273.15 },
   degC: { dim: d(0, 0, 0, 0, 1), scale: 1, offset: 273.15 },
   '°F': { dim: d(0, 0, 0, 0, 1), scale: 5 / 9, offset: 459.67 * (5 / 9) },
+  '°R': { dim: d(0, 0, 0, 0, 1), scale: 5 / 9 },
   // Engineering and imperial
   kgf: { dim: d(1, 1, -2), scale: 9.80665 },
   tf: { dim: d(1, 1, -2), scale: 9806.65 },
@@ -81,6 +112,14 @@ const BASE: Record<string, Base> = {
   lb: { dim: d(0, 1), scale: 0.45359237 },
   lbf: { dim: d(1, 1, -2), scale: 4.4482216152605 },
   ha: { dim: d(2), scale: 1e4 },
+  nmi: { dim: d(1), scale: 1852 },
+  mph: { dim: d(1, 0, -1), scale: 0.44704 },
+  kn: { dim: d(1, 0, -1), scale: 1852 / 3600 },
+  oz: { dim: d(0, 1), scale: 0.028349523125 },
+  gal: { dim: d(3), scale: 3.785411784e-3 },
+  BTU: { dim: d(2, 1, -2), scale: 1055.05585262 },
+  kip: { dim: d(1, 1, -2), scale: 4448.2216152605 },
+  ksi: { dim: d(-1, 1, -2), scale: 6894757.293168 },
   // Money: its own quantity, so $/h · h = $ and $ + kg is a mistake.
   $: { dim: d(0, 0, 0, 0, 0, 0, 0, 1), scale: 1 },
   USD: { dim: d(0, 0, 0, 0, 0, 0, 0, 1), scale: 1 },
@@ -140,7 +179,7 @@ export function parseUnit(text: string): Unit | null {
       i++;
       base = { dim: [...ZERO] as Dim, scale: 1 };
     } else {
-      const m = /^(?:°C|°F|°|%|\$|[A-Za-zΩµμñ]+)/.exec(src.slice(i));
+      const m = /^(?:°C|°F|°R|°|‰|%|\$|[A-Za-zÅΩµμñ]+)/.exec(src.slice(i));
       if (!m) return null;
       i += m[0].length;
       const s = symbol(m[0]);
@@ -219,6 +258,20 @@ export function describeDim(dim: Dim): string {
   return parts.length ? parts.join('·') : 'sin dimensión';
 }
 
+/** What a dimension measures, in words, for the common ones (a torque and an energy share one). */
+const NAMES: [string, Dim][] = [
+  ['longitud', d(1)], ['área', d(2)], ['volumen', d(3)], ['masa', d(0, 1)], ['tiempo', d(0, 0, 1)],
+  ['fuerza', d(1, 1, -2)], ['momento o energía', d(2, 1, -2)], ['presión o tensión', d(-1, 1, -2)],
+  ['potencia', d(2, 1, -3)], ['velocidad', d(1, 0, -1)], ['aceleración', d(1, 0, -2)], ['frecuencia', d(0, 0, -1)],
+  ['densidad', d(-3, 1)], ['carga por longitud', d(0, 1, -2)], ['peso específico', d(-2, 1, -2)],
+  ['corriente', d(0, 0, 0, 1)], ['carga eléctrica', d(0, 0, 1, 1)], ['tensión eléctrica', d(2, 1, -3, -1)],
+  ['temperatura', d(0, 0, 0, 0, 1)], ['cantidad de sustancia', d(0, 0, 0, 0, 0, 1)], ['dinero', d(0, 0, 0, 0, 0, 0, 0, 1)],
+  ['momento de inercia de sección', d(4)],
+];
+export function quantityName(dim: Dim): string | null {
+  return NAMES.find(([, x]) => sameDim(x, dim))?.[0] ?? null;
+}
+
 /** Converts a value between two units of the same quantity; null when they aren't. */
 export function convert(x: number, from: Unit, to: Unit): number | null {
   if (!sameDim(from.dim, to.dim)) return null;
@@ -226,12 +279,18 @@ export function convert(x: number, from: Unit, to: Unit): number | null {
   return (si - (to.offset ?? 0)) / to.scale;
 }
 
+// Symbols that in plain text usually mean something else ("5 M" are millions, "3 u" units):
+// they are units only when chosen in Formato → unidad, never read from what is typed.
+const AMBIGUOUS = new Set(['u', 'M', 'P', 'G', 'S', 'St', 'kn', 'au', 'pc', 'ly', 'Da']);
+// Units without dimension that still say something when typed after a number.
+const TYPED_RATIOS = new Set(['°', '‰', 'ppm', 'rad', 'arcmin', 'arcsec', 'gon', 'sr']);
+
 /** Reads "12 kN", "2,5 m/s²", "-3e-2 kg" into number and unit; null if it isn't that. */
 export function valueWithUnit(text: string): { value: number; unit: Unit } | null {
   const m = /^\s*([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][-+]?\d+)?)\s*(\S.*?)\s*$/.exec(text);
   if (!m) return null;
   const unit = parseUnit(m[2]);
-  if (!unit || (dimensionless(unit) && unit.label !== '%' && unit.label !== '°')) return null;
+  if (!unit || AMBIGUOUS.has(m[2]) || (dimensionless(unit) && !TYPED_RATIOS.has(unit.label))) return null;
   if (unit.label === '%') return null; // 12 % is a percentage, as always
   return { value: Number(m[1].replace(',', '.')), unit };
 }

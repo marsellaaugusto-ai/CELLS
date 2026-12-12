@@ -44,11 +44,14 @@ import { EQ_ZOOM } from './components/eqZoom';
 // The equation map loads when it is first shown: it doesn't weigh on opening the app.
 const PrintDialog = lazy(() => import('./components/print/PrintDialog').then((m) => ({ default: m.PrintDialog })));
 const EquationView = lazy(() => import('./components/EquationView').then((m) => ({ default: m.EquationView })));
-import { auditWorkbook, type Finding } from './equations/audit';
+import { auditWorkbook, sortFindings, type Finding } from './equations/audit';
+import { auditData } from './review/auditData';
 import { Toolbar } from './components/Toolbar';
 import { FindBar } from './components/FindBar';
 import { useClipMark, useGridFrames } from './components/useGridFrames';
 import { InsertFunction } from './components/InsertFunction';
+import { ContextStrip } from './components/review/ContextStrip';
+import { contextAt } from './review/context';
 import { useEditTools } from './components/useEditTools';
 import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
 import type { Pointed } from './components/CellEditor';
@@ -334,8 +337,16 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [insertFn, setInsertFn] = useState(false);
   const [printing, setPrinting] = useState(false);
+  // Análisis de contexto: the active cell's row and column on a heat scale, while it is on.
+  const [contextOn, setContextOn] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Alt+C: Análisis de contexto on and off.
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyC') {
+        e.preventDefault();
+        setContextOn((on) => !on);
+        return;
+      }
       // Ctrl+P: Cells' own print screen (the pages of the sheet), not the browser's print of the app.
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
@@ -642,6 +653,18 @@ export default function App() {
     () => (unitResult ? { units: unitResult.units[sheet.id] ?? {}, issues: unitResult.issues[sheet.id] ?? {} } : undefined),
     [unitResult, sheet.id],
   );
+  // It goes away when another tool is chosen (a panel, another sheet) or with Esc.
+  useEffect(() => setContextOn(false), [mode, sheet.id]);
+  useEffect(() => {
+    if (!contextOn) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setContextOn(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [contextOn]);
+  const context = useMemo(
+    () => (contextOn && !editing ? contextAt(sheet, values, sheetUnits?.units, active.r, active.c) : null),
+    [contextOn, editing, sheet, values, sheetUnits, active.r, active.c],
+  );
   // Exercise mode: the answer cells, the check, and what a student can't write.
   const ex = sheet.exercise;
   const studentLocked = !!ex?.on && !ex.answers[activeKey];
@@ -940,7 +963,7 @@ export default function App() {
     setChartId,
     showCanvas,
     findings,
-    runAudit: () => setFindings(auditWorkbook(wb, evaluation)),
+    runAudit: () => setFindings(sortFindings([...auditWorkbook(wb, evaluation), ...auditData(wb, evaluation, unitResult)])),
     goTo,
     me,
     peers,
@@ -985,6 +1008,7 @@ export default function App() {
         exportXlsx: () => void exportXlsx(),
         exportCsv,
         print: () => setPrinting(true),
+        context: () => setContextOn(true),
         toggleNotation: () => setNotationOn(!notationOn),
         toggleTheme: () => setThemePref(theme === 'dark' ? 'light' : 'dark'),
         groups: sheet.layout?.groups ?? [],
@@ -1124,6 +1148,8 @@ export default function App() {
             painting={tools.painting}
             onPaint={tools.togglePainter}
             onAutoSum={tools.runAutoSum}
+            contextOn={contextOn}
+            onContext={() => setContextOn(!contextOn)}
           />
         )}
         {tools.find && (
@@ -1294,6 +1320,7 @@ export default function App() {
             onPaste={onPaste}
             marks={ntMark && ntMark.sheetId === sheet.id ? new Set(ntMark.keys) : undefined}
             breaks={notationOn && ntBreaks.length ? new Set(ntBreaks) : undefined}
+            context={context?.marks}
             onHoverCell={notationOn ? onHoverCell : undefined}
             spill={spillArea}
             matrices={matrices}
@@ -1428,6 +1455,7 @@ export default function App() {
           </section>
         )}
 
+        {context && <ContextStrip ctx={context} go={(key) => goTo(sheet.id, key)} close={() => setContextOn(false)} />}
         <div className="tabs">
           {wb.sheets.map((s) =>
             renaming === s.id ? (
