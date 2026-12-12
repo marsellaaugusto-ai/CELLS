@@ -14,6 +14,7 @@ import { applyBorders, clearFormats, copyFormats, type BorderKind } from '../mod
 import type { BorderSide } from '../model/types';
 import type { SliderSpec } from '../model/slider';
 import type { QuoteValue } from '../quotes/catalog';
+import type { LinkValue } from '../links/catalog';
 
 export type Edit =
   | { type: 'setCell'; sheetId: string; key: string; raw: string }
@@ -46,6 +47,10 @@ export type Edit =
   /** Values brought from outside (null removes one); see quotes/. */
   | { type: 'quotes'; patch: Record<string, QuoteValue | null> }
   | { type: 'quoteSettings'; patch: NonNullable<Workbook['quoteSettings']> }
+  /** Values brought from other books by ENLACE (null removes one); see links/. */
+  | { type: 'links'; patch: Record<string, LinkValue | null> }
+  /** Defines a name ("dolar_blue" → "'Hoja 1'!$B$2"), or removes it (ref null). */
+  | { type: 'setName'; name: string; ref: string | null }
   /** Back to an earlier version (from the history): its sheets and settings, this book's id and name. */
   | { type: 'restore'; wb: Workbook }
   /** The sheet's exercise: its answers and options (null removes it). */
@@ -240,6 +245,18 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       const quotes = { ...wb.quotes };
       for (const [k, v] of Object.entries(edit.patch)) if (v) quotes[k] = v; else delete quotes[k];
       return { ...wb, quotes };
+    }
+    case 'links': {
+      const links = { ...wb.links };
+      for (const [k, v] of Object.entries(edit.patch)) if (v) links[k] = v; else delete links[k];
+      return { ...wb, links };
+    }
+    case 'setName': {
+      const names = { ...wb.names };
+      // A name is one, whatever its capitals: the old spelling goes.
+      for (const n of Object.keys(names)) if (n.toLowerCase() === edit.name.toLowerCase()) delete names[n];
+      if (edit.ref) names[edit.name] = edit.ref;
+      return { ...wb, names };
     }
     case 'quoteSettings':
       return { ...wb, quoteSettings: { ...wb.quoteSettings, ...edit.patch } };

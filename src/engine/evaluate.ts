@@ -4,7 +4,7 @@ import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { translateFormula } from './translate';
 import { EXTRA_FUNCTIONS } from './functions';
-import { quoteCell, withQuotes } from '../quotes/scope';
+import { outsideCell, withOutside } from '../quotes/scope';
 import { compileCell, DEFAULT_ITERATION, iterate, splitLoops, type IterationReport, type LoopCell } from './iterate';
 import { enableArrayOperators, keepReferencedErrors } from './arrayOps';
 import { asMatrix, MAX_SPILL_CELLS, sameSpills, spillKeys, spillTargets, spillTouches, type SpillArea, type Spills } from './spill';
@@ -42,6 +42,8 @@ export interface Evaluation {
   spills: Spills;
   /** Values from outside that COTIZACION asked for (key → the cells asking; see quotes/). */
   quotes?: Map<string, Set<string>>;
+  /** Values of other books that ENLACE asked for (key → the cells asking; see links/). */
+  links?: Map<string, Set<string>>;
 }
 
 export function parseLiteral(raw: string): Value {
@@ -120,7 +122,7 @@ export function parseRef(text: string): Ref | null {
  * them (in practice: never, or once more).
  */
 export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation {
-  const { result, asked } = withQuotes(wb.quotes, () => {
+  const { result, quotes, links } = withOutside(wb, () => {
     let known: Spills = {};
     for (let pass = 0; ; pass++) {
       const ev = evaluateOnce(wb, previous, known);
@@ -128,7 +130,7 @@ export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation 
       known = ev.spills;
     }
   });
-  return asked.size ? { ...result, quotes: asked } : result;
+  return { ...result, ...(quotes.size ? { quotes } : {}), ...(links.size ? { links } : {}) };
 }
 
 function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spills): Evaluation {
@@ -218,7 +220,7 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
   function evalOne(sheet: Sheet, key: string): Value {
     const cell = sheet.cells[key];
     const id = nodeId(sheet, key);
-    quoteCell(id);
+    outsideCell(id);
     // References to other files ("[1]Hoja!A1") can't be followed: use Excel's last value.
     if (/\[\d+\]/.test(cell.raw) && cell.cached !== undefined) {
       approx.add(id);

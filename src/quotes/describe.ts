@@ -1,5 +1,6 @@
 // What a cell with COTIZACION says about its value: what it is, where it came from and when.
 import { quoteLabel, requestOf, type QuoteValue } from './catalog';
+import { linkLabel, type LinkValue } from '../links/catalog';
 
 /** "10/12/2026" for a date, "10/12 18:02" for a moment. */
 export function when(iso: string | undefined): string {
@@ -19,17 +20,34 @@ export function describeQuote(key: string, v: QuoteValue | undefined): string {
   return `${label} · ${v.source} · ${when(v.at)}${v.frozen ? ' · congelado' : ''}`;
 }
 
-/** The cells of one sheet that ask for a value from outside → what they show. */
-export function outsideCells(asked: Map<string, Set<string>> | undefined, kept: Record<string, QuoteValue> | undefined, sheetId: string): Map<string, string> | undefined {
-  if (!asked) return undefined;
+/** "«Dólar» › dolar_blue · guardado 10/12 18:02", or why it isn't there. */
+export function describeLink(key: string, v: LinkValue | undefined): string {
+  const label = linkLabel(key, v);
+  if (!v) return `${label} · leyendo el otro libro…`;
+  if (v.error) return `${label} · ${v.error}`;
+  return `${label} · guardado ${when(v.at)}${v.frozen ? ' · congelado' : ''}`;
+}
+
+type AskedMap = Map<string, Set<string>> | undefined;
+
+/** The cells of one sheet that show a value from outside (web or another book) → what it is. */
+export function outsideCells(
+  asked: { quotes?: AskedMap; links?: AskedMap },
+  kept: { quotes?: Record<string, QuoteValue>; links?: Record<string, LinkValue> },
+  sheetId: string,
+): Map<string, string> | undefined {
+  if (!asked.quotes && !asked.links) return undefined;
   const out = new Map<string, string>();
   const prefix = `${sheetId}!`;
-  for (const [key, cells] of asked)
-    for (const id of cells) {
-      if (!id.startsWith(prefix)) continue;
-      const k = id.slice(prefix.length);
-      const line = describeQuote(key, kept?.[key]);
-      out.set(k, out.has(k) ? `${out.get(k)}\n${line}` : line);
-    }
+  const add = (map: AskedMap, line: (key: string) => string) => {
+    for (const [key, cells] of map ?? [])
+      for (const id of cells) {
+        if (!id.startsWith(prefix)) continue;
+        const k = id.slice(prefix.length);
+        out.set(k, out.has(k) ? `${out.get(k)}\n${line(key)}` : line(key));
+      }
+  };
+  add(asked.quotes, (key) => describeQuote(key, kept.quotes?.[key]));
+  add(asked.links, (key) => describeLink(key, kept.links?.[key]));
   return out;
 }

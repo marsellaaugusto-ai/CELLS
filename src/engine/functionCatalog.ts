@@ -173,6 +173,7 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
     title: 'Datos de afuera',
     items: [
       { name: 'COTIZACION', help: 'Dólar, euro, inflación o riesgo país desde internet: =COTIZACION("dolar"; "blue"); con fecha, el de ese día. Datos → Fuentes muestra de dónde vino cada valor' },
+      { name: 'ENLACE', help: 'Un valor o un rango de otro de tus libros: =ENLACE("Dólar"; "dolar_blue"). Se actualiza cuando ese libro se guarda (Datos → Libros enlazados)' },
     ],
   },
   {
@@ -221,6 +222,7 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
  */
 export const SIGNATURES: Record<string, string> = {
   COTIZACION: 'tipo; [casa]; [lado]; [fecha]',
+  ENLACE: 'libro; nombre_o_rango',
   PAGO: 'tasa; períodos; monto; [valor_final]; [tipo]',
   PAGOINT: 'tasa; período; períodos; monto; [valor_final]; [tipo]',
   PAGOPRIN: 'tasa; período; períodos; monto; [valor_final]; [tipo]',

@@ -1,5 +1,6 @@
 import { CleanDataCard } from './CleanDataCard';
 import { SourcesCard } from './SourcesCard';
+import { LinksCard } from './LinksCard';
 import { useEffect, useState } from 'react';
 import { FUNCTION_GROUPS } from '../engine/functionCatalog';
 import { rectLabel, rectKeys, type Rect } from '../model/address';
@@ -126,6 +127,10 @@ export interface PanelProps {
   quotes: import('../quotes/useQuotes').QuotesState;
   /** Writes into the active cell. */
   putActive(raw: string): void;
+  /** Values of other books brought by ENLACE (Datos → Libros enlazados). */
+  links: import('../links/useLinks').LinksState;
+  /** Another book of this store, as it was last saved. */
+  loadBook(id: string): Promise<Workbook | null>;
 }
 
 export function ArchivoPanel(p: PanelProps) {
@@ -298,6 +303,7 @@ export function DatosPanel(p: PanelProps) {
       </Card>
       <IterationCard {...p} />
       <SourcesCard wb={p.wb} asked={p.evaluation.quotes} quotes={p.quotes} activeKey={p.activeKey} edit={p.edit} put={p.putActive} goTo={p.goTo} />
+      <LinksCard wb={p.wb} sheet={p.sheet} rect={p.rect} asked={p.evaluation.links} links={p.links} books={p.books} activeKey={p.activeKey} edit={p.edit} put={p.putActive} goTo={p.goTo} loadBook={p.loadBook} />
       <Card title={`Ordenar ${rectLabel(p.rect)}`}>
         <div className="row">
           <button

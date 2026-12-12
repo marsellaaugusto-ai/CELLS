@@ -118,7 +118,8 @@ export function parseSelection(text: string, rows: number, cols: number): Rect[]
       const r0 = +m[2] - 1, c0 = colOf(m[1]);
       const r1 = m[3] ? +m[4] - 1 : r0, c1 = m[3] ? colOf(m[3]) : c0;
       x = { r0: Math.min(r0, r1), c0: Math.min(c0, c1), r1: Math.max(r0, r1), c1: Math.max(c0, c1) };
-    } else if ((m = /^([A-Za-z]{1,3})(?::([A-Za-z]{1,3}))?$/.exec(part))) {
+    } else if ((m = /^([A-Za-z]{1,3}):([A-Za-z]{1,3})$/.exec(part) ?? /^([A-Za-z])$/.exec(part))) {
+      // "C:E", or one letter alone ("C"); a longer word is a name, not columns.
       const a = colOf(m[1]), b = m[2] ? colOf(m[2]) : a;
       x = { r0: 0, r1: rows - 1, c0: Math.min(a, b), c1: Math.max(a, b) };
     } else if ((m = /^(\d+)(?::(\d+))?$/.exec(part))) {

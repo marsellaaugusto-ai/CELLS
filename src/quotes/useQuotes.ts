@@ -31,9 +31,13 @@ export function useQuotes(book: Book, wb: Workbook, asked: Map<string, Set<strin
       setBusy(new Set(inFlight.current));
       fetchQuotes(todo.map(requestOf))
         .then((patch) => {
-          // A value frozen meanwhile stays as it was.
+          // A value frozen meanwhile stays as it was; one that couldn't be brought keeps the
+          // last good value (offline, the sheet still shows it), noting why.
           const kept = book.snapshot.quotes ?? {};
-          for (const k of Object.keys(patch)) if (kept[k]?.frozen) delete patch[k];
+          for (const k of Object.keys(patch)) {
+            if (kept[k]?.frozen) delete patch[k];
+            else if (patch[k].value === null && kept[k] && kept[k].value !== null) patch[k] = { ...kept[k], fetched: patch[k].fetched, error: patch[k].error };
+          }
           if (Object.keys(patch).length) book.background({ type: 'quotes', patch });
         })
         .finally(() => {

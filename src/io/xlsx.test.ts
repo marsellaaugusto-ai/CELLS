@@ -70,7 +70,7 @@ describe('COTIZACION in Excel', () => {
     const wb = newWorkbook();
     const id = wb.sheets[0].id;
     wb.sheets[0].cells.A1 = { raw: '=COTIZACION("dolar"; "blue")', note: 'Para el cierre' };
-    wb.sheets[0].cells.A2 = { raw: '=COTIZACION("euro")' };
+    wb.sheets[0].cells.A2 = { raw: '=ENLACE("Dólar"; "dolar_blue")' };
     const buf = await writeXlsx(wb, { [id]: { A1: 1670, A2: { error: '#CARGANDO' } } });
     const x = new ExcelJS.Workbook();
     await x.xlsx.load(buf);
@@ -80,7 +80,7 @@ describe('COTIZACION in Excel', () => {
     expect(x.worksheets[0].getCell('A2').value).toEqual({ error: '#N/A' });
     const back = (await readXlsx(buf, 'cotizacion.xlsx')).wb.sheets[0].cells;
     expect(back.A1).toMatchObject({ raw: '=COTIZACION("dolar"; "blue")', note: 'Para el cierre' });
-    expect(back.A2.raw).toBe('=COTIZACION("euro")');
+    expect(back.A2.raw).toBe('=ENLACE("Dólar"; "dolar_blue")');
   });
 });
 

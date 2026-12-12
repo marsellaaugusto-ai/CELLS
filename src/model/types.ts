@@ -1,3 +1,4 @@
+import type { LinkValue } from '../links/catalog';
 import type { QuoteValue } from '../quotes/catalog';
 export type NumFmt = 'general' | 'number2' | 'currency' | 'percent';
 export type Align = 'left' | 'center' | 'right' | 'justify' | 'distributed' | 'fill' | 'centerContinuous';
@@ -144,6 +145,8 @@ export interface Workbook {
   quotes?: Record<string, QuoteValue>;
   /** How often today's values are brought again, in minutes (15 by default; 0: only by hand). */
   quoteSettings?: { every?: number };
+  /** Values ENLACE brought from other books, by key (links/catalog.ts). */
+  links?: Record<string, LinkValue>;
 }
 
 export interface WorkbookSummary {

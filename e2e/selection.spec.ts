@@ -70,9 +70,9 @@ test('headers with Shift and Ctrl, the name box and F8 / Shift + F8', async ({ p
   await expect(nameBox(page)).toHaveValue('B2:C4, E6');
   expect(await selected(page)).toEqual(keys('B2', 'C2', 'B3', 'C3', 'B4', 'C4', 'E6'));
   await nameBox(page).click();
-  await nameBox(page).fill('ZZ');
+  await nameBox(page).fill('Z Z');
   await nameBox(page).press('Enter');
-  await expect(page.getByText(/No entiendo «ZZ»/)).toBeVisible();
+  await expect(page.getByText(/No entiendo «Z Z»/)).toBeVisible();
 
   // F8: the arrows and clicks grow the block without holding Shift.
   await cell(page, 'A1').click();

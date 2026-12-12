@@ -125,7 +125,7 @@ describe('the formula', () => {
   it('describes the cells', () => {
     const wb = bookWith('=COTIZACION("dolar";"blue")');
     const ev = evaluateWorkbook(wb);
-    expect(outsideCells(ev.quotes, undefined, wb.sheets[0].id)?.get('A1')).toMatch(/Dólar blue \(venta\) · trayendo/);
+    expect(outsideCells(ev, {}, wb.sheets[0].id)?.get('A1')).toMatch(/Dólar blue \(venta\) · trayendo/);
     expect(describeQuote('riesgo|pais|valor|', { value: 911, at: '2026-12-09', fetched: 'x', source: 'ArgentinaDatos', frozen: true })).toBe('Riesgo país · ArgentinaDatos · 09/12/2026 · congelado');
   });
 });

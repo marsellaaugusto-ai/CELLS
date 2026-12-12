@@ -1228,3 +1228,5 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .cell.outside { background-image: linear-gradient(225deg, var(--accent) 5px, transparent 5px); }
 
 .sel-mode { font-size: 12px; color: var(--accent); font-weight: 600; }
+.link-build { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.link-build .pill { grid-column: 1 / -1; justify-self: start; }

@@ -81,6 +81,9 @@ import { ExplorePanel } from './components/ExplorePanel';
 import { TeachPanel } from './components/TeachPanel';
 import { useQuotes } from './quotes/useQuotes';
 import { NameBox } from './components/NameBox';
+import { useLinks } from './links/useLinks';
+import { announceSaved } from './links/saved';
+import { snapshotOf } from './links/fetchLinks';
 import { outsideCells } from './quotes/describe';
 
 type SaveState = 'saved' | 'saving' | 'error';
@@ -442,6 +445,7 @@ export default function App() {
         .save(book)
         .then(() => {
           setSaveState('saved');
+          announceSaved(book.snapshot.id);
           refreshBooks();
         })
         .catch(() => setSaveState('error'));
@@ -532,7 +536,10 @@ export default function App() {
   sliders.watch(evaluation);
   // COTIZACION: brings the dollar, inflation… the formulas ask for (see quotes/).
   const quotes = useQuotes(book, wb, evaluation.quotes, ready);
-  const outside = useMemo(() => outsideCells(evaluation.quotes, wb.quotes, sheet.id), [evaluation.quotes, wb.quotes, sheet.id]);
+  // ENLACE: values of other books of this store (see links/).
+  const links = useLinks(book, wb, evaluation.links, store, ready);
+  const loadBook = useCallback((id: string) => snapshotOf((x) => store.load(x), id).catch(() => null), [store]);
+  const outside = useMemo(() => outsideCells(evaluation, wb, sheet.id), [evaluation, wb, sheet.id]);
   // A loop that didn't settle within one recalculation goes on by itself (a few rounds after each
   // change), as Excel does while you let it finish; the status bar says it's still iterating.
   const autoRounds = useRef(0);
@@ -828,6 +835,8 @@ export default function App() {
   const panelProps: PanelProps = {
     quotes,
     putActive: (raw) => edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw }),
+    links,
+    loadBook,
     wb,
     sheet,
     values,
@@ -1097,7 +1106,21 @@ export default function App() {
         )}
         <section className="display" aria-label="Barra de fórmula">
           <div className="formula">
-            <NameBox sel={sel} rows={sheet.rows} cols={sheet.cols} names={wb.names} select={setSel} notify={notify} done={focusGrid} />
+            <NameBox
+              sel={sel}
+              rows={sheet.rows}
+              cols={sheet.cols}
+              names={wb.names}
+              sheetName={sheet.name}
+              select={(s, on) => {
+                const target = on ? wb.sheets.find((x) => x.name.toLowerCase() === on.toLowerCase()) : null;
+                if (target) setSheetId(target.id);
+                setSel(s);
+              }}
+              defineName={(name, ref) => edit({ type: 'setName', name, ref })}
+              notify={notify}
+              done={focusGrid}
+            />
             <button type="button" className="fx" aria-label="Insertar función (Mayús+F3)" title="Insertar función (Mayús+F3)" onClick={() => setInsertFn(true)}>
               fx
             </button>
