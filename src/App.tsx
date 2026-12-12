@@ -46,6 +46,7 @@ const PrintDialog = lazy(() => import('./components/print/PrintDialog').then((m)
 const EquationView = lazy(() => import('./components/EquationView').then((m) => ({ default: m.EquationView })));
 import { auditWorkbook, sortFindings, type Finding } from './equations/audit';
 import { auditData } from './review/auditData';
+import { pivotLook } from './pivot/look';
 import { Toolbar } from './components/Toolbar';
 import { FindBar } from './components/FindBar';
 import { useClipMark, useGridFrames } from './components/useGridFrames';
@@ -617,7 +618,7 @@ export default function App() {
     setBusy('Preparando el .xlsx…');
     try {
       const { writeXlsx } = await import('./io/xlsx');
-      const data = await writeXlsx(wb, evaluation.values, !!evaluation.iteration);
+      const data = await writeXlsx(wb, evaluation.values, !!evaluation.iteration, evaluation.spills);
       download(`${wb.name}.xlsx`, data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     } finally {
       setBusy(null);
@@ -661,6 +662,8 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [contextOn]);
+  // The header and total rows of pivot tables, drawn apart.
+  const pivots = useMemo(() => pivotLook(sheet, values, evaluation.spills[sheet.id] ?? {}), [sheet, values, evaluation.spills]);
   const context = useMemo(
     () => (contextOn && !editing ? contextAt(sheet, values, sheetUnits?.units, active.r, active.c) : null),
     [contextOn, editing, sheet, values, sheetUnits, active.r, active.c],
@@ -1321,6 +1324,7 @@ export default function App() {
             marks={ntMark && ntMark.sheetId === sheet.id ? new Set(ntMark.keys) : undefined}
             breaks={notationOn && ntBreaks.length ? new Set(ntBreaks) : undefined}
             context={context?.marks}
+            pivots={pivots}
             onHoverCell={notationOn ? onHoverCell : undefined}
             spill={spillArea}
             matrices={matrices}

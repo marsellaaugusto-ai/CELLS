@@ -14,6 +14,7 @@ import { readImages, writeImages } from './xlsxImages';
 import { readSparklines, writeSparklines } from './xlsxSparklines';
 import { readFilters, sheetFilter, writeFilters, type SheetFilter } from './xlsxFilters';
 import { filteredRows } from '../model/autoFilter';
+import { spillKeys, spillRect, type SpillArea } from '../engine/spill';
 
 // Opening and saving Excel files (.xlsx). Google Sheets reads and writes .xlsx too, so this
 // is also the bridge to Google Sheets. The libraries are loaded only when a file is used.
@@ -298,6 +299,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
     const cells: Record<string, Cell> = {};
     const layout: SheetLayout = {};
     const styleOf = styleIndexes.get(ws.name);
+    const matrices: string[] = [];
 
     ws.eachRow({ includeEmpty: true }, (row, rowNumber) => {
       if (row.height && (row as unknown as { customHeight?: boolean }).customHeight !== false)
@@ -321,9 +323,20 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
             if (cached !== undefined) cell.cached = cached;
             counts.formulas++;
             if (/\[\d+\]/.test(f)) counts.external++;
+            let runs = true;
             for (const m of f.matchAll(/([A-Za-z_][A-Za-z0-9_.]*)\s*\(/g)) {
-              const name = m[1].toUpperCase().replace(/^_XLFN\.|^_XLWS\./, '');
-              if (!known.has(name) && !SPANISH_FUNCTIONS[name]) unknownFns.set(name, (unknownFns.get(name) ?? 0) + 1);
+              const name = m[1].toUpperCase().replace(/^(?:_XLFN\.|_XLWS\.)+/, '');
+              if (!known.has(name) && !SPANISH_FUNCTIONS[name]) {
+                unknownFns.set(name, (unknownFns.get(name) ?? 0) + 1);
+                runs = false;
+              }
+            }
+            // A matrix formula over a range (a spilled AGRUPARPOR, UNICOS… saved by Cells or
+            // Excel): when Cells can run it, it spills again here, live, over its saved values.
+            const ref = (v as { shareType?: string; ref?: string }).shareType === 'array' ? (v as { ref?: string }).ref : undefined;
+            if (runs && ref?.includes(':')) {
+              delete cell.cached;
+              matrices.push(ref);
             }
             break;
           }
@@ -437,6 +450,19 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
       if (af.cols && layout.hiddenRows) {
         layout.hiddenRows = layout.hiddenRows.filter((r) => r <= af.ref.r0 || r > af.ref.r1);
         if (!layout.hiddenRows.length) delete layout.hiddenRows;
+      }
+    }
+    // The saved values of a matrix that spills again are its own: they make room for it.
+    for (const ref of matrices) {
+      const [a, b] = ref.split(':').map((k) => parseKey(k.replace(/\$/g, '')));
+      for (let r = a.r; r <= b.r; r++) {
+        for (let c = a.c; c <= b.c; c++) {
+          const k = toKey(r, c);
+          const cell = cells[k];
+          if ((r === a.r && c === a.c) || !cell || cell.raw.startsWith('=')) continue;
+          cell.raw = '';
+          if (!cell.fmt && !cell.note && !cell.validation) delete cells[k];
+        }
       }
     }
     const pictures = readImages(x, ws, layout);
@@ -672,7 +698,12 @@ async function withCalcSettings(data: ArrayBuffer, calc: NonNullable<Workbook['c
 }
 
 /** `iterative`: the book has formulas that depend on themselves (its settings then go into the file). */
-export async function writeXlsx(wb: Workbook, values: Record<string, Record<string, Value>>, iterative = false): Promise<ArrayBuffer> {
+export async function writeXlsx(
+  wb: Workbook,
+  values: Record<string, Record<string, Value>>,
+  iterative = false,
+  spills: Record<string, Record<string, SpillArea>> = {},
+): Promise<ArrayBuffer> {
   const { ExcelJS } = await load();
   const x = new ExcelJS.Workbook();
   x.creator = 'Cells';
@@ -706,7 +737,14 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
         xc.value = toExcelValue(computed[key] ?? null) as ExcelJSNs.CellValue;
       } else if (raw.length > 1 && raw.startsWith('=')) {
         const result = computed[key] ?? null;
-        xc.value = { formula: translateFormula(raw.slice(1)), result: toExcelValue(result) } as ExcelJSNs.CellFormulaValue;
+        const area = spills[sheet.id]?.[key];
+        if (area && area.rows * area.cols > 1) {
+          // A spilled matrix: a matrix formula over its whole range, with every value in place,
+          // so Excel shows all of it (and Cells spills it again when the file comes back).
+          const r0 = spillRect(key, area);
+          xc.value = { formula: translateFormula(raw.slice(1), { excel: true }), result: toExcelValue(result), shareType: 'array', ref: `${key}:${toKey(r0.r1, r0.c1)}` } as unknown as ExcelJSNs.CellFormulaValue;
+          for (const k of spillKeys(key, area).slice(1)) if (!sheet.cells[k]?.raw) ws.getCell(k).value = toExcelValue(computed[k] ?? null) as ExcelJSNs.CellValue;
+        } else xc.value = { formula: translateFormula(raw.slice(1), { excel: true }), result: toExcelValue(result) } as ExcelJSNs.CellFormulaValue;
       } else if (cell.rich && cell.rich.map((r) => r.text).join('') === String(parseLiteral(raw) ?? '')) {
         xc.value = { richText: cell.rich.map(richRunTo) };
       } else if (raw !== '') {

@@ -2,6 +2,7 @@ import { SparklinesCard } from './SparklinesCard';
 import { ConstantPricesCard } from './ConstantPricesCard';
 import { CleanDataCard } from './CleanDataCard';
 import { FiltersCard } from './FiltersCard';
+import { PivotCard } from './pivot/PivotCard';
 import { TemplatesCard } from './TemplatesCard';
 import { SourcesCard } from './SourcesCard';
 import { LinksCard } from './LinksCard';
@@ -336,6 +337,7 @@ export function DatosPanel(p: PanelProps) {
         <p>{sortable ? 'Ordena las filas seleccionadas por la primera columna.' : 'Seleccioná varias filas para ordenar.'}</p>
       </Card>
       <FiltersCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
+      <PivotCard wb={p.wb} sheet={p.sheet} values={p.evaluation.values} spills={p.evaluation.spills[p.sheet.id] ?? {}} rect={p.rect} activeKey={p.activeKey} edit={p.edit} goTo={p.goTo} />
       <ConstantPricesCard wb={p.wb} sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <CleanDataCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <Card title="Fijar al desplazarse">

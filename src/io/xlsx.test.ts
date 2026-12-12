@@ -56,7 +56,7 @@ describe('readXlsx', () => {
   it('shows the result Excel saved for formulas Cells cannot run', async () => {
     const x = new ExcelJS.Workbook();
     const ws = x.addWorksheet('Datos');
-    ws.getCell('A1').value = { formula: '_xlfn.GROUPBY(B1:B3,B1:B3,SUM)', result: 'Tornillo' } as ExcelJS.CellFormulaValue;
+    ws.getCell('A1').value = { formula: '_xlfn.TRANSLATE(B1:B3,"es")', result: 'Tornillo' } as ExcelJS.CellFormulaValue;
     const buf = (await x.xlsx.writeBuffer()) as ArrayBuffer;
     const { wb } = await readXlsx(buf, 'dinamico.xlsx');
     const { values, approx } = evaluateWorkbook(wb);
@@ -160,5 +160,23 @@ describe('writeXlsx', () => {
     expect(back.H1.fmt?.unit).toBe('kN');
     expect(back.H1.fmt?.numFmtCode).toBeUndefined();
     expect(back.H2.fmt).toMatchObject({ unit: 'm', numFmtCode: '0.00' });
+  });
+});
+
+describe('pivot formulas in Excel', () => {
+  it('AGRUPARPOR goes as _xlfn.GROUPBY with _xleta.SUM and comes back calculating', async () => {
+    const wb = newWorkbook();
+    const s = wb.sheets[0];
+    Object.assign(s.cells, { A1: { raw: 'Zona' }, B1: { raw: 'Ventas' }, A2: { raw: 'Norte' }, B2: { raw: '3' }, A3: { raw: 'Sur' }, B3: { raw: '4' }, A4: { raw: 'Norte' }, B4: { raw: '5' }, D1: { raw: '=AGRUPARPOR(A1:A4; B1:B4; SUMA)' } });
+    const ev = evaluateWorkbook(wb);
+    const buf = await writeXlsx(wb, ev.values, false, ev.spills);
+    const x = new ExcelJS.Workbook();
+    await x.xlsx.load(buf);
+    expect(x.worksheets[0].getCell('E2').value).toBe(8);
+    expect((x.worksheets[0].getCell('D1').value as ExcelJS.CellFormulaValue).formula.replace(/ /g, '')).toBe('_xlfn.GROUPBY(A1:A4,B1:B4,_xleta.SUM)');
+    const back = await readXlsx(buf, 'pivote.xlsx');
+    const v = evaluateWorkbook(back.wb).values[back.wb.sheets[0].id];
+    expect(v.E2).toBe(8);
+    expect(v.D4).toBe('Total');
   });
 });

@@ -102,6 +102,8 @@ interface Props {
   breaks?: ReadonlySet<string>;
   /** Análisis de contexto: the heat and the flags of the active cell's row and column (see review/). */
   context?: ReadonlyMap<string, import('../review/lineStats').Mark>;
+  /** Header and total cells of pivot tables. */
+  pivots?: ReadonlyMap<string, import('../pivot/look').PivotLook>;
   /** The cell under the pointer (null when it leaves the sheet), for the equation tip. */
   onHoverCell?(key: string | null, rect: DOMRect | null): void;
   /** The spilled matrix the active cell belongs to, outlined as Excel does. */
@@ -138,7 +140,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText }: Props) {
+export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -795,6 +797,8 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 if (sl) cls.push('slider', ...(sl.playing ? ['playing'] : []), ...(slWide ? [] : ['narrow']));
                 if (marks?.has(key)) cls.push('nt-mark');
                 if (breaks?.has(key)) cls.push('nt-break');
+                const pv = pivots?.get(key);
+                if (pv) cls.push(`pv-${pv}`);
                 const ctx = context?.get(key);
                 if (ctx?.flag) cls.push('ctx-flag', `ctx-${ctx.flag}`);
                 if (cell?.link) cls.push('link');

@@ -483,7 +483,22 @@ export const SPANISH_FUNCTIONS: Record<string, string> = {
   'MONEDA.CONSTANTE': 'CONSTANTPRICES',
   'INFLACION.ACUMULADA': 'CUMINFLATION',
   'INFLACIÓN.ACUMULADA': 'CUMINFLATION',
+  ELEGIRCOLS: 'CHOOSECOLS',
+  APILARH: 'HSTACK',
+  AGRUPARPOR: 'GROUPBY',
+  PIVOTARPOR: 'PIVOTBY',
+  PORCENTAJEDE: 'PERCENTOF',
+  'VAR.S': 'VAR.S',
+  'VAR.P': 'VAR.P',
 };
+
+/** Functions that take another function by name (=AGRUPARPOR(A2:A9; B2:B9; SUMA)). */
+const TAKES_FUNCTION = new Set(['GROUPBY', 'PIVOTBY']);
+/** The functions they can take, by English name. */
+const PASSABLE = new Set(['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MAX', 'MIN', 'MEDIAN', 'PRODUCT', 'STDEV.S', 'STDEV.P', 'VAR.S', 'VAR.P', 'PERCENTOF', 'ARRAYTOTEXT']);
+/** Prefixes Excel writes in files before newer functions; Cells reads them without. */
+const FILE_PREFIX = /^(?:_xlfn\.|_xlws\.|_xleta\.)+/i;
+const EXCEL_PREFIX: Record<string, string> = { GROUPBY: '_xlfn.', PIVOTBY: '_xlfn.', PERCENTOF: '_xlfn.', CHOOSECOLS: '_xlfn.', HSTACK: '_xlfn.' };
 
 /** VERDADERO and FALSO as values (=SI(A1;VERDADERO;FALSO)), not only as functions. */
 const SPANISH_CONSTANTS: Record<string, string> = { VERDADERO: 'TRUE', FALSO: 'FALSE' };
@@ -523,11 +538,14 @@ function spanishStyle(src: string): boolean {
   return !calls;
 }
 
-export function translateFormula(src: string): string {
+export function translateFormula(src: string, { excel = false }: { excel?: boolean } = {}): string {
   const decimalComma = spanishStyle(src);
   let out = '';
   let i = 0;
   let braces = 0;
+  // The function each open parenthesis belongs to ('' for plain grouping).
+  const calls: string[] = [];
+  let lastFn: string | null = null;
   while (i < src.length) {
     const ch = src[i];
     if (ch === '"' || ch === "'") {
@@ -566,14 +584,29 @@ export function translateFormula(src: string): string {
     if (IDENT_START.test(ch)) {
       let j = i + 1;
       while (j < src.length && IDENT_PART.test(src[j])) j++;
-      const word = src.slice(i, j);
+      const written = src.slice(i, j);
+      const word = written.replace(FILE_PREFIX, '');
       let k = j;
       while (src[k] === ' ') k++;
-      const english = src[k] === '(' ? SPANISH_FUNCTIONS[word.toUpperCase()] : SPANISH_CONSTANTS[word.toUpperCase()];
-      out += english ?? word;
+      const upper = word.toUpperCase();
+      if (src[k] === '(') {
+        const fn = SPANISH_FUNCTIONS[upper] ?? (word !== written ? upper : null);
+        lastFn = (fn ?? upper).toUpperCase();
+        out += excel && EXCEL_PREFIX[lastFn] ? EXCEL_PREFIX[lastFn] + lastFn : fn ?? written;
+      } else {
+        const passed = SPANISH_FUNCTIONS[upper] ?? upper;
+        if (TAKES_FUNCTION.has(calls[calls.length - 1] ?? '') && PASSABLE.has(passed)) out += excel ? `_xleta.${passed}` : `"${passed}"`;
+        else out += SPANISH_CONSTANTS[upper] ?? written;
+        lastFn = null;
+      }
       i = j;
       continue;
     }
+    if (ch === '(') {
+      calls.push(lastFn ?? '');
+      lastFn = null;
+    } else if (ch === ')') calls.pop();
+    else if (ch !== ' ') lastFn = null;
     out += ch;
     i++;
   }

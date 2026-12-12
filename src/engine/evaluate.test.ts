@@ -205,7 +205,7 @@ describe('Excel compatibility', () => {
   });
 
   it('shows the cached result for formulas it cannot run, and #NAME? otherwise', () => {
-    const wb = book(['Hoja 1', { A1: '=GROUPBY(B1:B3)', A2: '=GROUPBY(B1:B3)', A3: '=1/0' }]);
+    const wb = book(['Hoja 1', { A1: '=TRANSLATE(B1:B3)', A2: '=TRANSLATE(B1:B3)', A3: '=1/0' }]);
     wb.sheets[0].cells.A1.cached = 'Tornillo';
     wb.sheets[0].cells.A3.cached = 99;
     const { values, approx } = evaluateWorkbook(wb);

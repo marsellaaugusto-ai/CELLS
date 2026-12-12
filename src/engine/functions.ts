@@ -8,6 +8,7 @@ import { MORE_FINANCIAL_FUNCTIONS } from './financialMore';
 import { INFLATION_FUNCTIONS } from './inflation';
 import { BOND_FUNCTIONS } from './bonds';
 import { DATA_FUNCTIONS } from './dataFunctions';
+import { PIVOT_FUNCTIONS } from './pivot';
 import { QUOTE_FUNCTIONS } from '../quotes/quoteFunction';
 import { LINK_FUNCTIONS } from '../links/linkFunction';
 import { MATRIX_FUNCTIONS } from './matrixFunctions';
@@ -485,6 +486,7 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   ...INFLATION_FUNCTIONS,
   ...BOND_FUNCTIONS,
   ...DATA_FUNCTIONS,
+  ...PIVOT_FUNCTIONS,
   ...NUMBER_THEORY_FUNCTIONS,
   ...MATRIX_FUNCTIONS,
   ...COMPLEX_FUNCTIONS,

@@ -79,6 +79,24 @@ export function interpolate(x: number, xs: number[], ys: number[], extrapolate =
 }
 
 export const DATA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
+  /** CHOOSECOLS(array; col1; [col2]…): those columns, in that order (negative: from the right). */
+  CHOOSECOLS: (array, ...which) => {
+    const m = rows(array), n = m[0].length;
+    const js = which.filter((w) => !w.omitted).map((w) => {
+      const k = num(w);
+      const j = k < 0 ? n + k : k - 1;
+      if (!Number.isInteger(k) || k === 0 || j < 0 || j >= n) throw new FormulaError('#VALUE!');
+      return j;
+    });
+    if (!js.length) throw new FormulaError('#VALUE!');
+    return m.map((r) => js.map((j) => r[j]));
+  },
+  /** HSTACK(array1; [array2]…): side by side; shorter ones are padded with #N/A, as Excel. */
+  HSTACK: (...arrays) => {
+    const ms = arrays.filter((a) => !a.omitted).map(rows);
+    const h = Math.max(...ms.map((m) => m.length));
+    return Array.from({ length: h }, (_, i) => ms.flatMap((m) => (m[i] ? m[i] : Array(m[0].length).fill(new FormulaError('#N/A')))));
+  },
   /** FILTER(array; include; [if_empty]): the rows (or columns) where include is TRUE. */
   FILTER: (array, include, ifEmpty) => {
     const m = rows(array), inc = rows(include);
