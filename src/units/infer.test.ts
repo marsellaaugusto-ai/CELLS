@@ -60,3 +60,77 @@ describe('units of formulas', () => {
     expect(hasUnits(book({ A1: ['1'] }).wb)).toBe(false);
   });
 });
+
+describe('units from headers', () => {
+  it('reads the unit a header names', async () => {
+    const { unitInHeader } = await import('./headers');
+    expect(unitInHeader('Carga [kN]')?.label).toBe('kN');
+    expect(unitInHeader('Luz (m)')?.label).toBe('m');
+    expect(unitInHeader('Tensión en MPa')?.label).toBe('MPa');
+    expect(unitInHeader('Alumno(s)')).toBeNull();
+    expect(unitInHeader('Notas (opcional)')).toBeNull();
+    expect(unitInHeader('Cargas en total')).toBeNull();
+  });
+
+  it('checks formulas over columns whose units are only in the header', async () => {
+    const { newWorkbook } = await import('../model/types');
+    const { hasUnits, inferUnits } = await import('./infer');
+    const wb = newWorkbook();
+    wb.sheets[0].cells = {
+      A1: { raw: 'Carga [kN]' }, A2: { raw: '10' }, A3: { raw: '12' },
+      B1: { raw: 'Luz (m)' }, B2: { raw: '4' }, B3: { raw: '5' },
+      C1: { raw: 'Suma' }, C2: { raw: '=A2+B2' },
+      D1: { raw: 'Momento [kN*m]' }, D2: { raw: '=A2*B2' }, D3: { raw: '=A3+B3' },
+    };
+    expect(hasUnits(wb)).toBe(true);
+    const u = inferUnits(wb);
+    const id = wb.sheets[0].id;
+    expect(u.issues[id].C2).toMatch(/no son la misma magnitud/);
+    expect(u.issues[id].D2).toBeUndefined();
+    expect(u.issues[id].D3).toBeTruthy();
+  });
+});
+
+describe('kinds, logarithmic units and constants in formulas', () => {
+  const run = async (cells: Record<string, [string, string?]>) => {
+    const { newWorkbook } = await import('../model/types');
+    const { inferUnits } = await import('./infer');
+    const wb = newWorkbook();
+    wb.sheets[0].cells = Object.fromEntries(Object.entries(cells).map(([k, [raw, unit]]) => [k, unit ? { raw, fmt: { unit } } : { raw }]));
+    const u = inferUnits(wb);
+    return { issues: u.issues[wb.sheets[0].id] ?? {}, units: u.units[wb.sheets[0].id] ?? {} };
+  };
+
+  it('catches a moment added to an energy, and rad/s added to Hz', async () => {
+    const r = await run({ A1: ['5', 'kN*m'], A2: ['3', 'kJ'], A3: ['=A1+A2'], B1: ['2', 'rad/s'], B2: ['1', 'Hz'], B3: ['=B1+B2'] });
+    expect(r.issues.A3).toMatch(/momento \(kN·m\) con energía \(kJ\)/);
+    expect(r.issues.B3).toMatch(/2π/);
+  });
+
+  it('warns when levels in dB or pH are added or averaged as numbers', async () => {
+    const r = await run({ A1: ['60', 'dBA'], A2: ['60', 'dBA'], A3: ['=A1+A2'], A4: ['=PROMEDIO(A1:A2)'], B1: ['3', 'dB'], B2: ['=B1+B1'], C1: ['7', 'pH'], C2: ['=SUMA(C1:C1)'] });
+    expect(r.issues.A3).toMatch(/63/);
+    expect(r.issues.A4).toMatch(/10·LOG10\(PROMEDIO/);
+    expect(r.issues.B2).toBeUndefined();
+    expect(r.issues.C2).toMatch(/pH/);
+  });
+
+  it('knows the units of physical constants', async () => {
+    const r = await run({ A1: ['70', 'kg'], A2: ['=A1*CONSTANTE("g")', 'kN'], A3: ['=A1+CONSTANTE("g")'] });
+    expect(r.issues.A2).toMatch(/escala/);
+    expect(r.issues.A3).toMatch(/no son la misma magnitud/);
+  });
+});
+
+describe('CONSTANTE', () => {
+  it('gives the value of a constant, minding case', async () => {
+    const { newWorkbook } = await import('../model/types');
+    const { evaluateWorkbook } = await import('../engine/evaluate');
+    const wb = newWorkbook();
+    wb.sheets[0].cells = { A1: { raw: '=CONSTANTE("g")' }, A2: { raw: '=CONSTANTE("G")' }, A3: { raw: '=CONSTANTE("nada")' } };
+    const v = evaluateWorkbook(wb).values[wb.sheets[0].id];
+    expect(v.A1).toBe(9.80665);
+    expect(v.A2).toBe(6.6743e-11);
+    expect(v.A3).toEqual({ error: '#N/A' });
+  });
+});

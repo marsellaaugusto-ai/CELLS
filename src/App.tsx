@@ -81,6 +81,7 @@ import { ContextMenu } from './components/ContextMenu';
 import { checkExercise, studentBlocks } from './model/exercise';
 import { activeOf, blocksOf, stepInBlock } from './components/selection';
 import { hasUnits, inferUnits } from './units/infer';
+import { semaphore } from './review/semaphore';
 import { CellMenu, structureEdit, type MenuOn } from './components/CellMenu';
 import { useSliders, withOverrides } from './components/useSliders';
 import { sliderFor } from './components/SlidersCard';
@@ -372,6 +373,8 @@ export default function App() {
   const [deletingSheet, setDeletingSheet] = useState<string | null>(null);
   const [eqDepth, setEqDepth] = useState(3);
   const [findings, setFindings] = useState<Finding[] | null>(null);
+  // The semáforo: the sheet painted by the audit, kept up to date while it's on.
+  const [semOn, setSemOn] = useState(false);
   const [eqLines, setEqLinesState] = useState<LineOptions>(() => ({ ...DEFAULT_LINES, ...readPref<Partial<LineOptions>>('cells:eqLines', {}) }));
   const setEqLines = (v: LineOptions) => {
     setEqLinesState(v);
@@ -653,6 +656,10 @@ export default function App() {
   const sheetUnits = useMemo(
     () => (unitResult ? { units: unitResult.units[sheet.id] ?? {}, issues: unitResult.issues[sheet.id] ?? {} } : undefined),
     [unitResult, sheet.id],
+  );
+  const lights = useMemo(
+    () => (semOn ? semaphore(sheet, [...auditWorkbook(wb, evaluation), ...auditData(wb, evaluation, unitResult)]) : undefined),
+    [semOn, sheet, wb, evaluation, unitResult],
   );
   // It goes away when another tool is chosen (a panel, another sheet) or with Esc.
   useEffect(() => setContextOn(false), [mode, sheet.id]);
@@ -966,6 +973,10 @@ export default function App() {
     setChartId,
     showCanvas,
     findings,
+    semOn,
+    setSemOn,
+    markCells: setNtMark,
+    lights,
     runAudit: () => setFindings(sortFindings([...auditWorkbook(wb, evaluation), ...auditData(wb, evaluation, unitResult)])),
     goTo,
     me,
@@ -1324,6 +1335,7 @@ export default function App() {
             marks={ntMark && ntMark.sheetId === sheet.id ? new Set(ntMark.keys) : undefined}
             breaks={notationOn && ntBreaks.length ? new Set(ntBreaks) : undefined}
             context={context?.marks}
+            lights={lights}
             pivots={pivots}
             onHoverCell={notationOn ? onHoverCell : undefined}
             spill={spillArea}

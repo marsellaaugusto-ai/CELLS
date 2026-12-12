@@ -5,6 +5,8 @@ import { describeDiff, diffBooks, shouldSnapshot, type VersionInfo } from '../mo
 import { listVersions, loadVersion, removeVersions, renameVersion, saveVersion } from '../storage/history';
 import type { Edit } from '../state/workbook';
 import { Card } from './ui';
+import { VersionCompare } from './VersionCompare';
+import type { Evaluation } from '../engine/evaluate';
 
 // The book's history (Archivo → Historial de versiones): versions taken by themselves while one
 // edits, and named ones saved by hand; each can be compared with now, restored (one step, which
@@ -60,12 +62,20 @@ export function when(iso: string, now = new Date()): string {
   return `${days === 0 ? 'Hoy' : days === 1 ? 'Ayer' : DAY.format(d)} ${TIME.format(d)}`;
 }
 
-export function HistoryCard({ wb, edit, openCopy }: { wb: Workbook; edit(e: Edit): void; openCopy(wb: Workbook): void }) {
+export function HistoryCard({ wb, edit, openCopy, evaluation, goTo, mark }: {
+  wb: Workbook;
+  edit(e: Edit): void;
+  openCopy(wb: Workbook): void;
+  evaluation: Evaluation;
+  goTo(sheetId: string, key: string): void;
+  mark(h: { sheetId: string; keys: string[] } | null): void;
+}) {
   const [list, setList] = useState<VersionInfo[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [label, setLabel] = useState('');
   const [open, setOpen] = useState<{ id: string; wb: Workbook } | null>(null);
   const [more, setMore] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
   const refresh = () =>
     listVersions(wb.id)
@@ -85,6 +95,7 @@ export function HistoryCard({ wb, edit, openCopy }: { wb: Workbook; edit(e: Edit
   const openDiff = open ? describeDiff(diffBooks(open.wb, wb)) : '';
 
   const show = async (id: string) => {
+    setComparing(false);
     if (open?.id === id) return setOpen(null);
     const v = await loadVersion(id);
     if (v) setOpen({ id, wb: v.wb });
@@ -152,6 +163,9 @@ export function HistoryCard({ wb, edit, openCopy }: { wb: Workbook; edit(e: Edit
                     <button type="button" className="pill" onClick={() => void restore(v)} disabled={openDiff === 'Igual que ahora'}>
                       Volver a esta versión
                     </button>
+                    <button type="button" className="pill" aria-expanded={comparing} onClick={() => setComparing(!comparing)} disabled={openDiff === 'Igual que ahora'}>
+                      Comparar
+                    </button>
                     <button type="button" className="pill" onClick={() => void copy(v)}>
                       Abrir como copia
                     </button>
@@ -171,6 +185,7 @@ export function HistoryCard({ wb, edit, openCopy }: { wb: Workbook; edit(e: Edit
                     </button>
                   </div>
                 )}
+                {comparing && open && <VersionCompare then={open.wb} now={wb} evaluation={evaluation} goTo={goTo} mark={mark} />}
               </div>
             )}
           </div>

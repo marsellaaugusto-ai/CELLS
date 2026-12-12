@@ -241,7 +241,9 @@ function Seg<T extends string>({ label, prefix, options, value, onChange }: {
 
 /** The result's unit under the formula, read in its quantity's SI unit, and what's wrong with the units. */
 function UnitLine({ units, sheetId, cellKey, value }: { units?: UnitResult | null; sheetId: string; cellKey: string; value: unknown }) {
-  const u = units?.units[sheetId]?.[cellKey];
+  // A unit only read from the header isn't announced as the result's: it's a guess.
+  const found = units?.units[sheetId]?.[cellKey];
+  const u = found?.fromHeader ? undefined : found;
   const issue = units?.issues[sheetId]?.[cellKey];
   if (!u && !issue) return null;
   const easy = u && typeof value === 'number' ? plainer(value, u) : null;

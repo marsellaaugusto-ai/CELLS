@@ -207,7 +207,9 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
   // unit of the cell when the book uses units.
   const unitInfo = hasUnits(wb) ? inferUnits(wb) : null;
   const unitOf = (c: DagCell) => {
-    const u = unitInfo?.units[c.sheetId]?.[c.key]?.label;
+    // A unit read from the header is already in the label ("Temperatura (°C)").
+    const found = unitInfo?.units[c.sheetId]?.[c.key];
+    const u = found?.fromHeader ? undefined : found?.label;
     return u ? ` · ${u}` : '';
   };
   const names = new Map<string, { symbol: string; label: string }>();

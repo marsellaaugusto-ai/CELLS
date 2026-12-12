@@ -8,7 +8,9 @@ import { parseFormula, type Node } from '../equations/parse';
 import { SPANISH_FUNCTIONS } from '../engine/translate';
 import { parseKey, toKey } from '../model/address';
 import type { Sheet, Workbook } from '../model/types';
-import { describeDim, dimensionless, quantityName, ONE, over, parseUnit, power, sameDim, times, type Unit } from './units';
+import { constantNamed } from './constants';
+import { hasHeaderUnits, headerUnits } from './headers';
+import { angleOnly, describeDim, dimensionless, quantityName, ONE, over, parseUnit, power, sameDim, times, type Unit } from './units';
 
 export interface UnitResult {
   /** The unit each cell shows, by sheet id and key: declared, or worked out for a formula. */
@@ -27,7 +29,9 @@ const PURE = new Set(['SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN', 'SINH', 'COSH
 
 /** True when the book has any unit (otherwise nothing needs to be worked out). */
 export function hasUnits(wb: Workbook): boolean {
-  return wb.sheets.some((s) => Object.values(s.cells).some((c) => c.fmt?.unit));
+  return (
+    wb.sheets.some((s) => Object.values(s.cells).some((c) => c.fmt?.unit || /CONSTANTE?\(/i.test(c.raw))) || hasHeaderUnits(wb.sheets)
+  );
 }
 
 export function inferUnits(wb: Workbook): UnitResult {
@@ -36,9 +40,15 @@ export function inferUnits(wb: Workbook): UnitResult {
   const memo = new Map<string, Unit | null>();
   const busy = new Set<string>();
 
+  const headers = new Map<string, (key: string) => Unit | null>();
+  const fromHeader = (sheet: Sheet, key: string): Unit | null => {
+    if (!headers.has(sheet.id)) headers.set(sheet.id, headerUnits(sheet));
+    return headers.get(sheet.id)!(key);
+  };
+  /** The unit set on the cell, or else the one its column's header names ("Carga [kN]"). */
   const declared = (sheet: Sheet, key: string): Unit | null => {
     const label = sheet.cells[key]?.fmt?.unit;
-    return label ? parseUnit(label) : null;
+    return label ? parseUnit(label) : fromHeader(sheet, key);
   };
 
   function cellUnit(sheet: Sheet, key: string): Unit | null {
@@ -58,11 +68,13 @@ export function inferUnits(wb: Workbook): UnitResult {
         got = null;
       }
       busy.delete(id);
-      if (own && got) {
-        if (!sameDim(own.dim, got.dim)) problems.push(`La fórmula da ${show(got)}, pero la celda dice ${own.label}.`);
-        else if (!close(own.scale, got.scale)) problems.push(`La fórmula da ${got.label} y la celda dice ${own.label}: los números no están en la misma escala (×${fmt(got.scale / own.scale)}). Usá CONVERTIR.`);
+      if (own && got && !own.fromHeader) {
+        const says = sheet.cells[key]?.fmt?.unit ? 'la celda dice' : 'el encabezado dice';
+        if (!sameDim(own.dim, got.dim)) problems.push(`La fórmula da ${show(got)}, pero ${says} ${own.label}.`);
+        else if (!close(own.scale, got.scale)) problems.push(`La fórmula da ${got.label} y ${says} ${own.label}: los números no están en la misma escala (×${fmt(got.scale / own.scale)}). Usá CONVERTIR.`);
       }
-      unit = own ?? got;
+      // A header's unit gives way to what the formula works out.
+      unit = own?.fromHeader ? got ?? own : own ?? got;
       if (problems.length) (out.issues[sheet.id] ??= {})[key] = problems[0];
     }
     memo.set(id, unit);
@@ -74,6 +86,8 @@ export function inferUnits(wb: Workbook): UnitResult {
   function agree(a: Unit | null, b: Unit | null, problems: string[], what: string): Unit | null {
     if (!a || !b) return a ?? b;
     if (!sameDim(a.dim, b.dim)) problems.push(`${what} ${show(a)} con ${show(b)}: no son la misma magnitud, el resultado no tiene sentido físico.`);
+    else if (angleOnly(a, b)) problems.push(`${what} ${show(a)} con ${show(b)}: una cuenta ángulo y la otra vueltas o ciclos; difieren en 2π (ω = 2π·f). Convertí antes con CONVERTIR.`);
+    else if (a.kind && b.kind && a.kind !== b.kind) problems.push(`${what} ${a.kind} (${a.label}) con ${b.kind} (${b.label}): tienen la misma dimensión pero no son la misma magnitud.`);
     else if (!close(a.scale, b.scale)) problems.push(`${what} ${a.label} con ${b.label}: misma magnitud pero distinta escala (×${fmt(b.scale / a.scale)}). Convertí antes con CONVERTIR.`);
     return a;
   }
@@ -115,6 +129,7 @@ export function inferUnits(wb: Workbook): UnitResult {
         switch (n.o) {
           case '+':
           case '-':
+            if (n.o === '+' && a?.log === 'level' && b?.log === 'level') problems.push(logSum(a));
             return agree(a, b, problems, n.o === '+' ? 'Sumás' : 'Restás');
           case '*':
             return a && b ? times(a, b) : a ?? b;
@@ -124,7 +139,7 @@ export function inferUnits(wb: Workbook): UnitResult {
             if (!a) return null;
             const e = literal(n.b);
             if (e === null) {
-              if (!dimensionless(a)) problems.push(`${a.label} elevado a un exponente que no es un número fijo: la unidad no queda definida.`);
+              if (!dimensionless(a) && !a.fromHeader) problems.push(`${a.label} elevado a un exponente que no es un número fijo: la unidad no queda definida.`);
               return null;
             }
             return power(a, e);
@@ -145,6 +160,8 @@ export function inferUnits(wb: Workbook): UnitResult {
           const many = f === 'ROUND' || f === 'ROUNDUP' || f === 'ROUNDDOWN' || f === 'TRUNC' || f === 'LARGE' || f === 'SMALL' ? 1 : n.args.length;
           let acc: Unit | null = null;
           for (let i = 0; i < many; i++) acc = agree(acc, args(i), problems, 'Sumás');
+          if (f === 'SUM' && acc?.log === 'level') problems.push(logSum(acc));
+          if ((f === 'AVERAGE' || f === 'AVERAGEA') && acc?.log) problems.push(logAverage(acc));
           return acc;
         }
         if (f === 'PRODUCT') return n.args.reduce<Unit | null>((acc, _, i) => {
@@ -161,8 +178,12 @@ export function inferUnits(wb: Workbook): UnitResult {
         }
         if (PURE.has(f)) {
           const a = args(0);
-          if (a && !dimensionless(a)) problems.push(`${f.toLowerCase()} de ${show(a)}: necesita un número sin unidad (o un ángulo).`);
+          if (a && !dimensionless(a) && !a.fromHeader) problems.push(`${f.toLowerCase()} de ${show(a)}: necesita un número sin unidad (o un ángulo).`);
           return null;
+        }
+        if (f === 'CONSTANT') {
+          const c = n.args[0]?.t === 'str' ? constantNamed(n.args[0].v) : null;
+          return c ? parseUnit(c.unit) : null;
         }
         if (f === 'IF') {
           args(0);
@@ -185,6 +206,16 @@ export function inferUnits(wb: Workbook): UnitResult {
 
   for (const sheet of wb.sheets) for (const key of Object.keys(sheet.cells)) cellUnit(sheet, key);
   return out;
+}
+
+/** Levels in dB (or pH) don't add as numbers: two 60 dB sources make 63 dB, not 120. */
+function logSum(u: Unit): string {
+  if (u.label === 'pH') return 'Sumás valores de pH: el pH es un logaritmo, sumarlos no da el pH de nada. Si querés mezclar soluciones, sumá las concentraciones [H⁺] = 10^-pH.';
+  return `Sumás niveles en ${u.label}: son logaritmos, dos fuentes de 60 ${u.label} dan 63 ${u.label}, no 120. El total es 10·LOG10(SUMA(10^(L/10))).`;
+}
+function logAverage(u: Unit): string {
+  if (u.label === 'pH') return 'Promediás valores de pH: el promedio de los logaritmos no es el pH promedio. Promediá las concentraciones [H⁺] = 10^-pH y volvé con -LOG10.';
+  return `Promediás valores en ${u.label}: son logaritmos. El nivel medio de energía es 10·LOG10(PROMEDIO(10^(L/10))); el promedio directo da menos.`;
 }
 
 /** A fixed number in a formula (2, -1, 0.5), or null. */

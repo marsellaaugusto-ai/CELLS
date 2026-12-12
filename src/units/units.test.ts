@@ -84,3 +84,33 @@ describe('units for physics and chemistry', () => {
     expect(valueWithUnit('0,5 mM')?.value).toBe(0.5);
   });
 });
+
+describe('angles, information, kinds and logarithmic units', () => {
+  it('keeps the angle apart only where it matters', async () => {
+    const { sameDim, sameDimStrict, quantityName } = await import('./units');
+    const rads = parseUnit('rad/s')!, hz = parseUnit('Hz')!;
+    expect(sameDim(rads.dim, hz.dim)).toBe(true);
+    expect(sameDimStrict(rads.dim, hz.dim)).toBe(false);
+    expect(quantityName(rads.dim)).toBe('velocidad angular');
+    expect(quantityName(parseUnit('°')!.dim)).toBe('ángulo');
+    expect(convert(1, parseUnit('Hz')!, parseUnit('rad/s')!)).toBeCloseTo(2 * Math.PI, 9);
+    expect(convert(180, parseUnit('°')!, parseUnit('rad')!)).toBeCloseTo(Math.PI, 12);
+  });
+
+  it('reads bits and bytes with decimal and binary prefixes', () => {
+    expect(convert(1, parseUnit('kB')!, parseUnit('bit')!)).toBe(8000);
+    expect(convert(1, parseUnit('KiB')!, parseUnit('B')!)).toBe(1024);
+    expect(convert(1, parseUnit('GiB')!, parseUnit('MB')!)).toBeCloseTo(1073.741824, 9);
+    expect(convert(100, parseUnit('Mbps')!, parseUnit('MB/s')!)).toBeCloseTo(12.5, 9);
+  });
+
+  it('tells what a unit measures when the dimension does not', () => {
+    expect(parseUnit('kN·m')!.kind).toBe('momento');
+    expect(parseUnit('kJ')!.kind).toBe('energía');
+    expect(parseUnit('Bq')!.kind).toBe('actividad radiactiva');
+    expect(parseUnit('kN·m/s')!.kind).toBeUndefined();
+    expect(parseUnit('dBm')!.log).toBe('level');
+    expect(parseUnit('dB')!.log).toBe('gain');
+    expect(parseUnit('pH')!.log).toBe('level');
+  });
+});

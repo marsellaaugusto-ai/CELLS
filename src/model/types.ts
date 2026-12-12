@@ -42,9 +42,21 @@ export interface CellFormat {
   border?: { top?: BorderSide; right?: BorderSide; bottom?: BorderSide; left?: BorderSide };
 }
 
+export type RuleOp = 'between' | 'notBetween' | 'greaterThan' | 'lessThan' | 'greaterThanOrEqual' | 'lessThanOrEqual' | 'equal' | 'notEqual';
+
+/** A numeric rule: a number (any, or whole) between two limits, above or below one (see review/rules). */
+export interface NumberRule {
+  kind: 'decimal' | 'whole';
+  op: RuleOp;
+  a: number;
+  b?: number;
+}
+
 export interface Validation {
   /** Allowed values when the rule is a plain list, offered as suggestions while typing. */
   list: string[] | null;
+  /** A numeric rule set in Cells. */
+  rule?: NumberRule;
   /** The rule exactly as it came from Excel, written back unchanged on export. */
   excel?: unknown;
 }

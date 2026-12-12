@@ -3,6 +3,8 @@ import { ConstantPricesCard } from './ConstantPricesCard';
 import { CleanDataCard } from './CleanDataCard';
 import { FiltersCard } from './FiltersCard';
 import { PivotCard } from './pivot/PivotCard';
+import { ValidationCard } from './review/ValidationCard';
+import { SemaphoreToggle } from './review/SemaphoreToggle';
 import { TemplatesCard } from './TemplatesCard';
 import { SourcesCard } from './SourcesCard';
 import { LinksCard } from './LinksCard';
@@ -122,7 +124,13 @@ export interface PanelProps {
   showCanvas(spec: CanvasSpec): void;
   findings: Finding[] | null;
   runAudit(): void;
+  /** The semáforo view of the sheet (see review/semaphore.ts). */
+  semOn: boolean;
+  setSemOn(on: boolean): void;
+  lights?: ReadonlyMap<string, import('../review/semaphore').Lamp>;
   goTo(sheetId: string, key: string): void;
+  /** Outlines some cells of a sheet (null clears them). */
+  markCells(h: { sheetId: string; keys: string[] } | null): void;
   me: Peer;
   peers: Peer[];
   collab: CollabState;
@@ -167,7 +175,7 @@ export function ArchivoPanel(p: PanelProps) {
         </button>
       </Card>
       <TemplatesCard wb={p.wb} open={p.openExample} />
-      <HistoryCard wb={p.wb} edit={p.edit} openCopy={p.openExample} />
+      <HistoryCard wb={p.wb} edit={p.edit} openCopy={p.openExample} evaluation={p.evaluation} goTo={p.goTo} mark={p.markCells} />
       <Card title={p.storeKind === 'cloud' ? 'Mis libros (en la nube)' : p.storeKind === 'shared' ? 'Libros de esta página' : 'Mis libros (en este navegador)'}>
         <div className="list">
           {p.books.map((b) => (
@@ -339,6 +347,7 @@ export function DatosPanel(p: PanelProps) {
       <FiltersCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <PivotCard wb={p.wb} sheet={p.sheet} values={p.evaluation.values} spills={p.evaluation.spills[p.sheet.id] ?? {}} rect={p.rect} activeKey={p.activeKey} edit={p.edit} goTo={p.goTo} />
       <ConstantPricesCard wb={p.wb} sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
+      <ValidationCard key={`${p.sheet.id}!${rectLabel(p.rect)}`} sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <CleanDataCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <Card title="Fijar al desplazarse">
         <Toggle
@@ -923,6 +932,10 @@ const KIND_TEXT: Record<Finding['kind'], string> = {
   outlier: 'Valores fuera de lo común',
   'as-text': 'Números guardados como texto',
   units: 'Unidades que no cuadran',
+  rule: 'Fuera de su validación',
+  'short-range': 'Rangos que no llegan al final',
+  'hand-total': 'Totales a mano que no cuadran',
+  'hidden-rows': 'Sumas con filas ocultas',
 };
 
 type NameScope = 'cell' | 'column' | 'matrix';
@@ -1053,6 +1066,7 @@ export function EcuacionPanel(p: PanelProps) {
       </Card>
       <Card title="Revisar la planilla">
         <button type="button" className="btn-primary" onClick={p.runAudit}>{p.findings ? 'Volver a revisar' : 'Buscar defectos'}</button>
+        <SemaphoreToggle on={p.semOn} set={p.setSemOn} lights={p.lights} />
         {p.findings && !p.findings.length && <p className="ok">No se encontraron defectos.</p>}
         {p.findings && p.findings.length > 0 && (
           <>

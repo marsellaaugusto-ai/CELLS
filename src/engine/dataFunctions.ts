@@ -4,6 +4,7 @@
 
 import { FormulaError, grid, isErr, num, scalar, type Arg } from './args';
 import { inverse, multiply, type Matrix } from './linalg';
+import { constantNamed } from '../units/constants';
 
 const rows = (a: Arg) => grid(a);
 const cols = (m: unknown[][]) => m[0].map((_, j) => m.map((r) => r[j]));
@@ -204,6 +205,12 @@ export const DATA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     return [coef, seRow, pad([ssreg / sstot, sey]), pad([ssreg / p / (ssres / df), df]), pad([ssreg, ssres])].map((r) =>
       r.map((v) => (v === '#N/A' ? new FormulaError('#N/A') : v)),
     );
+  },
+  /** CONSTANT("g"): a physical constant in SI units (see units/constants.ts); #N/A for an unknown name. */
+  CONSTANT: (name) => {
+    const c = constantNamed(String(scalar(name) ?? ''));
+    if (!c) throw new FormulaError('#N/A');
+    return c.value;
   },
   /** INTERPOLATE(x; xs; ys; [extrapolate]): linear interpolation in a table; #N/A outside unless asked. */
   INTERPOLATE: (x, xs, ys, extra) => interpolate(num(x), numbersOf(xs), numbersOf(ys), !!extra && !extra.omitted && truthy(scalar(extra))),

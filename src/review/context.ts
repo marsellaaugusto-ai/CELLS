@@ -3,6 +3,7 @@ import type { Sheet, Value } from '../model/types';
 import type { Unit } from '../units/units';
 import { currentRegion } from '../components/gridNav';
 import { analyzeLine, median, type Item, type LineSummary, type Mark } from './lineStats';
+import { isColumnTotal } from './sumChecks';
 
 // Análisis de contexto: the row and the column of the active cell, inside its block of data, on a
 // heat scale, with what stands out marked (values far from the rest, gaps, text among numbers,
@@ -34,13 +35,16 @@ export function contextAt(sheet: Sheet, values: Record<string, Value>, units: Re
     return (v !== null && v !== undefined && v !== '') || !!sheet.cells[k]?.raw;
   };
   const region = currentRegion(used, r, c, Math.min(sheet.rows, r + MAX), Math.min(sheet.cols, c + 300));
-  const item = (i: number, j: number): Item => {
+  const item = (i: number, j: number, inColumn = false): Item => {
     const key = toKey(i, j);
     const v = values[key] ?? null;
-    return { key, value: v === '' ? null : (v as Item['value']), unit: units?.[key] };
+    // The total at the foot of a column isn't one more datum of it.
+    const skip = v === '' || (inColumn && typeof v === 'number' && isColumnTotal(sheet, values, key));
+    const u = units?.[key];
+    return { key, value: skip ? null : (v as Item['value']), unit: u?.fromHeader ? undefined : u };
   };
   const colItems: Item[] = [];
-  for (let i = region.r0; i <= Math.min(region.r1, region.r0 + MAX); i++) if (!hiddenR.has(i)) colItems.push(item(i, c));
+  for (let i = region.r0; i <= Math.min(region.r1, region.r0 + MAX); i++) if (!hiddenR.has(i)) colItems.push(item(i, c, true));
   const rowItems: Item[] = [];
   for (let j = region.c0; j <= Math.min(region.c1, region.c0 + 300); j++) if (!hiddenC.has(j)) rowItems.push(item(r, j));
   // A line crosses lines of other quantities (a row of a table of loads, lengths and stresses):

@@ -15,6 +15,7 @@ import { readSparklines, writeSparklines } from './xlsxSparklines';
 import { readFilters, sheetFilter, writeFilters, type SheetFilter } from './xlsxFilters';
 import { filteredRows } from '../model/autoFilter';
 import { spillKeys, spillRect, type SpillArea } from '../engine/spill';
+import { excelRule } from '../review/rules';
 
 // Opening and saving Excel files (.xlsx). Google Sheets reads and writes .xlsx too, so this
 // is also the bridge to Google Sheets. The libraries are loaded only when a file is used.
@@ -754,7 +755,7 @@ export async function writeXlsx(
       if (quote) xc.note = quoteNote(raw, cell.note);
       else if (cell.note) xc.note = cell.note;
       if (cell.validation) {
-        xc.dataValidation = (cell.validation.excel as ExcelJSNs.DataValidation) ?? {
+        xc.dataValidation = (cell.validation.excel as ExcelJSNs.DataValidation) ?? (cell.validation.rule ? (excelRule(cell.validation.rule) as ExcelJSNs.DataValidation) : undefined) ?? {
           type: 'list', allowBlank: true, formulae: [`"${(cell.validation.list ?? []).join(',')}"`],
         };
       }

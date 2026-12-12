@@ -1,7 +1,7 @@
 import { parseKey, rectKeys, toKey, type Rect } from '../model/address';
 
 const overlaps = (a: Rect, b: Rect) => a.r0 <= b.r1 && b.r0 <= a.r1 && a.c0 <= b.c1 && b.c0 <= a.c1;
-import type { Cell, CellFormat, Sheet, SheetLayout, Workbook } from '../model/types';
+import type { Cell, CellFormat, Sheet, SheetLayout, Validation, Workbook } from '../model/types';
 import { newSheet, SHEET_LIMITS } from '../model/types';
 import type { CanvasSpec } from '../canvas/types';
 import type { View3DSpec } from '../view3d/types';
@@ -20,6 +20,8 @@ import type { LinkValue } from '../links/catalog';
 export type Edit =
   | { type: 'setCell'; sheetId: string; key: string; raw: string }
   | { type: 'format'; sheetId: string; rect: Rect; patch: CellFormat }
+  /** Data validation on a block (null takes it off). */
+  | { type: 'validation'; sheetId: string; rect: Rect; validation: Validation | null }
   | { type: 'clear'; sheetId: string; rect: Rect }
   | { type: 'paste'; sheetId: string; r: number; c: number; rows: string[][] }
   | { type: 'sortRows'; sheetId: string; rect: Rect; byCol: number; desc: boolean }
@@ -116,6 +118,18 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       return updateSheet(wb, edit.sheetId, (s) => {
         const prev = s.cells[edit.key];
         return { ...s, cells: withCell(s.cells, edit.key, withRaw(prev, edit.raw)) };
+      });
+    case 'validation':
+      return updateSheet(wb, edit.sheetId, (s) => {
+        let cells = s.cells;
+        for (const key of rectKeys(edit.rect)) {
+          const prev = cells[key] ?? { raw: '' };
+          const next = { ...prev };
+          if (edit.validation) next.validation = edit.validation;
+          else delete next.validation;
+          cells = withCell(cells, key, next);
+        }
+        return { ...s, cells };
       });
     case 'format':
       return updateSheet(wb, edit.sheetId, (s) => {

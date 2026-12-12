@@ -1,4 +1,5 @@
 import type { MatrixMark } from '../model/matrixMarks';
+import { breaksRule } from '../review/rules';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
 import { heatColor } from '../review/context';
@@ -102,6 +103,8 @@ interface Props {
   breaks?: ReadonlySet<string>;
   /** Análisis de contexto: the heat and the flags of the active cell's row and column (see review/). */
   context?: ReadonlyMap<string, import('../review/lineStats').Mark>;
+  /** The semáforo: each cell's light from the audit. */
+  lights?: ReadonlyMap<string, import('../review/semaphore').Lamp>;
   /** Header and total cells of pivot tables. */
   pivots?: ReadonlyMap<string, import('../pivot/look').PivotLook>;
   /** The cell under the pointer (null when it leaves the sheet), for the equation tip. */
@@ -140,7 +143,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText }: Props) {
+export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, lights, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -777,7 +780,9 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 // A merged block is drawn as one cell, with the outline gathered from its edges.
                 const fmt = merge && cell ? { ...cell.fmt, border: mergedBorder(sheet, merge) } : cell?.fmt;
                 // A number with a unit shows it after, in its own colour; the number fits in what's left.
-                const unit = typeof v === 'number' && !show.formulas ? units?.units[key]?.label : undefined;
+                // A unit only read from the column's header isn't repeated in each cell: the header says it.
+                const unitOf = typeof v === 'number' && !show.formulas ? units?.units[key] : undefined;
+                const unit = unitOf && !unitOf.fromHeader ? unitOf.label : undefined;
                 const unitIssue = units?.issues[key];
                 const width = (merge ? spanWidth(merge) : colW(c)) - (unit ? unit.length * 7 + 6 : 0);
                 const text = show.formulas && cell?.raw.startsWith('=') ? cell.raw : cellText(v, fmt, width);
@@ -797,10 +802,14 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 if (sl) cls.push('slider', ...(sl.playing ? ['playing'] : []), ...(slWide ? [] : ['narrow']));
                 if (marks?.has(key)) cls.push('nt-mark');
                 if (breaks?.has(key)) cls.push('nt-break');
+                const ruleWhy = cell?.validation ? breaksRule(cell.validation, v) : null;
+                if (ruleWhy) cls.push('rule-bad');
                 const pv = pivots?.get(key);
                 if (pv) cls.push(`pv-${pv}`);
                 const ctx = context?.get(key);
                 if (ctx?.flag) cls.push('ctx-flag', `ctx-${ctx.flag}`);
+                const light = lights?.get(key);
+                if (light) cls.push('sem-cell', `sem-${light.light}`);
                 if (cell?.link) cls.push('link');
                 const dataBar = bars.get(key);
                 if (dataBar) cls.push('has-bar');
@@ -830,6 +839,8 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                   cell?.link ? `${cell.link} (Ctrl+clic para abrir)` : '',
                   unitIssue ? `⚠ Unidades: ${unitIssue}` : '',
                   ctx?.why ? `⚠ ${ctx.why}` : '',
+                  ruleWhy ? `⚠ Validación: ${ruleWhy}` : '',
+                  light?.why.length ? `Semáforo: ${light.why.join(' · ')}` : '',
                   typeof v === 'number' && units?.units[key] ? plainerOf(v, units.units[key]) : '',
                   ex?.state === 'wrong' ? `Todavía no${ex.hint ? `. Pista: ${ex.hint}` : ''}` : ex?.state === 'right' ? 'Correcta' : ex ? 'Celda de respuesta' : '',
                 ].filter(Boolean).join('\n');

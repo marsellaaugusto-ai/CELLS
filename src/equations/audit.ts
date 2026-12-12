@@ -12,7 +12,7 @@ import { parseFormula, walk, type Node } from './parse';
 export type Severity = 'error' | 'warn' | 'info';
 
 export interface Finding {
-  kind: 'error' | 'inconsistent' | 'manual' | 'constant' | 'empty-ref' | 'external' | 'approx' | 'unreadable' | 'outlier' | 'as-text' | 'units';
+  kind: 'error' | 'inconsistent' | 'manual' | 'constant' | 'empty-ref' | 'external' | 'approx' | 'unreadable' | 'outlier' | 'as-text' | 'units' | 'rule' | 'short-range' | 'hand-total' | 'hidden-rows';
   severity: Severity;
   sheetId: string;
   key: string;
