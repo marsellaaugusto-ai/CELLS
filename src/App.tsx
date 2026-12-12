@@ -50,6 +50,7 @@ import { useClipMark, useGridFrames } from './components/useGridFrames';
 import { InsertFunction } from './components/InsertFunction';
 import { useEditTools } from './components/useEditTools';
 import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
+import type { Pointed } from './components/CellEditor';
 import { NotationBar, type Highlight } from './components/NotationBar';
 import { CellMathTip } from './components/CellMathTip';
 import type { Level, VarStyle } from './notation/notation';
@@ -257,7 +258,7 @@ export default function App() {
   const sheet = wb.sheets.find((s) => s.id === sheetId) ?? wb.sheets[0];
   const [sel, setSel] = useState<Selection>({ anchor: { r: 0, c: 0 }, focus: { r: 0, c: 0 } });
   const [selMode, setSelMode] = useState<'extend' | 'add' | null>(null);
-  const [editing, setEditing] = useState<{ initial: string } | null>(null);
+  const [editing, setEditing] = useState<{ initial: string; point?: Pointed } | null>(null);
   const [mode, setMode] = useState<ModeId>(() => (authNotice ? 'conectar' : 'datos'));
   // The first time in this browser: how to start (empty, a file, an example).
   const [welcome, setWelcome] = useState(() => !authNotice && !readPref('cells:welcomed', false));
@@ -706,11 +707,11 @@ export default function App() {
       setSel(s);
       setFormulaDraft(null);
     },
-    startEdit: (initial) => {
+    startEdit: (initial, point) => {
       const g = groupAt(sheet.layout?.groups, active.r, active.c);
       if (g && g.id !== openGroup) return notify(lockedText(g));
       if (studentLocked) return notify('En modo alumno solo se escriben las celdas de respuesta (las amarillas).');
-      setEditing({ initial: initial ?? activeRaw });
+      setEditing({ initial: initial ?? activeRaw, ...(point ? { point } : {}) });
     },
     commitEdit: (raw, move) => {
       if (raw !== activeRaw) edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw });
@@ -768,6 +769,8 @@ export default function App() {
       edit({ type: 'moveBlock', ...mv });
       setSel({ anchor: { r: to.r, c: to.c }, focus: { r: to.r + src.r1 - src.r0, c: to.c + src.c1 - src.c0 } });
     },
+    setFilter: (f) => edit({ type: 'layout', sheetId: sheet.id, patch: { autoFilter: f ?? undefined } }),
+    sortRows: (rect, byCol, desc) => edit({ type: 'sortRows', sheetId: sheet.id, rect, byCol, desc }),
     fill: (src, dest) => {
       const block = fillBlock(sheet, src, dest);
       edit({ type: 'paste', sheetId: sheet.id, ...block });
@@ -800,7 +803,7 @@ export default function App() {
     if (h > 1 || w > 1) setSel({ anchor: { r: block.r, c: block.c }, focus: { r: block.r + h - 1, c: block.c + w - 1 } });
   };
 
-  const tools = useEditTools({ wb, sheet, rect, values: evaluation.values, edit, setSel, clip, notify });
+  const tools = useEditTools({ wb, sheet, rect, values: evaluation.values, edit, setSel, clip, notify, startEdit: (initial, point) => actions.startEdit(initial, point) });
 
   // While a formula is written (in the cell or the formula bar), the sheet frames its references.
   const [cellDraft, setCellDraft] = useState<{ text: string; pointFrom: number | null } | null>(null);

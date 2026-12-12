@@ -109,6 +109,8 @@ export interface SheetLayout {
   pageSetup?: Record<string, unknown>;
   /** Minigráficos: a small chart inside cells, drawn from a row or column of numbers (see model/sparklines.ts). */
   sparklines?: import('./sparklines').SparkGroup[];
+  /** Filtros en encabezados: the rows under a header row that some columns' values leave out (see model/autoFilter.ts). */
+  autoFilter?: import('./autoFilter').AutoFilter;
   /** Protected blocks of cells: they still calculate, but are edited only after opening them (see model/groups.ts). */
   groups?: import('./groups').CellGroup[];
 }

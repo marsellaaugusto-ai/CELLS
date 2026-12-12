@@ -49,9 +49,9 @@ test('a formula shows its references while it is written, and the mouse and arro
   await page.mouse.move(z.x + 10, z.y + 10, { steps: 5 });
   await page.mouse.up();
   const editor = page.getByLabel('Editar celda');
-  await expect(editor).toHaveValue('=SUMA(C2:C5');
+  await expect(editor).toHaveValue('=SUMA(C2:C5)');
   await expect(frames(page, 'point')).toHaveCount(1);
-  await expect(page.getByLabel('Contenido de H2')).toHaveValue('=SUMA(C2:C5');
+  await expect(page.getByLabel('Contenido de H2')).toHaveValue('=SUMA(C2:C5)');
 
   await page.keyboard.type(')+');
   await page.keyboard.press('ArrowLeft');

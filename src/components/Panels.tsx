@@ -1,6 +1,7 @@
 import { SparklinesCard } from './SparklinesCard';
 import { ConstantPricesCard } from './ConstantPricesCard';
 import { CleanDataCard } from './CleanDataCard';
+import { FiltersCard } from './FiltersCard';
 import { SourcesCard } from './SourcesCard';
 import { LinksCard } from './LinksCard';
 import { useEffect, useState } from 'react';
@@ -327,6 +328,7 @@ export function DatosPanel(p: PanelProps) {
         </div>
         <p>{sortable ? 'Ordena las filas seleccionadas por la primera columna.' : 'Seleccioná varias filas para ordenar.'}</p>
       </Card>
+      <FiltersCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <ConstantPricesCard wb={p.wb} sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <CleanDataCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <Card title="Fijar al desplazarse">

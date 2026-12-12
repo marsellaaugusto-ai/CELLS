@@ -1,7 +1,8 @@
 // The editor inside a cell. While a formula waits for an operand (after =, an operator, ( or ;),
 // clicking, dragging or pressing the arrows writes the address of the cells pointed at, as in
-// Excel; pointing again replaces that address until something else is typed.
-import { useEffect, useRef, useState } from 'react';
+// Excel; pointing again replaces that address until something else is typed. An opening
+// parenthesis brings its closing one, and the address pointed goes inside them.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { rectOf, type Pos } from '../model/address';
 import { afterRelease } from './afterRelease';
 import { useFormulaAssist } from './FormulaAssist';
@@ -32,17 +33,39 @@ interface Props {
   typed: boolean;
   /** Told the text as it's typed, and where the address being pointed starts (if one is). */
   onText?(text: string, pointFrom: number | null): void;
+  /** An address already pointed in `initial` (Autosuma's range), that the arrows and the mouse replace. */
+  initialPoint?: Pointed | null;
 }
+
+/** An address written by pointing: where it is in the text, and the block. */
+export interface Pointed {
+  from: number;
+  to: number;
+  anchor: Pos;
+  focus: Pos;
+}
+
+/** Inside a "text" of the formula (an odd number of quotes before). */
+const inString = (t: string, at: number) => (t.slice(0, at).match(/"/g)?.length ?? 0) % 2 === 1;
 
 const STEP: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
-export function CellEditor({ initial, options, at, size, commitEdit, cancelEdit, api, typed, onText }: Props) {
+export function CellEditor({ initial, options, at, size, commitEdit, cancelEdit, api, typed, onText, initialPoint }: Props) {
   const [text, setText] = useState(initial);
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
   const textRef = useRef(text);
   textRef.current = text;
-  const pointed = useRef<{ from: number; to: number; anchor: Pos; focus: Pos } | null>(null);
+  // The address pointed last, with the text it was written in (it stays live while the text doesn't change).
+  const pointed = useRef<(Pointed & { text: string }) | null>(initialPoint ? { ...initialPoint, text: initial } : null);
+  // Where the caret goes after the next render (pointing, the parentheses).
+  const caret = useRef<number | null>(initialPoint ? initialPoint.to : null);
+  useLayoutEffect(() => {
+    if (caret.current !== null && input.current) {
+      input.current.setSelectionRange(caret.current, caret.current);
+      caret.current = null;
+    }
+  });
   const assist = useFormulaAssist(input, text, setText);
   const finish = (move: Move) => {
     if (done.current) return;
@@ -52,25 +75,40 @@ export function CellEditor({ initial, options, at, size, commitEdit, cancelEdit,
   /** The address pointed last, while nothing was typed after it. */
   const live = () => {
     const p = pointed.current;
-    return p && p.to === textRef.current.length ? p : null;
+    return p && p.text === textRef.current ? p : null;
+  };
+  /** The caret, when only closing parentheses follow it (so an address can go there). */
+  const end = () => {
+    const el = input.current, t = textRef.current;
+    if (!el) return null;
+    const at = el.selectionStart ?? t.length;
+    return el.selectionEnd === at && /^\)*$/.test(t.slice(at)) ? at : null;
   };
   const pointing = () => {
-    const el = input.current;
     const t = textRef.current;
-    if (!el || !t.startsWith('=') || el.selectionStart !== t.length) return false;
-    return !!live() || /[=(+\-*/^;,:<>&]\s*$/.test(t);
+    if (!t.startsWith('=')) return false;
+    if (live()) return true;
+    const at = end();
+    return at !== null && /[=(+\-*/^;,:<>&]\s*$/.test(t.slice(0, at));
   };
   const point = (anchor: Pos, focus: Pos) => {
     const p = live();
-    const base = p ? textRef.current.slice(0, p.from) : textRef.current;
-    const next = base + refText(rectOf(anchor, focus));
-    pointed.current = { from: base.length, to: next.length, anchor, focus };
+    const t = textRef.current;
+    const from = p ? p.from : end() ?? t.length;
+    const rest = t.slice(p ? p.to : from);
+    const ref = refText(rectOf(anchor, focus));
+    const next = t.slice(0, from) + ref + rest;
+    pointed.current = { from, to: from + ref.length, anchor, focus, text: next };
+    caret.current = from + ref.length;
     setText(next);
     textRef.current = next;
-    requestAnimationFrame(() => {
-      // Unless more was typed meanwhile, the caret goes after the address.
-      if (input.current?.value === next) input.current.setSelectionRange(next.length, next.length);
-    });
+  };
+  /** Writes `next` with the caret at `at` (typing that the editor does itself). */
+  const put = (next: string, at: number) => {
+    pointed.current = null;
+    caret.current = at;
+    setText(next);
+    textRef.current = next;
   };
   useEffect(() => {
     api.current = { pointing, point, pointAnchor: () => live()?.anchor ?? null, commit: finish };
@@ -107,7 +145,20 @@ export function CellEditor({ initial, options, at, size, commitEdit, cancelEdit,
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (assist.onKeyDown(e)) return;
-          if (e.key === 'Enter') { e.preventDefault(); finish(e.shiftKey ? 'up' : 'down'); }
+          const t = textRef.current, el = e.currentTarget;
+          const s = el.selectionStart ?? t.length, f = el.selectionEnd ?? s;
+          const formula = t.startsWith('=') && !inString(t, s);
+          // ( brings its ), ) steps over one already there, and erasing an empty () takes both.
+          if (formula && e.key === '(' && !e.ctrlKey && !e.metaKey) {
+            e.preventDefault();
+            put(t.slice(0, s) + '()' + t.slice(f), s + 1);
+          } else if (formula && e.key === ')' && s === f && t[s] === ')') {
+            e.preventDefault();
+            el.setSelectionRange(s + 1, s + 1);
+          } else if (formula && e.key === 'Backspace' && s === f && t[s - 1] === '(' && t[s] === ')') {
+            e.preventDefault();
+            put(t.slice(0, s - 1) + t.slice(s + 1), s - 1);
+          } else if (e.key === 'Enter') { e.preventDefault(); finish(e.shiftKey ? 'up' : 'down'); }
           else if (e.key === 'Tab') { e.preventDefault(); finish(e.shiftKey ? 'left' : 'right'); }
           else if (e.key === 'Escape') { e.preventDefault(); done.current = true; cancelEdit(); }
           // A formula waiting for an operand: the arrows point at cells (Shift stretches the block).

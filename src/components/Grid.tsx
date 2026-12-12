@@ -1,5 +1,5 @@
 import type { MatrixMark } from '../model/matrixMarks';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
 import { currentRegion, tracksPerScreen, zoomToFit } from './gridNav';
 import { colName, inRect, parseKey, rectLabel, rectOf, toKey, type Pos, type Rect } from '../model/address';
@@ -9,7 +9,7 @@ import { groupAt, type CellGroup } from '../model/groups';
 import { plainer, type Unit } from '../units/units';
 import { isError } from '../model/types';
 import { fitGeneral, formatValue } from '../engine/format';
-import { CellEditor, type EditorApi } from './CellEditor';
+import { CellEditor, type EditorApi, type Pointed } from './CellEditor';
 import { GridFrames, type GridFrame } from './GridFrames';
 import { openLink } from '../model/csv';
 import { ensureFont, fontStack } from '../model/fonts';
@@ -18,6 +18,8 @@ import { mergedBorder } from '../model/merge';
 import { dataBars } from '../model/databars';
 import { series, sparkCells, type SparkGroup } from '../model/sparklines';
 import { Sparkline } from './Sparkline';
+import { columnActive, filterExtent, filteredRows, filterFor, withColumn, type AutoFilter } from '../model/autoFilter';
+import { FilterMenu } from './FilterMenu';
 import { colorScales } from '../model/colorScales';
 import { offsets, scrollToShow, windowOf } from './gridWindow';
 import { css } from '../uiScale';
@@ -30,7 +32,7 @@ export type SelMode = 'extend' | 'add' | null;
 
 export interface GridActions {
   select(sel: Selection): void;
-  startEdit(initial?: string): void;
+  startEdit(initial?: string, point?: Pointed): void;
   commitEdit(raw: string, move: Move): void;
   cancelEdit(): void;
   clear(): void;
@@ -58,6 +60,9 @@ export interface GridActions {
   fill(src: Rect, dest: Rect): void;
   /** Moves the block `src` so its top-left cell lands on `to` (dragging the selection's border). */
   moveBlock(src: Rect, to: { r: number; c: number }): void;
+  /** Puts, changes or (null) takes away the sheet's header filters. */
+  setFilter(f: AutoFilter | null): void;
+  sortRows(rect: Rect, byCol: number, desc: boolean): void;
 }
 
 export type { Move } from './CellEditor';
@@ -74,7 +79,7 @@ interface Props {
   /** Cells showing a value brought from outside (COTIZACION) → where it came from. */
   outside?: Map<string, string>;
   sel: Selection;
-  editing: { initial: string } | null;
+  editing: { initial: string; point?: Pointed } | null;
   show: { colHeads: boolean; rowHeads: boolean; formulas: boolean; compact: boolean; spacing: Spacing };
   theme: ThemeName;
   actions: GridActions;
@@ -204,7 +209,14 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
   const gap = GAP[show.spacing];
   const defaultRowH = show.compact ? ROW_H.compact : ROW_H.normal;
   const hiddenCols = new Set(layout.hiddenCols ?? []);
-  const hiddenRows = new Set(layout.hiddenRows ?? []);
+  const autoFilter = layout.autoFilter;
+  const filtered = useMemo(() => filteredRows(sheet, values, autoFilter), [sheet, values, autoFilter]);
+  const hiddenRows = new Set([...(layout.hiddenRows ?? []), ...filtered]);
+  // Rows of a filter that leaves some out: their numbers are coloured, as in Excel.
+  const filteredBand = useMemo(() => (autoFilter && filtered.size ? filterExtent(sheet, values, autoFilter) : null), [sheet, values, autoFilter, filtered]);
+  const [filterOpen, setFilterOpen] = useState<{ c: number; x: number; y: number } | null>(null);
+  // Stable, so the menu's listeners aren't set up again on every render.
+  const closeFilter = useCallback(() => setFilterOpen(null), []);
   const colW = (c: number) =>
     hiddenCols.has(c) ? 0 : resizing?.c === c ? resizing.px : layout.colWidths?.[c] ?? DEFAULT_COL_W;
   const rowH = (r: number) => (hiddenRows.has(r) ? 0 : rowResizing?.r === r ? rowResizing.px : layout.rowHeights?.[r] ?? defaultRowH);
@@ -517,6 +529,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
       else if (k === 'y') { e.preventDefault(); actions.redo(); }
       else if (k === 'b' || k === 'n') { e.preventDefault(); actions.toggleBold(); }
       else if (k === 'a') { e.preventDefault(); selectAll(); }
+      else if (k === 'l' && e.shiftKey) { e.preventDefault(); actions.setFilter(autoFilter ? null : filterFor(sheet, values, rect)); }
       else if (k === 'd') {
         // Fill down: from the selection's first row (or, for one row, from the row above).
         e.preventDefault();
@@ -724,6 +737,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                   style={{ gridRow: 1, gridColumn: c + colOffset, ...(c < frozen.cols ? { left: stickLeft[c], zIndex: 7 } : {}) }}
                 >
                   {colName(c)}
+                  {resizing?.c === c && <span className="size-tip" role="status">Ancho: {((resizing.px - 5) / 7).toLocaleString('es-AR', { maximumFractionDigits: 2 })} ({resizing.px} píxeles)</span>}
                   <span className="col-resize" aria-hidden="true" title="Arrastrá para cambiar el ancho; doble clic lo ajusta al contenido" onMouseDown={(e) => startResize(e, c)} onDoubleClick={(e) => { e.stopPropagation(); autofit(c); }} />
                 </div>
               ),
@@ -739,10 +753,11 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                   onMouseDown={(e) => headerDown(e, 'row', r)}
                   onMouseEnter={() => headerEnter('row', r)}
                   onContextMenu={(e) => headerMenu(e, 'row', r)}
-                  className={`row-head${rowsOn.has(r) ? ' on' : ''}`}
+                  className={`row-head${rowsOn.has(r) ? ' on' : ''}${filteredBand && r > filteredBand.r0 && r <= filteredBand.r1 ? ' af-row' : ''}`}
                   style={{ gridRow: r + rowOffset, gridColumn: 1, ...(r < frozen.rows ? { top: stickTop[r], zIndex: 7 } : {}) }}
                 >
                   {r + 1}
+                  {rowResizing?.r === r && <span className="size-tip row" role="status">Alto: {(rowResizing.px * 0.75).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ({rowResizing.px} píxeles)</span>}
                   <span className="row-resize" aria-hidden="true" title="Arrastrá para cambiar el alto; doble clic lo ajusta al contenido" onMouseDown={(e) => startRowResize(e, r)} onDoubleClick={(e) => { e.stopPropagation(); autofitRow(r); }} />
                 </div>
               )}
@@ -782,6 +797,8 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 if (dataBar) cls.push('has-bar');
                 const spark = sparks.get(key);
                 if (spark) cls.push('has-spark');
+                const filterHead = !!autoFilter && r === autoFilter.ref.r0 && c >= autoFilter.ref.c0 && c <= autoFilter.ref.c1;
+                if (filterHead) cls.push('af-head');
                 const ex = exercise?.[key];
                 if (ex) cls.push('ex-answer', `ex-${ex.state}`);
                 const peer = peerAt.get(key);
@@ -888,6 +905,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                         api={editor}
                         typed={typed.current}
                         onText={onEditText}
+                        initialPoint={editing.point}
                       />
                     ) : cell?.rich && !show.formulas ? (
                       <span>
@@ -935,6 +953,24 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                       />
                     )}
                     {spark && <Sparkline xs={spark.xs} group={spark.group} label={spark.label} />}
+                    {filterHead && autoFilter && (
+                      <button
+                        type="button"
+                        className={columnActive(autoFilter, c) ? 'af-btn on' : 'af-btn'}
+                        aria-label={`Filtro de ${text || `la columna ${colName(c)}`}${columnActive(autoFilter, c) ? ' (filtrando)' : ''}`}
+                        aria-haspopup="dialog"
+                        title={columnActive(autoFilter, c) ? 'Esta columna filtra filas' : 'Ordenar o filtrar por esta columna'}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const b = e.currentTarget.getBoundingClientRect();
+                          setFilterOpen((o) => (o?.c === c ? null : { c, x: b.left, y: b.bottom + 4 }));
+                        }}
+                      >
+                        {columnActive(autoFilter, c) ? <FunnelMark /> : <span className="af-caret" aria-hidden="true" />}
+                      </button>
+                    )}
                     {cell?.note && <span className="note-mark" aria-label="Tiene una nota" />}
                     {peer && (
                       <span className="peer-tag" style={{ background: peer.color }}>
@@ -1066,7 +1102,32 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
           </button>
         )}
       </div>
+      {filterOpen && autoFilter && (
+        <FilterMenu
+          sheet={sheet}
+          values={values}
+          filter={autoFilter}
+          c={filterOpen.c}
+          x={filterOpen.x}
+          y={filterOpen.y}
+          apply={(hide) => actions.setFilter(withColumn(autoFilter, filterOpen.c, hide))}
+          sort={(desc) => {
+            const ext = filterExtent(sheet, values, autoFilter);
+            if (ext.r1 > ext.r0) actions.sortRows({ ...ext, r0: ext.r0 + 1 }, filterOpen.c, desc);
+          }}
+          onClose={closeFilter}
+        />
+      )}
     </div>
+  );
+}
+
+/** A funnel: this column filters rows. */
+function FunnelMark() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M0.5 1 H9.5 L6 5.2 V9 L4 8 V5.2 Z" fill="currentColor" />
+    </svg>
   );
 }
 

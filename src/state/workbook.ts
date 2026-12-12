@@ -199,7 +199,12 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
     case 'renameBook':
       return edit.name.trim() ? { ...wb, name: edit.name.trim() } : wb;
     case 'layout':
-      return updateSheet(wb, edit.sheetId, (s) => ({ ...s, layout: { ...s.layout, ...edit.patch } }));
+      return updateSheet(wb, edit.sheetId, (s) => {
+        const layout: SheetLayout = { ...s.layout, ...edit.patch };
+        // A part set to undefined is taken away.
+        for (const k of Object.keys(layout) as (keyof SheetLayout)[]) if (layout[k] === undefined) delete layout[k];
+        return { ...s, layout };
+      });
     case 'canvas': {
       const sheet = wb.sheets.find((s) => s.id === edit.sheetId);
       if (!sheet) return wb;

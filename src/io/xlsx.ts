@@ -12,6 +12,8 @@ import { maxOf } from '../model/extremes';
 import { parseUnit } from '../units/units';
 import { readImages, writeImages } from './xlsxImages';
 import { readSparklines, writeSparklines } from './xlsxSparklines';
+import { readFilters, sheetFilter, writeFilters, type SheetFilter } from './xlsxFilters';
+import { filteredRows } from '../model/autoFilter';
 
 // Opening and saving Excel files (.xlsx). Google Sheets reads and writes .xlsx too, so this
 // is also the bridge to Google Sheets. The libraries are loaded only when a file is used.
@@ -278,13 +280,14 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   const styleIndexes = await cellStyleIndexes(zip);
   const calc = calcSettings((await zip.file('xl/workbook.xml')?.async('string')) ?? '');
   const sparklines = await readSparklines(zip);
+  const filters = await readFilters(zip);
 
   const x = new ExcelJS.Workbook();
   await x.xlsx.load(await zip.generateAsync({ type: 'arraybuffer' }));
 
   const known = await supportedFunctions();
   const unknownFns = new Map<string, number>();
-  const counts = { sparklines: 0, cells: 0, formulas: 0, external: 0, rich: 0, notes: 0, links: 0, validations: 0, merges: 0, conditional: 0, names: 0, images: 0, tables: 0 };
+  const counts = { filters: 0, sparklines: 0, cells: 0, formulas: 0, external: 0, rich: 0, notes: 0, links: 0, validations: 0, merges: 0, conditional: 0, names: 0, images: 0, tables: 0 };
   let otherValidations = 0;
   let frozenSheets = 0;
   let hiddenSheets = 0;
@@ -424,6 +427,16 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
       layout.sparklines = sparks;
       counts.sparklines += sparks.length;
     }
+    const af = filters.get(ws.name);
+    if (af) {
+      layout.autoFilter = af;
+      counts.filters++;
+      // The rows it leaves out came hidden: the filter hides them now (and shows them when it changes).
+      if (af.cols && layout.hiddenRows) {
+        layout.hiddenRows = layout.hiddenRows.filter((r) => r <= af.ref.r0 || r > af.ref.r1);
+        if (!layout.hiddenRows.length) delete layout.hiddenRows;
+      }
+    }
     const pictures = readImages(x, ws, layout);
     if (pictures.length) layout.images = pictures;
     counts.images += pictures.length;
@@ -468,6 +481,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   if (counts.names) kept.push(plural(counts.names, 'rango con nombre', 'rangos con nombre'));
   if (counts.validations - otherValidations > 0) kept.push('Listas desplegables (validación de datos)');
   if (counts.images) kept.push(plural(counts.images, 'imagen', 'imágenes'));
+  if (counts.filters) kept.push(plural(counts.filters, 'hoja con filtros', 'hojas con filtros'));
   if (counts.sparklines) kept.push(plural(counts.sparklines, 'grupo de minigráficos', 'grupos de minigráficos'));
   if (counts.rich) kept.push(`${plural(counts.rich, 'texto', 'textos')} con formatos mezclados (superíndices como m², negritas parciales)`);
 
@@ -661,6 +675,7 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
   const x = new ExcelJS.Workbook();
   x.creator = 'Cells';
 
+  const filters: SheetFilter[] = [];
   for (const sheet of wb.sheets) {
     const ws = x.addWorksheet(sheet.name.slice(0, 31));
     const layout = sheet.layout ?? {};
@@ -672,6 +687,12 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
     if (layout.pageSetup) Object.assign(ws.pageSetup, layout.pageSetup);
 
     const computed = values[sheet.id] ?? {};
+    const filter = sheetFilter(sheet, computed);
+    if (filter) {
+      ws.autoFilter = filter.ref;
+      for (const r of filteredRows(sheet, computed, layout.autoFilter)) ws.getRow(r + 1).hidden = true;
+      filters.push(filter);
+    }
     for (const [key, cell] of Object.entries(sheet.cells)) {
       const xc = ws.getCell(key);
       const raw = cell.raw;
@@ -754,6 +775,7 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
   if (wb.calc || iterative) out = await withCalcSettings(out, wb.calc ?? {});
   const sparks = wb.sheets.filter((sh) => sh.layout?.sparklines?.length).map((sh) => ({ name: sh.name, groups: sh.layout!.sparklines! }));
   if (sparks.length) out = await withSparklines(out, sparks);
+  if (filters.some((f) => f.shown.size)) out = await withFilters(out, filters);
   return out;
 }
 
@@ -762,6 +784,14 @@ async function withSparklines(data: ArrayBuffer, sheets: Parameters<typeof write
   const { JSZip } = await load();
   const zip = await JSZip.loadAsync(data);
   await writeSparklines(zip, sheets);
+  return zip.generateAsync({ type: 'arraybuffer' });
+}
+
+/** Which values each filtered column shows go into the sheets' XML (ExcelJS writes only the range). */
+async function withFilters(data: ArrayBuffer, filters: SheetFilter[]): Promise<ArrayBuffer> {
+  const { JSZip } = await load();
+  const zip = await JSZip.loadAsync(data);
+  await writeFilters(zip, filters);
   return zip.generateAsync({ type: 'arraybuffer' });
 }
 

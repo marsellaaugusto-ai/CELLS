@@ -7,6 +7,7 @@
 import { colName, parseKey, toKey, type Rect } from './address';
 import { SHEET_LIMITS, type Sheet, type Workbook } from './types';
 import { moveImages } from './images';
+import { moveFilter } from './autoFilter';
 
 export interface StructureChange {
   sheetId: string;
@@ -242,6 +243,7 @@ export function applyStructure(wb: Workbook, ch: StructureChange): Workbook {
       canvases: adjustDeep(L.canvases, own, name, ch),
       views3d: adjustDeep(L.views3d, own, name, ch),
       sparklines: adjustDeep(L.sparklines, own, name, ch),
+      autoFilter: moveFilter(L.autoFilter, ch),
       images: moveImages(L.images, ch),
       ...(frozen ? { frozen } : {}),
     };

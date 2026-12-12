@@ -49,6 +49,14 @@ test('Autosuma, paste values and transpose', async ({ page, context }) => {
   await type(page, 'A3', '=A1*A2');
   await cell(page, 'A4').click();
   await page.getByRole('button', { name: /^Autosuma/ }).click();
+  // The formula opens with the range framed (as Excel); Enter writes it.
+  await expect(page.getByLabel('Editar celda')).toHaveValue('=SUMA(A1:A3)');
+  await expect(page.locator('.grid-frame.frame-point')).toBeVisible();
+  // The arrows change the range: up from A3 leaves A1:A2, Shift+Down stretches it back.
+  await page.keyboard.press('Shift+ArrowUp');
+  await expect(page.getByLabel('Editar celda')).toHaveValue('=SUMA(A1:A2)');
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Enter');
   expect(await shown(page, 'A4')).toBe('11');
   await cell(page, 'A4').click();
   await expect(page.locator('.formula input:not(.addr)')).toHaveValue(/^=(SUM|SUMA)\(A1:A3\)$/);
@@ -58,7 +66,18 @@ test('Autosuma, paste values and transpose', async ({ page, context }) => {
   await type(page, 'C6', '5');
   await cell(page, 'D6').click();
   await page.keyboard.press('Alt+Equal');
+  await page.keyboard.press('Enter');
   expect(await shown(page, 'D6')).toBe('9');
+
+  // ( brings its ), the pointed address goes inside, and ) steps over the one already there.
+  await cell(page, 'E8').click();
+  await page.keyboard.type('=SUMA(');
+  await expect(page.getByLabel('Editar celda')).toHaveValue('=SUMA()');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByLabel('Editar celda')).toHaveValue('=SUMA(E7)');
+  await page.keyboard.type(')*2');
+  await expect(page.getByLabel('Editar celda')).toHaveValue('=SUMA(E7)*2');
+  await page.keyboard.press('Escape');
 
   // Copy A3 (a formula) and paste only its value in C1.
   await cell(page, 'A3').click();
@@ -211,7 +230,10 @@ test('row height: drag the edge under a row number, double click fits it, the me
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + 40, { steps: 6 });
+  // While dragging, a tip tells the size in points and pixels.
+  await expect(page.getByRole('status').filter({ hasText: /^Alto: [\d,]+ \(\d+ píxeles\)$/ })).toBeVisible();
   await page.mouse.up();
+  await expect(page.locator('.size-tip')).toHaveCount(0);
   expect(await h('A2')).toBeGreaterThan(before + 25);
   // Double click: back to what its content needs (empty → the default).
   await edge.dblclick();

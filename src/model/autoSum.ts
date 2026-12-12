@@ -9,16 +9,22 @@ const isNum = (v: Value | undefined) => typeof v === 'number';
  * The formulas to write. On one empty cell: the numbers right above it (or, when there are none,
  * right to its left). On a block: the sum of each column goes in the row under it.
  */
-export function autoSum(sheet: Sheet, values: Record<string, Value>, rect: Rect): { key: string; raw: string }[] {
+export function autoSum(sheet: Sheet, values: Record<string, Value>, rect: Rect): { key: string; raw: string; range?: Rect }[] {
   const at = (r: number, c: number) => values[toKey(r, c)];
   if (rect.r0 === rect.r1 && rect.c0 === rect.c1) {
     const { r0: r, c0: c } = rect;
     let top = r;
     while (top > 0 && isNum(at(top - 1, c))) top--;
-    if (top < r) return [{ key: toKey(r, c), raw: `=SUM(${rectLabel({ r0: top, c0: c, r1: r - 1, c1: c })})` }];
+    if (top < r) {
+      const range = { r0: top, c0: c, r1: r - 1, c1: c };
+      return [{ key: toKey(r, c), raw: `=SUM(${rectLabel(range)})`, range }];
+    }
     let left = c;
     while (left > 0 && isNum(at(r, left - 1))) left--;
-    if (left < c) return [{ key: toKey(r, c), raw: `=SUM(${rectLabel({ r0: r, c0: left, r1: r, c1: c - 1 })})` }];
+    if (left < c) {
+      const range = { r0: r, c0: left, r1: r, c1: c - 1 };
+      return [{ key: toKey(r, c), raw: `=SUM(${rectLabel(range)})`, range }];
+    }
     return [{ key: toKey(r, c), raw: '=SUM()' }];
   }
   // A block: totals under each column that holds numbers (in its last row when that row is empty).

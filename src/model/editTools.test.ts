@@ -39,8 +39,8 @@ describe('formats', () => {
 describe('autosum', () => {
   it('sums the numbers above, else to the left', () => {
     const v = { A1: 1, A2: 2, A3: 3, C5: 4, D5: 5 };
-    expect(autoSum(sheet({}), v, R(3, 0, 3, 0))).toEqual([{ key: 'A4', raw: '=SUM(A1:A3)' }]);
-    expect(autoSum(sheet({}), v, R(4, 4, 4, 4))).toEqual([{ key: 'E5', raw: '=SUM(C5:D5)' }]);
+    expect(autoSum(sheet({}), v, R(3, 0, 3, 0))).toEqual([{ key: 'A4', raw: '=SUM(A1:A3)', range: R(0, 0, 2, 0) }]);
+    expect(autoSum(sheet({}), v, R(4, 4, 4, 4))).toEqual([{ key: 'E5', raw: '=SUM(C5:D5)', range: R(4, 2, 4, 3) }]);
   });
   it('a block gets totals under each column', () => {
     const v = { A1: 1, A2: 2, B1: 3, B2: 'x' };
