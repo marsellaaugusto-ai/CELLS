@@ -98,3 +98,11 @@ export async function fetchQuotes(reqs: QuoteRequest[], f: Fetch = (u) => fetch(
   );
   return out;
 }
+
+/** The monthly inflation series (INDEC, via ArgentinaDatos), as fractions, oldest first; for Datos → Moneda constante. */
+export async function fetchInflationSeries(f: Fetch = (u) => fetch(u), now = Date.now()): Promise<{ months: { fecha: string; valor: number }[]; source: string }> {
+  const rows = (await getJson(`${AD}/finanzas/indices/inflacion`, f, now)) as { fecha: string; valor: number }[];
+  if (!Array.isArray(rows) || !rows.length) throw new Error('La fuente no devolvió datos');
+  const months = rows.filter((r) => typeof r.valor === 'number' && /^\d{4}-\d{2}/.test(r.fecha)).map((r) => ({ fecha: r.fecha, valor: r.valor / 100 })).sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+  return { months, source: `INDEC vía ${SOURCES.argentinadatos.name}` };
+}

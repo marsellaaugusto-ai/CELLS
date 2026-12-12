@@ -2,7 +2,7 @@ import type { MatrixMark } from '../model/matrixMarks';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
 import { currentRegion, tracksPerScreen, zoomToFit } from './gridNav';
-import { colName, inRect, parseKey, rectOf, toKey, type Pos, type Rect } from '../model/address';
+import { colName, inRect, parseKey, rectLabel, rectOf, toKey, type Pos, type Rect } from '../model/address';
 import type { CellFormat, Sheet, Value } from '../model/types';
 import { SHEET_LIMITS } from '../model/types';
 import { groupAt, type CellGroup } from '../model/groups';
@@ -16,6 +16,8 @@ import { ensureFont, fontStack } from '../model/fonts';
 import { cellLook, richRunLook, type ThemeName } from './cellStyle';
 import { mergedBorder } from '../model/merge';
 import { dataBars } from '../model/databars';
+import { series, sparkCells, type SparkGroup } from '../model/sparklines';
+import { Sparkline } from './Sparkline';
 import { colorScales } from '../model/colorScales';
 import { offsets, scrollToShow, windowOf } from './gridWindow';
 import { css } from '../uiScale';
@@ -183,6 +185,11 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
   const peerAt = new Map(peers.map((p) => [p.key, p]));
   const bars = useMemo(() => dataBars(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
   const scales = useMemo(() => colorScales(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
+  const sparks = useMemo(() => {
+    const out = new Map<string, { group: SparkGroup; xs: (number | null)[]; label: string }>();
+    for (const group of sheet.layout?.sparklines ?? []) for (const { key, data } of sparkCells(group)) out.set(key, { group, xs: series(values, data), label: `Minigráfico de ${rectLabel(data)}` });
+    return out;
+  }, [sheet.layout?.sparklines, values]);
 
   // Load the web fonts this sheet uses (once each).
   useEffect(() => {
@@ -773,6 +780,8 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 if (cell?.link) cls.push('link');
                 const dataBar = bars.get(key);
                 if (dataBar) cls.push('has-bar');
+                const spark = sparks.get(key);
+                if (spark) cls.push('has-spark');
                 const ex = exercise?.[key];
                 if (ex) cls.push('ex-answer', `ex-${ex.state}`);
                 const peer = peerAt.get(key);
@@ -925,6 +934,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                         }}
                       />
                     )}
+                    {spark && <Sparkline xs={spark.xs} group={spark.group} label={spark.label} />}
                     {cell?.note && <span className="note-mark" aria-label="Tiene una nota" />}
                     {peer && (
                       <span className="peer-tag" style={{ background: peer.color }}>

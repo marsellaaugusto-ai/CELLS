@@ -11,6 +11,7 @@ import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
 import { maxOf } from '../model/extremes';
 import { parseUnit } from '../units/units';
 import { readImages, writeImages } from './xlsxImages';
+import { readSparklines, writeSparklines } from './xlsxSparklines';
 
 // Opening and saving Excel files (.xlsx). Google Sheets reads and writes .xlsx too, so this
 // is also the bridge to Google Sheets. The libraries are loaded only when a file is used.
@@ -276,13 +277,14 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   const { xfBorder, defaultFont } = await rawStyles(zip, theme);
   const styleIndexes = await cellStyleIndexes(zip);
   const calc = calcSettings((await zip.file('xl/workbook.xml')?.async('string')) ?? '');
+  const sparklines = await readSparklines(zip);
 
   const x = new ExcelJS.Workbook();
   await x.xlsx.load(await zip.generateAsync({ type: 'arraybuffer' }));
 
   const known = await supportedFunctions();
   const unknownFns = new Map<string, number>();
-  const counts = { cells: 0, formulas: 0, external: 0, rich: 0, notes: 0, links: 0, validations: 0, merges: 0, conditional: 0, names: 0, images: 0, tables: 0 };
+  const counts = { sparklines: 0, cells: 0, formulas: 0, external: 0, rich: 0, notes: 0, links: 0, validations: 0, merges: 0, conditional: 0, names: 0, images: 0, tables: 0 };
   let otherValidations = 0;
   let frozenSheets = 0;
   let hiddenSheets = 0;
@@ -417,6 +419,11 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
       layout.conditional = JSON.parse(JSON.stringify(cf));
       counts.conditional += cf.length;
     }
+    const sparks = sparklines.get(ws.name);
+    if (sparks) {
+      layout.sparklines = sparks;
+      counts.sparklines += sparks.length;
+    }
     const pictures = readImages(x, ws, layout);
     if (pictures.length) layout.images = pictures;
     counts.images += pictures.length;
@@ -461,6 +468,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   if (counts.names) kept.push(plural(counts.names, 'rango con nombre', 'rangos con nombre'));
   if (counts.validations - otherValidations > 0) kept.push('Listas desplegables (validación de datos)');
   if (counts.images) kept.push(plural(counts.images, 'imagen', 'imágenes'));
+  if (counts.sparklines) kept.push(plural(counts.sparklines, 'grupo de minigráficos', 'grupos de minigráficos'));
   if (counts.rich) kept.push(`${plural(counts.rich, 'texto', 'textos')} con formatos mezclados (superíndices como m², negritas parciales)`);
 
   const preserved: string[] = [];
@@ -744,7 +752,17 @@ export async function writeXlsx(wb: Workbook, values: Record<string, Record<stri
   let out = (await x.xlsx.writeBuffer()) as ArrayBuffer;
   if (wb.defaultFont) out = await withBaseFont(out, wb.defaultFont);
   if (wb.calc || iterative) out = await withCalcSettings(out, wb.calc ?? {});
+  const sparks = wb.sheets.filter((sh) => sh.layout?.sparklines?.length).map((sh) => ({ name: sh.name, groups: sh.layout!.sparklines! }));
+  if (sparks.length) out = await withSparklines(out, sparks);
   return out;
+}
+
+/** Minigráficos go into the sheets' XML (ExcelJS doesn't write them). */
+async function withSparklines(data: ArrayBuffer, sheets: Parameters<typeof writeSparklines>[1]): Promise<ArrayBuffer> {
+  const { JSZip } = await load();
+  const zip = await JSZip.loadAsync(data);
+  await writeSparklines(zip, sheets);
+  return zip.generateAsync({ type: 'arraybuffer' });
 }
 
 /** ExcelJS always writes Calibri 11 as the base font; put back the file's own. */

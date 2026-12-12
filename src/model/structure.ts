@@ -177,7 +177,7 @@ function adjustDeep<T>(value: T, own: string, target: string, ch: StructureChang
 export function rewriteDeep<T>(value: T, fix: (formula: string) => string): T {
   if (typeof value === 'string') {
     // Only strings that mention a cell can change; formulas keep their "=".
-    if (!/[A-Za-z]\$?\d/.test(value)) return value;
+    if (!/[A-Za-z]\$?\d/.test(value) || /^#[0-9a-f]{6}$/i.test(value)) return value;
     const asFormula = value.startsWith('=') ? value : `=${value}`;
     const out = fix(asFormula);
     return (value.startsWith('=') ? out : out.slice(1)) as T;
@@ -241,6 +241,7 @@ export function applyStructure(wb: Workbook, ch: StructureChange): Workbook {
       charts: adjustDeep(L.charts, own, name, ch),
       canvases: adjustDeep(L.canvases, own, name, ch),
       views3d: adjustDeep(L.views3d, own, name, ch),
+      sparklines: adjustDeep(L.sparklines, own, name, ch),
       images: moveImages(L.images, ch),
       ...(frozen ? { frozen } : {}),
     };

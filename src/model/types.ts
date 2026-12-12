@@ -107,6 +107,8 @@ export interface SheetLayout {
   images?: import('./images').SheetImage[];
   /** Excel page setup (paper, orientation, margins, scale), kept for the round trip. */
   pageSetup?: Record<string, unknown>;
+  /** Minigráficos: a small chart inside cells, drawn from a row or column of numbers (see model/sparklines.ts). */
+  sparklines?: import('./sparklines').SparkGroup[];
   /** Protected blocks of cells: they still calculate, but are edited only after opening them (see model/groups.ts). */
   groups?: import('./groups').CellGroup[];
 }

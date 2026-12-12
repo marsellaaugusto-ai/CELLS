@@ -5,6 +5,7 @@
 import { NUMBER_THEORY_FUNCTIONS } from './numberTheory';
 import { FINANCIAL_FUNCTIONS } from './financial';
 import { MORE_FINANCIAL_FUNCTIONS } from './financialMore';
+import { INFLATION_FUNCTIONS } from './inflation';
 import { BOND_FUNCTIONS } from './bonds';
 import { DATA_FUNCTIONS } from './dataFunctions';
 import { QUOTE_FUNCTIONS } from '../quotes/quoteFunction';
@@ -481,6 +482,7 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   },
   ...FINANCIAL_FUNCTIONS,
   ...MORE_FINANCIAL_FUNCTIONS,
+  ...INFLATION_FUNCTIONS,
   ...BOND_FUNCTIONS,
   ...DATA_FUNCTIONS,
   ...NUMBER_THEORY_FUNCTIONS,

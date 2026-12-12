@@ -25,6 +25,8 @@ export type Edit =
   | { type: 'addRows'; sheetId: string; count: number }
   | { type: 'addCols'; sheetId: string; count: number }
   | { type: 'addSheet' }
+  /** A sheet with these cells, by name: added, or its cells replaced if it exists (a table brought from outside). */
+  | { type: 'putSheet'; name: string; cells: Record<string, Cell>; layout?: SheetLayout }
   | { type: 'renameSheet'; sheetId: string; name: string }
   | { type: 'deleteSheet'; sheetId: string }
   | { type: 'renameBook'; name: string }
@@ -180,6 +182,13 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       return updateSheet(wb, edit.sheetId, (s) => ({ ...s, cols: Math.min(SHEET_LIMITS.cols, s.cols + edit.count) }));
     case 'addSheet':
       return { ...wb, sheets: [...wb.sheets, newSheet(uniqueSheetName(wb))] };
+    case 'putSheet': {
+      const at = wb.sheets.findIndex((s) => s.name.toLowerCase() === edit.name.toLowerCase());
+      const rows = Math.max(100, ...Object.keys(edit.cells).map((k) => parseKey(k).r + 1));
+      const base = at >= 0 ? wb.sheets[at] : newSheet(edit.name);
+      const sheet = { ...base, cells: edit.cells, rows: Math.max(base.rows, rows), ...(edit.layout ? { layout: { ...base.layout, ...edit.layout } } : {}) };
+      return { ...wb, sheets: at >= 0 ? wb.sheets.map((s, i) => (i === at ? sheet : s)) : [...wb.sheets, sheet] };
+    }
     case 'renameSheet': {
       const name = edit.name.trim();
       if (!name || wb.sheets.some((s) => s.id !== edit.sheetId && s.name.toLowerCase() === name.toLowerCase())) return wb;

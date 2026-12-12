@@ -1,3 +1,5 @@
+import { SparklinesCard } from './SparklinesCard';
+import { ConstantPricesCard } from './ConstantPricesCard';
 import { CleanDataCard } from './CleanDataCard';
 import { SourcesCard } from './SourcesCard';
 import { LinksCard } from './LinksCard';
@@ -325,6 +327,7 @@ export function DatosPanel(p: PanelProps) {
         </div>
         <p>{sortable ? 'Ordena las filas seleccionadas por la primera columna.' : 'Seleccioná varias filas para ordenar.'}</p>
       </Card>
+      <ConstantPricesCard wb={p.wb} sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <CleanDataCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <Card title="Fijar al desplazarse">
         <Toggle
@@ -565,6 +568,7 @@ export function GraficosPanel(p: PanelProps) {
           </button>
         )}
       </Card>
+      <SparklinesCard sheet={p.sheet} rect={p.rect} activeKey={p.activeKey} edit={p.edit} />
       {active && (
         <Card title={`Editar · ${active.title || `Gráfico ${charts.indexOf(active) + 1}`}`}>
           <div className="list">

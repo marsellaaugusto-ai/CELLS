@@ -69,6 +69,7 @@ export function moveBlock(wb: Workbook, mv: BlockMove): Workbook {
       ...(s.layout.charts ? { charts: rewriteDeep(s.layout.charts, own) } : {}),
       ...(s.layout.canvases ? { canvases: rewriteDeep(s.layout.canvases, own) } : {}),
       ...(s.layout.views3d ? { views3d: rewriteDeep(s.layout.views3d, own) } : {}),
+      ...(s.layout.sparklines ? { sparklines: rewriteDeep(s.layout.sparklines, own) } : {}),
     };
     if (s.id !== mv.sheetId) return { ...s, cells: rewritten, ...(layout ? { layout } : {}) };
 

@@ -1342,3 +1342,14 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .mc-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .mc-note { font-size: 11px !important; }
 @media (prefers-reduced-motion: reduce) { .mc-progress span { transition: none; } }
+
+/* Minigráficos: drawn inside the cell, under its text. */
+.sparkline { position: absolute; inset: 5px 7px; width: calc(100% - 14px); height: calc(100% - 10px); overflow: visible; pointer-events: auto; }
+.sparkline .spark-line { stroke-width: 1.5; stroke-linecap: round; }
+.sparkline .spark-zero { stroke: var(--line); stroke-width: 1; }
+.spark-marks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.spark-range { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.spark-range span { width: 70px; flex: none; }
+.cp-rate { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.cp-rate .field { width: 64px; min-height: 32px; }
+.cp-span { color: var(--text) !important; }
