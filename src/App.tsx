@@ -43,6 +43,7 @@ import { ZoomControl, clampZoom } from './components/Zoom';
 import { EQ_ZOOM } from './components/eqZoom';
 // The equation map loads when it is first shown: it doesn't weigh on opening the app.
 const PrintDialog = lazy(() => import('./components/print/PrintDialog').then((m) => ({ default: m.PrintDialog })));
+const ProgramEditor = lazy(() => import('./components/programs/ProgramEditor').then((m) => ({ default: m.ProgramEditor })));
 const EquationView = lazy(() => import('./components/EquationView').then((m) => ({ default: m.EquationView })));
 import { auditWorkbook, sortFindings, type Finding } from './equations/audit';
 import { auditData } from './review/auditData';
@@ -93,6 +94,9 @@ import { useLinks } from './links/useLinks';
 import { announceSaved } from './links/saved';
 import { snapshotOf } from './links/fetchLinks';
 import { outsideCells } from './quotes/describe';
+import { readPref, writePref } from './storage/prefs';
+import { ProgramsPanel } from './components/programs/ProgramsPanel';
+import { PROGRAM_TEMPLATES, programFrom } from './programs/templates';
 
 type SaveState = 'saved' | 'saving' | 'error';
 export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
@@ -105,6 +109,7 @@ const PANELS = {
   formulas: FormulasPanel,
   graficos: GraficosPanel,
   ecuacion: EcuacionPanel,
+  programas: ProgramsPanel,
   explorar: ExplorePanel,
   conectar: ConectarPanel,
   ensenar: TeachPanel,
@@ -146,24 +151,6 @@ function dragSeparator(e: ReactPointerEvent, onMove: (x: number, y: number) => v
 const MAX_AUTO_ROUNDS = 40;
 
 const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'thin', cellFont: 'IBM Plex Sans', toolbar: true, matrices: true };
-
-// View preferences are per person and per browser: they live in localStorage.
-function readPref<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writePref(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // private mode or blocked storage: the choice just isn't remembered
-  }
-}
 
 /** The theme to show: the chosen one, or the system's when set to automatic. */
 function useResolvedTheme(pref: ThemePref): Theme {
@@ -305,6 +292,8 @@ export default function App() {
   // Sizes chosen by dragging: the left panel's width and the equation area's height.
   const [panelW, setPanelW] = useState(() => readPref('cells:panelW', PANEL_W.normal));
   const [eqH, setEqH] = useState<number | null>(() => readPref<number | null>('cells:eqH', null));
+  const [pgH, setPgH] = useState<number | null>(() => readPref<number | null>('cells:pgH', null));
+  const [programPick, setProgramId] = useState<string | null>(null);
   const [sheetZoom, setSheetZoomState] = useState(() => readPref('cells:sheetZoom', 1));
   const setSheetZoom = (z: number) => {
     setSheetZoomState(z);
@@ -899,6 +888,8 @@ export default function App() {
   const placer = useImagePlacer({ sheet, at: { r: rect.r0, c: rect.c0 }, edit, diagram: () => diagramCanvas(wb, evaluation, theme), showDock });
   const images = sheet.layout?.images ?? [];
 
+  // Programas: the program picked, or the book's first one.
+  const programId = wb.programs?.some((x) => x.id === programPick) ? programPick : (wb.programs?.[0]?.id ?? null);
   const panelProps: PanelProps = {
     quotes,
     putActive: (raw) => edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw }),
@@ -963,6 +954,8 @@ export default function App() {
     signOut: () => void supabase?.auth.signOut(),
     authNotice,
     activeKey,
+    programId,
+    setProgramId,
     eqDepth,
     setEqDepth,
     eqLines,
@@ -1466,6 +1459,55 @@ export default function App() {
                 onSelect={(cell) => goTo(cell.sheetId, cell.key)}
                 zoom={eqZoom}
                 setZoom={setEqZoom}
+              />
+            </Suspense>
+          </section>
+        )}
+
+        {mode === 'programas' && (
+          <div
+            className="split-resizer"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Alto del editor de programas"
+            tabIndex={0}
+            title="Arrastrá para repartir el alto entre la hoja y el programa · doble clic: como estaba"
+            onPointerDown={(e) => {
+              const main = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+              let h = pgH ?? 0;
+              dragSeparator(
+                e,
+                (_x, y) => {
+                  h = Math.round(Math.min(css(main.height) - 160, Math.max(200, css(main.bottom - y))));
+                  setPgH(h);
+                },
+                () => writePref('cells:pgH', h),
+              );
+            }}
+            onDoubleClick={() => {
+              setPgH(null);
+              writePref('cells:pgH', null);
+            }}
+          />
+        )}
+        {mode === 'programas' && (
+          <section className="display pg-display" aria-label="Programa" style={pgH ? { flex: `0 0 ${pgH}px` } : undefined}>
+            <div className="display-strip">
+              <span>
+                Programa{programId ? ` · ${wb.programs?.find((x) => x.id === programId)?.name ?? ''}` : ''}
+              </span>
+            </div>
+            <Suspense fallback={<p className="eq-loading">Cargando el editor…</p>}>
+              <ProgramEditor
+                wb={wb}
+                program={wb.programs?.find((x) => x.id === programId)}
+                edit={edit}
+                onCreate={() => {
+                  const prog = programFrom(PROGRAM_TEMPLATES.find((t) => t.id === 'collatz')!, wb.programs ?? []);
+                  edit({ type: 'program', id: prog.id, update: () => prog });
+                  setProgramId(prog.id);
+                  setPanelOpen(true);
+                }}
               />
             </Suspense>
           </section>

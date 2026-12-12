@@ -16,6 +16,7 @@ import type { BorderSide } from '../model/types';
 import type { SliderSpec } from '../model/slider';
 import type { QuoteValue } from '../quotes/catalog';
 import type { LinkValue } from '../links/catalog';
+import type { Program } from '../programs/types';
 
 export type Edit =
   | { type: 'setCell'; sheetId: string; key: string; raw: string }
@@ -78,7 +79,9 @@ export type Edit =
   /** Format painter: the formats of `src` (on sheet `fromSheet`) onto `rect`. */
   | { type: 'copyFormat'; sheetId: string; rect: Rect; fromSheet: string; src: Rect }
   /** Makes a cell a slider (or plain again, with null). */
-  | { type: 'slider'; sheetId: string; key: string; spec: SliderSpec | null };
+  | { type: 'slider'; sheetId: string; key: string; spec: SliderSpec | null }
+  /** Adds, changes or (null) removes a program (Programas mode); given as a function, like canvases. */
+  | { type: 'program'; id: string; update(p: Program | undefined): Program | null };
 
 /**
  * A cell with new text; mixed formats only make sense for the text they were made for. A value
@@ -345,6 +348,14 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
         else delete next.slider;
         return { ...s, cells: { ...s.cells, [edit.key]: next } };
       });
+    case 'program': {
+      const list = wb.programs ?? [];
+      const cur = list.find((p) => p.id === edit.id);
+      const next = edit.update(cur);
+      if (next === cur || (next === null && !cur)) return wb;
+      const programs = next === null ? list.filter((p) => p.id !== edit.id) : cur ? list.map((p) => (p.id === edit.id ? next : p)) : [...list, next];
+      return { ...wb, programs };
+    }
     case 'restore':
       return { ...edit.wb, id: wb.id, name: wb.name, updatedAt: wb.updatedAt };
     case 'unmerge':

@@ -6,6 +6,7 @@ import { formatValue } from '../engine/format';
 import { newWorkbook } from '../model/types';
 import { calcSettings, formatWithUnit, readXlsx, unitFromFormat, writeXlsx } from './xlsx';
 import JSZip from 'jszip';
+import { PROGRAM_TEMPLATES, programFrom } from '../programs/templates';
 
 const fixture = async (name: string) => {
   const buf = await readFile(new URL(`../../test/fixtures/${name}`, import.meta.url));
@@ -81,6 +82,34 @@ describe('COTIZACION in Excel', () => {
     const back = (await readXlsx(buf, 'cotizacion.xlsx')).wb.sheets[0].cells;
     expect(back.A1).toMatchObject({ raw: '=COTIZACION("dolar"; "blue")', note: 'Para el cierre' });
     expect(back.A2.raw).toBe('=ENLACE("Dólar"; "dolar_blue")');
+  });
+});
+
+describe('Programas in Excel', () => {
+  it('go as values with the formula in a note and the programs in a hidden sheet, and come back', async () => {
+    const wb = newWorkbook();
+    wb.programs = [programFrom(PROGRAM_TEMPLATES.find((t) => t.id === 'collatz')!, [])];
+    wb.sheets[0].cells = { A1: { raw: '7' }, B1: { raw: '=COLLATZ(A1)' }, C1: { raw: '=COLLATZ(A1;"pasos")', fmt: { bold: true } } };
+    const ev = evaluateWorkbook(wb);
+    const buf = await writeXlsx(wb, ev.values, false, ev.spills);
+    const x = new ExcelJS.Workbook();
+    await x.xlsx.load(buf);
+    const ws = x.worksheets[0];
+    expect(ws.getCell('B1').value).toBe(7);
+    expect(ws.getCell('B17').value).toBe(1);
+    expect(ws.getCell('C1').value).toBe(16);
+    expect(String(ws.getCell('B1').note)).toMatch(/^=COLLATZ\(A1\)\nValor calculado por un programa/);
+    expect(x.getWorksheet('_CellsProgramas')?.state).toBe('veryHidden');
+    const { wb: back, report } = await readXlsx(buf, 'programas.xlsx');
+    expect(back.sheets.map((s) => s.name)).toEqual([wb.sheets[0].name]);
+    expect(back.programs?.[0].name).toBe('COLLATZ');
+    const cells = back.sheets[0].cells;
+    expect(cells.B1.raw).toBe('=COLLATZ(A1)');
+    expect(cells.B2).toBeUndefined();
+    expect(report.kept.join(' ')).toMatch(/1 programa/);
+    const again = evaluateWorkbook(back).values[back.sheets[0].id];
+    expect(again.B17).toBe(1);
+    expect(again.C1).toBe(16);
   });
 });
 

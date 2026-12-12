@@ -16,6 +16,7 @@ import { readFilters, sheetFilter, writeFilters, type SheetFilter } from './xlsx
 import { filteredRows } from '../model/autoFilter';
 import { spillKeys, spillRect, type SpillArea } from '../engine/spill';
 import { excelRule } from '../review/rules';
+import { callsProgram, clearProgramSpills, fromProgramNote, payloadCells, PROGRAM_SHEET, programNames, programNote, readPayload, type ProgramPayload } from '../programs/xlsx';
 
 // Opening and saving Excel files (.xlsx). Google Sheets reads and writes .xlsx too, so this
 // is also the bridge to Google Sheets. The libraries are loaded only when a file is used.
@@ -295,7 +296,15 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   let hiddenSheets = 0;
 
   const sheets: Sheet[] = [];
+  let payload: ProgramPayload | null = null;
   x.eachSheet((ws) => {
+    // Cells' programs travel in a sheet of their own, which Excel keeps hidden.
+    if (ws.name === PROGRAM_SHEET) {
+      const texts: string[] = [];
+      ws.getColumn(1).eachCell((c) => void texts.push(String(c.value ?? '')));
+      payload = readPayload(texts);
+      if (payload) return;
+    }
     if (ws.state && ws.state !== 'visible') hiddenSheets++;
     const cells: Record<string, Cell> = {};
     const layout: SheetLayout = {};
@@ -388,7 +397,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
 
         const note = xc.note;
         const noteText = typeof note === 'string' ? note : (note?.texts ?? []).map((t) => t.text).join('');
-        const quoted = noteText ? fromQuoteNote(noteText) : null;
+        const quoted = noteText ? (fromQuoteNote(noteText) ?? fromProgramNote(noteText)) : null;
         if (quoted) {
           cell.raw = quoted.raw;
           if (quoted.note) cell.note = quoted.note;
@@ -497,6 +506,11 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
     ...(counts.names ? { names } : {}),
     ...(calc ? { calc } : {}),
   };
+  const programs = (payload as ProgramPayload | null)?.programs;
+  if (programs?.length) {
+    wb.programs = programs;
+    clearProgramSpills(wb.sheets, (payload as ProgramPayload | null)?.spills);
+  }
 
   const kept = [
     'Valores, textos, fechas y fórmulas',
@@ -508,6 +522,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   if (counts.notes) kept.push(plural(counts.notes, 'nota', 'notas'));
   if (counts.links) kept.push(plural(counts.links, 'enlace', 'enlaces'));
   if (counts.names) kept.push(plural(counts.names, 'rango con nombre', 'rangos con nombre'));
+  if (programs?.length) kept.push(plural(programs.length, 'programa (Programas)', 'programas (Programas)'));
   if (counts.validations - otherValidations > 0) kept.push('Listas desplegables (validación de datos)');
   if (counts.images) kept.push(plural(counts.images, 'imagen', 'imágenes'));
   if (sheets.some((s) => s.layout?.pageSetup)) kept.push('Configuración de impresión (papel, márgenes, escala, área)');
@@ -710,6 +725,8 @@ export async function writeXlsx(
   x.creator = 'Cells';
 
   const filters: SheetFilter[] = [];
+  const programFns = wb.programs?.length ? programNames(wb.programs) : null;
+  const programSpills: NonNullable<ProgramPayload['spills']> = {};
   for (const sheet of wb.sheets) {
     const ws = x.addWorksheet(sheet.name.slice(0, 31));
     const layout = sheet.layout ?? {};
@@ -733,7 +750,16 @@ export async function writeXlsx(
       const raw = cell.raw;
       const external = /\[\d+\]/.test(raw);
       const quote = usesQuote(raw);
-      if (quote || (raw.length > 1 && raw.startsWith('=') && external)) {
+      const program = !!programFns && callsProgram(raw, programFns);
+      if (program) {
+        // Excel has no programs: their values, and the formula in a note (see programs/xlsx.ts).
+        xc.value = toExcelValue(computed[key] ?? null) as ExcelJSNs.CellValue;
+        const area = spills[sheet.id]?.[key];
+        if (area && area.rows * area.cols > 1) {
+          for (const k of spillKeys(key, area).slice(1)) if (!sheet.cells[k]?.raw) ws.getCell(k).value = toExcelValue(computed[k] ?? null) as ExcelJSNs.CellValue;
+          (programSpills[sheet.name] ??= {})[key] = [area.rows, area.cols];
+        }
+      } else if (quote || (raw.length > 1 && raw.startsWith('=') && external)) {
         // The linked file isn't part of the export, so Excel couldn't follow the formula: keep its value.
         xc.value = toExcelValue(computed[key] ?? null) as ExcelJSNs.CellValue;
       } else if (raw.length > 1 && raw.startsWith('=')) {
@@ -752,7 +778,8 @@ export async function writeXlsx(
         const v = parseLiteral(raw);
         xc.value = cell.link ? { text: String(v), hyperlink: cell.link } : (v as ExcelJSNs.CellValue);
       }
-      if (quote) xc.note = quoteNote(raw, cell.note);
+      if (program) xc.note = programNote(raw, cell.note);
+      else if (quote) xc.note = quoteNote(raw, cell.note);
       else if (cell.note) xc.note = cell.note;
       if (cell.validation) {
         xc.dataValidation = (cell.validation.excel as ExcelJSNs.DataValidation) ?? (cell.validation.rule ? (excelRule(cell.validation.rule) as ExcelJSNs.DataValidation) : undefined) ?? {
@@ -804,6 +831,11 @@ export async function writeXlsx(
         // A rule ExcelJS can't write back is skipped rather than failing the whole export.
       }
     }
+  }
+  if (wb.programs?.length) {
+    const ws = x.addWorksheet(PROGRAM_SHEET, { state: 'veryHidden' });
+    const texts = payloadCells({ v: 1, programs: wb.programs, ...(Object.keys(programSpills).length ? { spills: programSpills } : {}) });
+    texts.forEach((t, i) => (ws.getCell(i + 1, 1).value = t));
   }
   for (const [name, ref] of Object.entries(wb.names ?? {})) {
     try {

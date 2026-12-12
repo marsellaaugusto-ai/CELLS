@@ -43,7 +43,10 @@ type Fn = () => Value;
  * Finds where a referenced cell's value lives, once, at compile time: sheet name (undefined for
  * the formula's own sheet) and key → a function that reads its current value.
  */
-export type Resolve = (sheet: string | undefined, key: string) => Fn;
+export type Resolve = ((sheet: string | undefined, key: string) => Fn) & {
+  /** A name in the formula (a program's variable, see programs/): how to read it, or null if unknown. */
+  named?: (name: string) => Fn | null;
+};
 
 class Fail {
   constructor(readonly error: string) {}
@@ -120,6 +123,11 @@ function value(n: Node, read: Resolve): Fn {
     }
     case 'ref':
       return read(n.sheet, n.key);
+    case 'name': {
+      const f = read.named?.(n.name);
+      if (!f) throw new Unsupported();
+      return f;
+    }
     case 'par':
       return value(n.a, read);
     case 'neg': {
@@ -204,6 +212,17 @@ function call(f: string, args: Node[], read: Resolve): Fn {
     case 'OR': return () => v.some((x) => truthy(x()));
     case 'NOT': return () => !truthy(v[0]());
     case 'NA': return () => ({ error: '#N/A' });
+    case 'ISEVEN': return () => Math.trunc(toNum(v[0]())) % 2 === 0;
+    case 'ISODD': return () => Math.abs(Math.trunc(toNum(v[0]())) % 2) === 1;
+    case 'QUOTIENT': return () => {
+      const d = toNum(v[1]());
+      if (d === 0) throw new Fail('#DIV/0!');
+      return Math.trunc(toNum(v[0]()) / d);
+    };
+    case 'TRUNC': return () => {
+      const x = toNum(v[0]()), k = 10 ** (v[1] ? toNum(v[1]()) : 0);
+      return Math.trunc(x * k) / k;
+    };
     case 'TRUE': return () => true;
     case 'FALSE': return () => false;
     case 'ROUND': return () => {

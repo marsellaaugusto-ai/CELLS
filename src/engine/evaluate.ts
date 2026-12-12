@@ -4,7 +4,9 @@ import { parseKey, toKey } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { translateFormula } from './translate';
+import { fromEngine, toEngine } from './values';
 import { EXTRA_FUNCTIONS } from './functions';
+import { programFunctions } from '../programs/functions';
 import { outsideCell, withOutside } from '../quotes/scope';
 import { compileCell, DEFAULT_ITERATION, iterate, splitLoops, type IterationReport, type LoopCell } from './iterate';
 import { blankCriteriaAsZero, enableArrayOperators, keepReferencedErrors } from './arrayOps';
@@ -85,22 +87,6 @@ function usedBounds(sheet: Sheet, spilled: Record<string, SpillArea> = {}) {
     maxC = Math.max(maxC, c + area.cols - 1);
   }
   return { maxR, maxC };
-}
-
-function fromEngine(v: unknown): Value {
-  if (v instanceof FormulaError) return { error: (v as { error: string }).error };
-  // Where a matrix can't spill, its top-left value stands for it.
-  if (Array.isArray(v)) return fromEngine(Array.isArray(v[0]) ? v[0][0] : v[0]);
-  if (v === undefined || v === null) return 0;
-  // A formula that is just a reference (=M17) comes back as the reference with its value.
-  if (typeof v === 'object' && 'value' in v) return fromEngine((v as { value: unknown }).value);
-  if (typeof v === 'number') return Number.isFinite(v) ? v : { error: '#NUM!' };
-  if (typeof v === 'string' || typeof v === 'boolean') return v;
-  return { error: '#VALUE!' };
-}
-
-function toEngine(v: Value): unknown {
-  return isError(v) ? new FormulaError(v.error) : v;
 }
 
 type Ref = { sheet: string; row: number; col: number } | { sheet: string; from: { row: number; col: number }; to: { row: number; col: number } };
@@ -196,7 +182,8 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
   }
 
   const parser = new FormulaParser({
-    functions: EXTRA_FUNCTIONS,
+    // The book's programs are functions too (=COLLATZ(A1)); see programs/.
+    functions: wb.programs?.length ? { ...EXTRA_FUNCTIONS, ...programFunctions(wb.programs, EXTRA_FUNCTIONS) } : EXTRA_FUNCTIONS,
     onVariable,
     onCell: ({ sheet, row, col }: { sheet: string; row: number; col: number }) => {
       const s = sheetNamed(sheet);

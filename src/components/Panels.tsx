@@ -112,6 +112,9 @@ export interface PanelProps {
   /** Why the last email link didn't sign in, if it didn't. */
   authNotice?: string | null;
   activeKey: string;
+  /** Programas: the program open in the editor. */
+  programId: string | null;
+  setProgramId(id: string | null): void;
   eqDepth: number;
   setEqDepth(n: number): void;
   eqLines: LineOptions;

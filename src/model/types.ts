@@ -169,6 +169,8 @@ export interface Workbook {
   whatif?: import('../whatif/model').WhatIf;
   /** Explorar → Solver: the result to make best, the cells that change and the conditions (see solver/). */
   solver?: import('../solver/model').SolverSpec;
+  /** Programas: programs drawn as nodes, each one a sheet function (see programs/). */
+  programs?: import('../programs/types').Program[];
 }
 
 export interface WorkbookSummary {
