@@ -147,6 +147,8 @@ export interface Workbook {
   quoteSettings?: { every?: number };
   /** Values ENLACE brought from other books, by key (links/catalog.ts). */
   links?: Record<string, LinkValue>;
+  /** Explorar → Escenarios, Tornado and Monte Carlo: what changes and what is watched (see whatif/). */
+  whatif?: import('../whatif/model').WhatIf;
 }
 
 export interface WorkbookSummary {

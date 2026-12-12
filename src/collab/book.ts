@@ -53,7 +53,7 @@ function sheetFromY(y: YSheet): Sheet {
  * The book-wide settings, each kept whole under its own key of the document's meta map. Any new
  * optional field of Workbook that is not a sheet goes here, or its edits are lost.
  */
-const BOOK_SETTINGS = ['names', 'defaultFont', 'vars', 'calc', 'quotes', 'quoteSettings', 'links'] as const satisfies readonly (keyof Workbook)[];
+const BOOK_SETTINGS = ['names', 'defaultFont', 'vars', 'calc', 'quotes', 'quoteSettings', 'links', 'whatif'] as const satisfies readonly (keyof Workbook)[];
 
 export function workbookFromDoc(doc: Y.Doc): Workbook {
   const meta = doc.getMap<unknown>('meta');
