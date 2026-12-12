@@ -153,6 +153,8 @@ export interface Workbook {
   links?: Record<string, LinkValue>;
   /** Explorar → Escenarios, Tornado and Monte Carlo: what changes and what is watched (see whatif/). */
   whatif?: import('../whatif/model').WhatIf;
+  /** Explorar → Solver: the result to make best, the cells that change and the conditions (see solver/). */
+  solver?: import('../solver/model').SolverSpec;
 }
 
 export interface WorkbookSummary {

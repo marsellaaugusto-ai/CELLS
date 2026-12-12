@@ -135,6 +135,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./finance').then((m) => m.finance()),
   },
   {
+    id: 'optimizacion',
+    title: 'Optimización',
+    subject: 'Investigación operativa',
+    about: 'La mezcla de producción que más gana con recursos limitados (lineal, con enteros) y la lata que usa menos chapa (no lineal). Se resuelven con Explorar → Solver.',
+    build: () => import('./optimize').then((m) => m.optimization()),
+  },
+  {
     id: 'inventario',
     title: 'Inventario',
     subject: 'Planilla básica',

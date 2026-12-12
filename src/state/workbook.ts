@@ -52,6 +52,7 @@ export type Edit =
   | { type: 'quoteSettings'; patch: NonNullable<Workbook['quoteSettings']> }
   /** Explorar's what-if setup; null takes it away. */
   | { type: 'whatif'; value: NonNullable<Workbook['whatif']> | null }
+  | { type: 'solver'; value: NonNullable<Workbook['solver']> | null }
   /** Values brought from other books by ENLACE (null removes one); see links/. */
   | { type: 'links'; patch: Record<string, LinkValue | null> }
   /** Defines a name ("dolar_blue" → "'Hoja 1'!$B$2"), or removes it (ref null). */
@@ -281,6 +282,11 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
     case 'whatif': {
       if (edit.value) return { ...wb, whatif: edit.value };
       const { whatif: _gone, ...rest } = wb; // eslint-disable-line @typescript-eslint/no-unused-vars
+      return rest;
+    }
+    case 'solver': {
+      if (edit.value) return { ...wb, solver: edit.value };
+      const { solver: _gone, ...rest } = wb; // eslint-disable-line @typescript-eslint/no-unused-vars
       return rest;
     }
     case 'quoteSettings':

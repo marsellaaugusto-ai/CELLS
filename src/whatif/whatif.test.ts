@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newWorkbook, type Workbook } from '../model/types';
 import { applyEdit } from '../state/workbook';
-import { labelOf } from './labels';
+import { labelOf, labelsOf } from './labels';
 import { defaultDist, distProblem, draw, rng, runChunk, summarize } from './montecarlo';
 import { compareScenarios, nextName } from './scenarios';
 import type { WhatIf } from './model';
@@ -23,6 +23,9 @@ describe('what-if', () => {
     const wb = model();
     expect(labelOf(wb.sheets[0], {}, 'B3')).toBe('Costo fijo');
     expect(labelOf(wb.sheets[0], {}, 'D9')).toBe('D9');
+    let two = applyEdit(wb, { type: 'setCell', sheetId: wb.sheets[0].id, key: 'C2', raw: '5' });
+    two = applyEdit(two, { type: 'setCell', sheetId: wb.sheets[0].id, key: 'C1', raw: 'Sillas' });
+    expect(labelsOf(two.sheets[0], {}, ['B2', 'C2', 'B3'])).toEqual(['Cantidad (B2)', 'Cantidad: Sillas', 'Costo fijo']);
   });
 
   it('compares scenarios with the current values', () => {

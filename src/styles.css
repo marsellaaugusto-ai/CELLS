@@ -1398,3 +1398,25 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .tpl-text span { font-size: 12px; color: var(--muted); line-height: 1.35; }
 .tpl-sub { margin: 12px 0 4px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .tpl-save { display: flex; flex-direction: column; gap: 6px; }
+
+/* Explorar → Solver */
+.slv-form { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+.slv-form label { display: flex; flex-direction: column; gap: 3px; }
+.slv-sense, .slv-with { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.slv-sense .field { width: 90px; }
+.slv-with .field { flex: 1; min-width: 0; }
+.slv-rules { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.slv-head { color: var(--muted); }
+.slv-rule { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr) 24px; gap: 4px; align-items: center; }
+.slv-rule select { min-height: 30px; width: auto; padding: 0 4px; }
+.slv-x { border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; padding: 0; }
+.slv-x:hover { color: var(--bad); }
+.slv-note { font-size: 12px; color: var(--muted); }
+.slv-out { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.slv-out p { margin: 0; }
+.slv-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.slv-table caption { text-align: left; padding-bottom: 4px; }
+.slv-table th { text-align: left; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); padding: 2px 4px; }
+.slv-table td { padding: 2px 4px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+.slv-table td + td, .slv-table th + th { text-align: right; }
+.slv-tight td { font-weight: 600; }
