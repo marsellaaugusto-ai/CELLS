@@ -22,18 +22,22 @@ export function trussBridge(): Workbook {
   const s = new SheetDraft('Puente');
   s.title('A1', 'Puente reticulado · método de rigidez');
   s.note('A2', 'Barras de acero articuladas en los nodos. Se arma la matriz de rigidez K barra por barra y se resuelve K·u = F: desplazamientos y esfuerzos.');
-  s.note('A3', 'Consigna: ¿qué barras quedan traccionadas y cuáles comprimidas? Mové la carga a otro nodo (columna E) o cambiá la geometría (columnas B y C).');
+  s.note('A3', 'Consigna: ¿qué barras quedan traccionadas y cuáles comprimidas? Mové los deslizadores de la carga P y del nodo cargado (▶ los recorre solos) y mirá cómo cambian los colores de la cercha, o cambiá la geometría (columnas B y C).');
   s.set('A5', 'EA (kN)').set('C5', 500000, { tint: 'teal', bold: true });
   s.set('A6', 'P, carga (kN)').set('C6', 200, { tint: 'teal', bold: true });
   s.variable('C5', 'EA', 'Rigidez axial (kN)');
   s.variable('C6', 'P', 'Carga (kN)');
+  s.set('A7', 'Nodo con la carga').set('C7', 2, { tint: 'teal', bold: true });
+  // Sliders: the load goes up and down, and it can be moved along the nodes; the truss follows.
+  s.slider('C6', { min: 0, max: 400, step: 10, mode: 'pingpong', seconds: 8 });
+  s.slider('C7', { min: 1, max: NODES.length, step: 1, mode: 'loop', seconds: 10 });
 
   const head = { bold: true, tint: 'blue' as const };
   ['Nodo', 'x (m)', 'y (m)', 'Fx (kN)', 'Fy (kN)', 'Fijo en x', 'Fijo en y'].forEach((h, c) => s.set(at(7, c), h, head));
   NODES.forEach(([x, y], i) => {
     const r = 8 + i;
     s.set(at(r, 0), i + 1).set(at(r, 1), x).set(at(r, 2), y);
-    s.set(at(r, 3), 0).set(at(r, 4), i === 1 ? '=-$C$6' : 0);
+    s.set(at(r, 3), 0).set(at(r, 4), `=SI($A${r + 1}=$C$7;-$C$6;0)`);
     s.set(at(r, 5), FIXED[i][0]).set(at(r, 6), FIXED[i][1]);
   });
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { HostDoc, popoutKeys } from './hostDoc';
+import { installTips } from '../hoverTips';
 
 // A panel shown in a window of its own: the window is opened empty, gets a copy of the app's
 // styles (and those that load later, with a lazy part of the app) and the theme, and React draws
@@ -117,6 +118,7 @@ export function PopoutWindow({ name, title, onClose, onBlocked, children }: {
     });
     heads.observe(document.head, { childList: true });
     const unkeys = forwardKeys(w);
+    const untips = installTips(w.document);
     const rootAttrs = new MutationObserver(() => copyRoot(w));
     rootAttrs.observe(document.documentElement, { attributes: true });
     let done = false;
@@ -135,6 +137,7 @@ export function PopoutWindow({ name, title, onClose, onBlocked, children }: {
       clearInterval(watch);
       heads.disconnect();
       unkeys();
+      untips();
       rootAttrs.disconnect();
       window.removeEventListener('pagehide', leave);
       w.removeEventListener('pagehide', closed);

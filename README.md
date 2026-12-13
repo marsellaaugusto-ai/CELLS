@@ -45,7 +45,7 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
   fórmula copiada se lee B<sub>i,m</sub>. En *Ecuación*, «Toda la matriz» le pone nombre a la matriz de la celda.
 - **Guía** (primer botón de la izquierda): instrucciones para estudiantes y ejemplos para abrir: placa con
   calor, conducto con un caño caliente, flujo de aire sobre un auto, cavidad con Navier–Stokes, puente
-  reticulado por el método de rigidez (la cercha dibujada al costado, con el esfuerzo de cada barra), el método de Euler y una tabla de teoría de números.
+  reticulado por el método de rigidez (la cercha dibujada al costado, con el esfuerzo de cada barra y deslizadores para la carga y el nodo cargado), el método de Euler y una tabla de teoría de números.
 - Formato: negrita, cursiva, alineación, moneda, porcentaje, decimales y color de celda.
 - Varias hojas por libro (doble clic para renombrar, clic derecho para borrar).
 - **Gráficos** como en Excel y Google Sheets: columnas, barras, líneas, área, dispersión (X-Y) y torta, con varias
@@ -226,8 +226,12 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
 - **Hoja grande**: cada hoja tiene 200 columnas (A a GR) y 1000 filas, y los libros más chicos se agrandan al
   abrirlos; solo se dibujan las filas y columnas a la vista, así una hoja grande sigue rápida.
 - **Rellenar arrastrando**: el cuadrito de la esquina de la selección copia sus fórmulas a las celdas de al lado,
-  ajustadas a cada lugar, y sigue las series de números; doble clic rellena hacia abajo hasta donde llegan los datos
-  de al lado. En pantallas táctiles es la pestaña «+» debajo de la manija redonda, que sigue sirviendo para seleccionar.
+  ajustadas a cada lugar, con su formato, y sigue las series: números, meses, días de la semana, fechas, trimestres y
+  textos con número (Año 1, Año 2…). Doble clic rellena hacia abajo hasta donde llegan los datos de al lado. Después,
+  **Opciones de relleno** cambia lo escrito: copiar las celdas, rellenar serie, solo el formato o sin formato. En
+  pantallas táctiles el «+» va sobre el borde de la selección, en el medio del lado derecho; las manijas redondas de
+  las esquinas siguen sirviendo para seleccionar.
+- **Carteles**: con el mouse quieto unos segundos sobre una herramienta, un cartel explica qué hace.
 - **Revisar la planilla** busca: errores y la celda donde empiezan, fórmulas distintas a las de su
   columna, números escritos a mano entre fórmulas, constantes metidas dentro de fórmulas,
   referencias a celdas vacías, vínculos a otros archivos y fórmulas que Cells todavía no calcula.

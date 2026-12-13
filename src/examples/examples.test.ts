@@ -51,6 +51,18 @@ describe('examples', () => {
     expect(v.S17).toBe('Tracción');
   });
 
+  it('the truss: its sliders move the load along the nodes and change P', () => {
+    const wb = trussBridge();
+    const s = wb.sheets[0];
+    expect(s.cells.C6.slider?.max).toBe(400);
+    expect(s.cells.C7.slider?.max).toBe(5);
+    s.cells.C7 = { ...s.cells.C7, raw: '4' };
+    s.cells.C6 = { ...s.cells.C6, raw: '100' };
+    const v = evaluateWorkbook(wb).values[s.id];
+    expect([v.E10, v.E12]).toEqual([0, -100]);
+    for (const r of [17, 18, 19, 20, 21, 22, 23]) expect(Number.isFinite(v[`R${r}`] as number)).toBe(true);
+  });
+
   it('the plate reads as Laplace in the Matemática level', () => {
     const wb = heatPlate();
     const ev = evaluateWorkbook(wb);

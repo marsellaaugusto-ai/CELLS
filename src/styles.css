@@ -722,6 +722,13 @@ button.iter-status.bad { color: var(--bad, #d9534f); cursor: pointer; text-decor
   border-radius: 2px;
 }
 body.filling, body.filling * { cursor: crosshair !important; user-select: none; }
+/* The fill's options, beside the corner of the block just filled. */
+.fill-options {
+  z-index: 6; justify-self: end; align-self: end; margin: 0 -30px -24px 0; width: 24px; height: 20px; padding: 0;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 5px; box-shadow: var(--shadow);
+}
+.fill-options:hover, .fill-options[aria-expanded='true'] { border-color: #4a90e2; color: #4a90e2; }
 
 /* The selection's border can be grabbed to move the block (thin strips on its four sides). */
 .move-edges { position: relative; pointer-events: none; z-index: 4; }
@@ -748,12 +755,14 @@ body.moving, body.moving * { cursor: move !important; user-select: none; }
   }
   .knob-start { justify-self: start; align-self: start; margin: -11px 0 0 -11px; }
   .knob-end { justify-self: end; align-self: end; margin: 0 -11px -11px 0; }
-  /* With a finger the fill handle is a tab of its own, under the round handle: dragging it fills, the round ones select. */
+  /* With a finger the fill handle is a round "+" on the selection's outline, at the middle of its right side,
+     like the round handles at its corners: dragging it fills, the corner ones select. */
   .fill-handle {
-    width: 26px; height: 26px; margin: 0 -13px -42px 0; border-radius: 7px; border-width: 2px;
+    z-index: 7; width: 24px; height: 24px; align-self: center; margin: 0 -12px 0 0; border-radius: 50%; border-width: 3px;
     display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow);
   }
-  .fill-handle span { display: block; color: #fff; font-size: 18px; font-weight: 700; line-height: 1; }
+  .fill-handle span { display: block; color: #fff; font-size: 17px; font-weight: 700; line-height: 1; margin-top: -1px; }
+  .fill-options { margin: 0 -40px -30px 0; width: 30px; height: 26px; }
 }
 
 /* A matrix that spilled from one formula (Excel 365's dynamic arrays): outlined while selected. */
@@ -967,7 +976,7 @@ body.moving { user-select: none; cursor: move; }
   background: var(--panel, var(--tile)); border: 1px solid var(--line, rgba(127, 127, 127, 0.3)); border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
-.zoom .zoom-menu button { justify-content: flex-start; text-align: left; padding: 5px 10px; border-radius: 5px; font-variant-numeric: tabular-nums; }
+.zoom .zoom-menu button { justify-content: flex-start; text-align: left; padding: 5px 10px; border-radius: 5px; font-variant-numeric: tabular-nums; height: auto; min-height: 26px; white-space: nowrap; }
 .zoom .zoom-menu button[aria-checked='true'] { color: var(--mode); font-weight: 700; }
 .zoom .zoom-menu .zoom-menu-fit { border-top: 1px solid var(--line, rgba(127, 127, 127, 0.3)); margin-top: 4px; padding-top: 8px; }
 .zoom-menu-own { display: flex; align-items: center; gap: 6px; padding: 6px 10px 4px; font-size: 12px; color: var(--muted, inherit); }
@@ -1794,8 +1803,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 
 /* The sheet and its large panels (Esquema, Programa): under it, at its right, folded, or in a window of their own. */
 .work { flex: 1 1 0; display: flex; gap: 8px; min-height: 0; min-width: 0; }
-.work-main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.work-side { flex: 0 0 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.work-main { flex: 1 1 0; min-width: min(300px, 40%); min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+/* The panels at the right give way when the window is narrow: the sheet always keeps some room. */
+.work-side { flex: 0 1 auto; min-width: 0; max-width: calc(100% - min(300px, 40%) - 16px); min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .work-side > .display { min-height: 0; }
 .work-side-folded { flex-basis: auto; }
 .split-resizer-v { flex: 0 0 8px; margin: 0 -6px; align-self: stretch; cursor: col-resize; border-radius: 4px; position: relative; z-index: 2; touch-action: none; }
@@ -1834,3 +1844,12 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 .strip-more-menu > .pill, .strip-more-menu > * { justify-content: flex-start; text-align: left; }
+
+/* What a tool does, after the mouse rests on it (hoverTips.ts). */
+.hover-tip {
+  position: fixed; z-index: 80; max-width: 320px; padding: 7px 10px; pointer-events: none;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); font-size: 12.5px; line-height: 1.4;
+  animation: hover-tip-in 0.12s ease-out;
+}
+@keyframes hover-tip-in { from { opacity: 0; transform: translateY(-3px); } }

@@ -1,12 +1,13 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useFormulaAssist } from './components/FormulaAssist';
 import { ask, Notices, notify } from './components/Notices';
-import { inRect, parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
+import { inRect, parseKey, rectKeys, rectOf, rectLabel, toKey, type Rect } from './model/address';
 import { download, toCsv } from './model/csv';
-import { fillBlock, isOwnClip, makeClip, pasteBlock, type Clip } from './state/clipboard';
+import { isOwnClip, makeClip, pasteBlock, type Clip } from './state/clipboard';
+import { fillCells, type FillMode } from './state/fill';
 import { coveredCells } from './model/moveBlock';
 import { sampleWorkbook } from './model/sample';
-import type { WorkbookSummary } from './model/types';
+import type { Sheet, Workbook, WorkbookSummary } from './model/types';
 import { isError, newWorkbook } from './model/types';
 import { evaluateWorkbook, type Computed } from './engine/evaluate';
 import { spillRect, spillTargets } from './engine/spill';
@@ -31,6 +32,7 @@ import { dragSeparator } from './components/dragSeparator';
 import { DisplayControls } from './components/displays/DisplayControls';
 import { PopoutWindow } from './components/displays/PopoutWindow';
 import { popoutKeys } from './components/displays/hostDoc';
+import { installTips } from './components/hoverTips';
 import { StripMore, useNarrow } from './components/displays/StripMore';
 import { DISPLAYS, SIDE_W, useDisplays, type DisplayId } from './components/displays/displayState';
 import { isDockTab, type DockState, type DockTab } from './components/dock/dockState';
@@ -221,6 +223,8 @@ export default function App() {
     },
     [book],
   );
+  // What each tool does, in a tip when the mouse rests on it.
+  useEffect(() => installTips(document), []);
   // Each press, release or key starts a new undo step (see Book.newStep): two quick actions are
   // undone one at a time, and a field saved on release is undone apart from the button pressed.
   useEffect(() => {
@@ -347,6 +351,8 @@ export default function App() {
   }, []);
   const [recalcTick, setRecalcTick] = useState(0);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // The last fill, while its cells are still as it left them: its options button can redo it another way.
+  const [lastFill, setLastFill] = useState<{ sheetId: string; src: Rect; dest: Rect; before: Sheet['cells']; mode: FillMode; after?: Workbook } | null>(null);
   const [deletingSheet, setDeletingSheet] = useState<string | null>(null);
   const [eqDepth, setEqDepth] = useState(3);
   const [findings, setFindings] = useState<Finding[] | null>(null);
@@ -358,7 +364,14 @@ export default function App() {
     writePref('cells:eqLines', v);
   };
   // The Esquema can stay on one chosen cell (to keep it in view while working elsewhere) instead of following the active one.
-  const [eqFixed, setEqFixed] = useState<{ sheetId: string; key: string } | null>(null);
+  // Kept in this browser, for the book it was set in.
+  const [eqFixedPref, setEqFixedPref] = useState<{ book: string; sheetId: string; key: string } | null>(() => readPref('cells:eqFixed', null));
+  const eqFixed = eqFixedPref && eqFixedPref.book === wb.id ? eqFixedPref : null;
+  const setEqFixed = (cell: { sheetId: string; key: string } | null) => {
+    const v = cell && { book: wb.id, ...cell };
+    setEqFixedPref(v);
+    writePref('cells:eqFixed', v);
+  };
   // Its strip's buttons go behind a "⋯" button when the panel is narrow.
   const [eqNarrow, eqStripRef] = useNarrow(1100);
   const [eqPlot, setEqPlotState] = useState(() => readPref('cells:eqPlot', false));
@@ -616,6 +629,23 @@ export default function App() {
     if (!fanOut) return edit(e);
     for (const b of blocks) edit({ ...e, rect: b });
   };
+  // The fill options go away with any other change, another selection or another sheet.
+  useEffect(() => {
+    if (!lastFill) return;
+    if (!lastFill.after) setLastFill({ ...lastFill, after: wb });
+    else if (lastFill.after !== wb) setLastFill(null);
+  }, [wb, lastFill]);
+  const fillShown = lastFill && lastFill.sheetId === sheet.id && rect.r0 === lastFill.dest.r0 && rect.r1 === lastFill.dest.r1 && rect.c0 === lastFill.dest.c0 && rect.c1 === lastFill.dest.c1 ? lastFill : null;
+  const fillMenu = fillShown
+    ? {
+        dest: fillShown.dest,
+        mode: fillShown.mode,
+        choose: (mode: FillMode) => {
+          edit({ type: 'replaceRect', sheetId: fillShown.sheetId, rect: fillShown.dest, cells: fillCells(fillShown.before, fillShown.src, fillShown.dest, mode) });
+          setLastFill({ ...fillShown, mode, after: undefined });
+        },
+      }
+    : undefined;
   // With a range selected, the equation diagram draws every formula in it.
   const eqRoots = useMemo(() => {
     if (rect.r0 === rect.r1 && rect.c0 === rect.c1) return undefined;
@@ -809,9 +839,10 @@ export default function App() {
     setFilter: (f) => edit({ type: 'layout', sheetId: sheet.id, patch: { autoFilter: f ?? undefined } }),
     sortRows: (rect, byCol, desc) => edit({ type: 'sortRows', sheetId: sheet.id, rect, byCol, desc }),
     fill: (src, dest) => {
-      const block = fillBlock(sheet, src, dest);
-      edit({ type: 'paste', sheetId: sheet.id, ...block });
+      const before = sheet.cells;
+      edit({ type: 'replaceRect', sheetId: sheet.id, rect: dest, cells: fillCells(before, src, dest) });
       setSel({ anchor: { r: dest.r0, c: dest.c0 }, focus: { r: dest.r1, c: dest.c1 } });
+      setLastFill({ sheetId: sheet.id, src, dest, before, mode: 'auto' });
     },
   };
 
@@ -1160,19 +1191,21 @@ export default function App() {
               type="button"
               className="pill"
               title="Imprime solo el diagrama, en fondo blanco"
-              onClick={() => {
-                // On paper: only the diagram, in the light theme.
-                const root = document.documentElement;
+              onClick={(e) => {
+                // On paper: only the diagram, in the light theme; from the window it is in (the app's, or one apart).
+                const doc = e.currentTarget.ownerDocument;
+                const win = doc.defaultView ?? window;
+                const root = doc.documentElement;
                 const was = root.dataset.theme;
                 root.dataset.theme = 'light';
-                document.body.classList.add('printing-eq');
+                doc.body.classList.add('printing-eq');
                 const done = () => {
-                  document.body.classList.remove('printing-eq');
+                  doc.body.classList.remove('printing-eq');
                   if (was) root.dataset.theme = was;
-                  window.removeEventListener('afterprint', done);
+                  win.removeEventListener('afterprint', done);
                 };
-                window.addEventListener('afterprint', done);
-                window.print();
+                win.addEventListener('afterprint', done);
+                win.print();
                 setTimeout(done, 60_000);
               }}
             >
@@ -1568,6 +1601,7 @@ export default function App() {
                 matrices={matrices}
                 frames={frames}
                 onEditText={(text, pointFrom) => setCellDraft({ text, pointFrom })}
+                fillMenu={fillMenu}
                 overlay={images.length ? (geo) => (
                   <SheetImages images={images} geo={geo} refresh={placer.refresh} change={(id, fn) => edit({ type: 'image', sheetId: sheet.id, id, update: (cur) => (cur ? fn(cur) : null) })} />
                 ) : undefined}

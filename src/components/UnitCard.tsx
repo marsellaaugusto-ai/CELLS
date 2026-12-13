@@ -43,7 +43,7 @@ export function UnitCard({ rect, unit, apply }: { rect: Rect; unit: string | und
       </div>
       <div className="row unit-chips">
         {COMMON.map((u) => (
-          <button key={u} type="button" className="pill" aria-pressed={unit === u} onClick={() => set(u)}>
+          <button key={u} type="button" className="pill" aria-pressed={unit === u} title={`Las celdas elegidas pasan a medirse en ${u}`} onClick={() => set(u)}>
             {u}
           </button>
         ))}

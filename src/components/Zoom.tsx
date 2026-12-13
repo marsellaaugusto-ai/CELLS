@@ -30,13 +30,22 @@ export function ZoomControl({ value, onChange, min = 0.5, max = 2, onFit, fitLab
   label: string;
 }) {
   const [menu, setMenu] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  // Escape closes the menu wherever the focus is (it stays on the percentage when opened with the mouse).
+  useEffect(() => {
+    const win = box.current?.ownerDocument.defaultView;
+    if (!menu || !win) return;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    win.addEventListener('keydown', key);
+    return () => win.removeEventListener('keydown', key);
+  }, [menu]);
   const pct = Math.round(value * 100);
   const pick = (z: number) => {
     setMenu(false);
     onChange(clampZoom(z, min, max));
   };
   return (
-    <span className="zoom" role="group" aria-label={`Zoom ${label}`}>
+    <span ref={box} className="zoom" role="group" aria-label={`Zoom ${label}`}>
       <button type="button" aria-label="Alejar" title="Alejar (Ctrl + rueda hacia abajo, o Ctrl + Alt + −)" disabled={value <= min} onClick={() => onChange(stepZoom(value, -1, min, max))}>
         −
       </button>

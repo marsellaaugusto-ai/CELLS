@@ -9,6 +9,7 @@ import { toKey, type Rect } from '../model/address';
 import { parseDelimited } from '../model/csv';
 import { shiftFormula } from '../model/shift';
 import { isError, type Sheet, type Value } from '../model/types';
+import { fillTexts, type FillMode } from './fill';
 import { rectToTsv } from './workbook';
 
 /** What this window copied last: the text that went to the clipboard and where it came from. */
@@ -59,38 +60,9 @@ export function pasteBlock(text: string, target: Rect, clip: Clip | null): Block
   return { r: target.r0, c: target.c0, rows: out };
 }
 
-const plainNumber = (raw: string) => (raw.trim() !== '' && !raw.startsWith('=') && Number.isFinite(Number(raw)) ? Number(raw) : null);
-
-/**
- * Fills `dest` (which contains `src`) from `src`: its cells repeat, with their formulas moved;
- * a line of two or more numbers along the fill continues as a series.
- */
-export function fillBlock(sheet: Sheet, src: Rect, dest: Rect): Block {
-  const raw = (r: number, c: number) => sheet.cells[toKey(r, c)]?.raw ?? '';
-  const h = src.r1 - src.r0 + 1, w = src.c1 - src.c0 + 1;
-  const vertical = dest.r0 !== src.r0 || dest.r1 !== src.r1;
-  const mod = (a: number, n: number) => ((a % n) + n) % n;
-  // A series per column (filling down or up) or per row (right or left).
-  const series = new Map<number, { first: number; step: number }>();
-  const lines = vertical ? w : h, len = vertical ? h : w;
-  if (len >= 2)
-    for (let k = 0; k < lines; k++) {
-      const nums = Array.from({ length: len }, (_, i) => plainNumber(vertical ? raw(src.r0 + i, src.c0 + k) : raw(src.r0 + k, src.c0 + i)));
-      if (nums.every((n): n is number => n !== null)) series.set(k, { first: nums[0], step: (nums[len - 1] - nums[0]) / (len - 1) });
-    }
-  const rows: string[][] = [];
-  for (let R = dest.r0; R <= dest.r1; R++) {
-    const row: string[] = [];
-    for (let C = dest.c0; C <= dest.c1; C++) {
-      const sr = src.r0 + mod(R - src.r0, h), sc = src.c0 + mod(C - src.c0, w);
-      const s = series.get(vertical ? C - src.c0 : R - src.r0);
-      if (s && (vertical ? C >= src.c0 && C <= src.c1 : R >= src.r0 && R <= src.r1)) {
-        row.push(String(+(s.first + s.step * (vertical ? R - src.r0 : C - src.c0)).toPrecision(15)));
-      } else row.push(shiftFormula(raw(sr, sc), R - sr, C - sc));
-    }
-    rows.push(row);
-  }
-  return { r: dest.r0, c: dest.c0, rows };
+/** The text a fill writes (see fill.ts), as a block to paste. */
+export function fillBlock(sheet: Sheet, src: Rect, dest: Rect, mode: FillMode = 'auto'): Block {
+  return { r: dest.r0, c: dest.c0, rows: fillTexts(sheet, src, dest, mode) };
 }
 
 /** How a value is written back as a cell's text (Pegar solo valores): text that would read as a number or a formula keeps a leading '. */

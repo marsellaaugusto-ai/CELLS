@@ -876,7 +876,7 @@ export function VistaPanel(p: PanelProps) {
         <p>{spacing.help}</p>
       </Card>
       <Card title="Fuente de las celdas">
-        <FontSelect id="view-font" value={p.show.cellFont} emptyLabel="La del archivo" onChange={(v) => p.setShow({ ...p.show, cellFont: v })} />
+        <FontSelect id="view-font" title="La letra con que se ven todas las celdas en esta pantalla (no cambia el libro)" value={p.show.cellFont} emptyLabel="La del archivo" onChange={(v) => p.setShow({ ...p.show, cellFont: v })} />
         <p>Solo cambia cómo ves las celdas sin fuente propia; el archivo no cambia. Para darle una fuente a celdas concretas, usá Formato.</p>
       </Card>
       <Card title="Qué mostrar">
@@ -895,10 +895,10 @@ export function VistaPanel(p: PanelProps) {
 }
 
 /** A font picker grouped like the library; each option is drawn in its own font. */
-export function FontSelect({ value, onChange, emptyLabel, id }: { value: string; onChange(v: string): void; emptyLabel: string; id: string }) {
+export function FontSelect({ value, onChange, emptyLabel, id, title = 'La letra de las celdas elegidas' }: { value: string; onChange(v: string): void; emptyLabel: string; id: string; title?: string }) {
   useEffect(() => FONTS.forEach((f) => ensureFont(f.family)), []);
   return (
-    <select id={id} className="field" value={value} onChange={(e) => onChange(e.target.value)}>
+    <select id={id} className="field" title={title} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{emptyLabel}</option>
       {FONT_GROUPS.map((g) => (
         <optgroup key={g} label={g}>
@@ -1020,7 +1020,7 @@ export function EcuacionPanel(p: PanelProps) {
       <Card title="Cuántos niveles dibujar">
         <div className="row">
           {[1, 2, 3, 4, 6].map((n) => (
-            <button key={n} type="button" className="pill" aria-pressed={p.eqDepth === n} onClick={() => p.setEqDepth(n)}>{n}</button>
+            <button key={n} type="button" className="pill" aria-pressed={p.eqDepth === n} title={`Dibuja ${n} ${n === 1 ? 'nivel' : 'niveles'} de fórmulas hacia atrás desde la celda elegida`} onClick={() => p.setEqDepth(n)}>{n}</button>
           ))}
         </div>
         <p>Desde la celda elegida hacia las fórmulas que la alimentan. Clic en una ecuación lleva a su celda.</p>

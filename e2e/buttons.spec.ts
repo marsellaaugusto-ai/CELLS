@@ -80,3 +80,34 @@ test('every button in the side panels can be pressed', async ({ page }) => {
   }
   expect(problems).toEqual([]);
 });
+
+test('every button of the toolbar, the Esquema and the Programa can be pressed', async ({ page }) => {
+  test.setTimeout(240_000);
+  const problems = await openApp(page);
+  await openExample(page, 'La secante que se vuelve');
+  // Those that open files or windows, print or leave are left alone.
+  const skip = /png|pdf|imprimir|ventana|descargar|exportar|borrar|eliminar|deshacer|rehacer|«|»|×/i;
+  const pressAll = async (scope: string) => {
+    const buttons = page.locator(`${scope} button:visible`);
+    const n = await buttons.count();
+    for (let i = 0; i < n; i++) {
+      const b = buttons.nth(i);
+      if (!(await b.isVisible().catch(() => false)) || (await b.isDisabled())) continue;
+      const label = ((await b.getAttribute('aria-label')) || (await b.innerText()) || (await b.getAttribute('title')) || '').trim();
+      if (!label || skip.test(label)) continue;
+      await b.click({ timeout: 3000 });
+      // Whatever it opened (a menu, a list, a question) closes with Escape.
+      await page.keyboard.press('Escape');
+      const q = page.getByRole('alertdialog');
+      if (await q.count()) await q.getByRole('button', { name: 'Cancelar' }).click();
+    }
+  };
+  await page.locator('[data-key="B6"]').click();
+  await pressAll('[role="toolbar"][aria-label="Formato"]');
+  await page.locator('button.rail-btn', { hasText: 'Ecuación' }).first().click();
+  await pressAll('section.display.equation > .display-strip');
+  await page.locator('button.rail-btn', { hasText: 'Programas' }).first().click();
+  await page.locator('.pg-template', { hasText: 'Collatz 3z+1' }).first().click();
+  await pressAll('section.pg-display');
+  expect(problems).toEqual([]);
+});

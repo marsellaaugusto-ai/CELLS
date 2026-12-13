@@ -28,6 +28,8 @@ import { css } from '../uiScale';
 import type { GridGeometry } from './images/SheetImages';
 import { activeOf, addBlock, blocksOf, isSelected, nextCorner, removeCell, stepInBlock, type Selection } from './selection';
 import { fitColumn, fitRow } from './autofit';
+import { FillOptions } from './FillOptions';
+import type { FillMode } from '../state/fill';
 
 export type { Selection } from './selection';
 export type SelMode = 'extend' | 'add' | null;
@@ -127,6 +129,8 @@ interface Props {
   onEditText?(text: string, pointFrom: number | null): void;
   /** Drawn over the cells, inside the grid (it scrolls and zooms with it): the sheet's pictures. */
   overlay?(geo: GridGeometry): ReactNode;
+  /** Just after a fill: the button that changes what it wrote (at the filled block's corner). */
+  fillMenu?: { dest: Rect; mode: FillMode; choose(mode: FillMode): void };
 }
 
 export const DEFAULT_COL_W = 112;
@@ -143,7 +147,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, lights, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText }: Props) {
+export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, lights, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText, fillMenu }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -1116,7 +1120,8 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
             role="button"
             aria-label="Rellenar: arrastrá para copiar a las celdas de al lado; doble clic rellena hasta el final de los datos"
             title="Arrastrá para rellenar (copia las fórmulas, cada una ajustada a su lugar, y sigue las series de números) · doble clic: hasta el final de los datos de al lado"
-            style={{ gridRow: rect.r1 + rowOffset, gridColumn: rect.c1 + colOffset }}
+            // Over the whole selection's height: at its corner with a mouse, at the middle of its right side with a finger.
+            style={{ gridRow: `${rect.r0 + rowOffset} / ${rect.r1 + rowOffset + 1}`, gridColumn: rect.c1 + colOffset }}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
@@ -1147,6 +1152,9 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
           >
             <span aria-hidden="true">+</span>
           </div>
+        )}
+        {fillMenu && !editing && !fillTo && (
+          <FillOptions mode={fillMenu.mode} choose={fillMenu.choose} style={{ gridRow: fillMenu.dest.r1 + rowOffset, gridColumn: fillMenu.dest.c1 + colOffset }} />
         )}
         {fillTo && (
           <div className="fill-outline" aria-hidden="true" style={{ gridRow: `${fillTo.r0 + rowOffset} / ${fillTo.r1 + rowOffset + 1}`, gridColumn: `${fillTo.c0 + colOffset} / ${fillTo.c1 + colOffset + 1}` }} />

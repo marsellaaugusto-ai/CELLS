@@ -30,3 +30,49 @@ test('arrastrar el cuadro de relleno copia la fórmula y el doble clic rellena h
   await expect(cell(page, 'C4')).toHaveText('');
   expect(problems).toEqual([]);
 });
+
+test('meses y fechas siguen solos, y las opciones de relleno cambian lo que se escribió', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await type(page, 'A1', 'Enero');
+  await type(page, 'B1', '5');
+  await cell(page, 'A1').click();
+  await page.keyboard.press('Shift+ArrowRight');
+  const handle = page.locator('.fill-handle');
+  const from = (await handle.boundingBox())!;
+  const to = (await cell(page, 'B3').boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height - 3);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(cell(page, 'A3')).toHaveText('Marzo');
+  await expect(cell(page, 'B3')).toHaveText('5');
+
+  // Rellenar serie: the lone number goes on too.
+  await page.getByRole('button', { name: 'Opciones de relleno' }).click();
+  await page.getByRole('menuitemradio', { name: 'Rellenar serie' }).click();
+  await expect(cell(page, 'B3')).toHaveText('7');
+  // Copiar celdas: no series at all.
+  await page.getByRole('button', { name: 'Opciones de relleno' }).click();
+  await page.getByRole('menuitemradio', { name: 'Copiar celdas' }).click();
+  await expect(cell(page, 'A3')).toHaveText('Enero');
+  // Another selection: the options go away.
+  await cell(page, 'D5').click();
+  await expect(page.getByRole('button', { name: 'Opciones de relleno' })).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('con el mouse quieto sobre una herramienta, un cartel dice qué hace', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  const bold = page.getByRole('toolbar', { name: 'Formato' }).getByRole('button').nth(4);
+  const said = await bold.getAttribute('title');
+  await bold.hover();
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(page.getByRole('tooltip')).toHaveText(said!, { timeout: 5000 });
+  // While it shows, the browser's own tip is held back; it comes back when the mouse leaves.
+  await page.mouse.move(5, 5);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(bold).toHaveAttribute('title', said!);
+  expect(problems).toEqual([]);
+});
