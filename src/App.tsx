@@ -70,7 +70,6 @@ import { CellMathTip } from './components/CellMathTip';
 import type { Level, VarStyle } from './notation/notation';
 import {
   ArchivoPanel,
-  ConectarPanel,
   DatosPanel,
   FormatoPanel,
   FormulasPanel,
@@ -95,7 +94,7 @@ import { CellMenu, structureEdit, type MenuOn } from './components/CellMenu';
 import { useSliders, withOverrides } from './components/useSliders';
 import { sliderFor } from './components/SlidersCard';
 import { ExplorePanel } from './components/ExplorePanel';
-import { TeachPanel } from './components/TeachPanel';
+import { SharePanel } from './components/SharePanel';
 import { useQuotes } from './quotes/useQuotes';
 import { NameBox } from './components/NameBox';
 import { useLinks } from './links/useLinks';
@@ -119,8 +118,7 @@ const PANELS = {
   ecuacion: EcuacionPanel,
   programas: ProgramsPanel,
   explorar: ExplorePanel,
-  conectar: ConectarPanel,
-  ensenar: TeachPanel,
+  compartir: SharePanel,
   vista: VistaPanel,
 };
 
@@ -242,7 +240,7 @@ export default function App() {
   const [sel, setSel] = useState<Selection>({ anchor: { r: 0, c: 0 }, focus: { r: 0, c: 0 } });
   const [selMode, setSelMode] = useState<'extend' | 'add' | null>(null);
   const [editing, setEditing] = useState<{ initial: string; point?: Pointed } | null>(null);
-  const [mode, setMode] = useState<ModeId>(() => (authNotice ? 'conectar' : 'datos'));
+  const [mode, setMode] = useState<ModeId>(() => (authNotice ? 'compartir' : 'datos'));
   // The first time in this browser: how to start (empty, a file, an example).
   const [welcome, setWelcome] = useState(() => !authNotice && !readPref('cells:welcomed', false));
   const [show, setShowState] = useState<ShowOptions>(() => ({ ...DEFAULT_SHOW, ...readPref('cells:show', {}) }));
@@ -1346,8 +1344,6 @@ export default function App() {
       <Rail
         mode={mode}
         panelOpen={panelOpen}
-        theme={theme}
-        onToggleTheme={() => setThemePref(theme === 'dark' ? 'light' : 'dark')}
         onMode={(id) => {
           // Clicking the open mode again hides the panel, to give the sheet more room.
           if (id === mode && panelOpen) return setPanelOpen(false);
@@ -1742,7 +1738,7 @@ export default function App() {
               className={`account-badge${userEmail ? ' on' : ''}`}
               title={userEmail ? `Conectado con ${userEmail} (email confirmado). Tocá para ver la cuenta.` : 'Sin conectar: tocá para entrar con tu email.'}
               onClick={() => {
-                setMode('conectar');
+                setMode('compartir');
                 setPanelOpen(true);
               }}
             >

@@ -81,26 +81,23 @@ const MODE_ICONS: Record<string, Draw> = {
       <circle cx="14" cy="14" r="1.3" fill={c} stroke={c} />
     </>
   ),
-  // Two links of a chain.
-  conectar: (c) => (
+  // A sheet handed to two people: sharing it, editing together, or a class.
+  compartir: (c) => (
     <>
-      <path d="M10 14a4 4 0 0 1 0-5.6l2.8-2.8a4 4 0 0 1 5.6 5.6L17 12.6" stroke={c} strokeWidth={1.9} />
-      <path d="M14 10a4 4 0 0 1 0 5.6l-2.8 2.8a4 4 0 0 1-5.6-5.6L7 11.4" />
+      <rect x="8" y="2.5" width="8" height="9" rx="1.2" />
+      <path d="M8 6h8M11 6v5.5" />
+      <path d="M9.5 12.5l-2.5 1.2M14.5 12.5l2.5 1.2" stroke={c} />
+      <circle cx="5" cy="15" r="2.2" fill={c} stroke={c} />
+      <path d="M1.5 21.5c0-2.2 1.6-3.6 3.5-3.6s3.5 1.4 3.5 3.6" />
+      <circle cx="19" cy="15" r="2.2" />
+      <path d="M15.5 21.5c0-2.2 1.6-3.6 3.5-3.6s3.5 1.4 3.5 3.6" />
     </>
   ),
-  // A mortarboard.
-  ensenar: (c) => (
-    <>
-      <path d="M2 9l10-5 10 5-10 5z" fill={c} stroke={c} />
-      <path d="M6 11v5c3 2.5 9 2.5 12 0v-5M21 9.5v5" />
-    </>
-  ),
-  // The screen in panes.
+  // A gear: how the app looks (theme, spacing, font, what to show).
   vista: (c) => (
     <>
-      <rect x="3" y="4" width="18" height="16" rx="1.5" />
-      <path d="M3 9h18M10 9v11" />
-      <path d="M3.8 9.8h5.4v9.4H3.8z" fill={c} stroke="none" />
+      <path d="M19.03 10.43L21.52 10.76L21.52 13.24L19.03 13.57L18.08 15.86L19.61 17.85L17.85 19.61L15.86 18.08L13.57 19.03L13.24 21.52L10.76 21.52L10.43 19.03L8.14 18.08L6.15 19.61L4.39 17.85L5.92 15.86L4.97 13.57L2.48 13.24L2.48 10.76L4.97 10.43L5.92 8.14L4.39 6.15L6.15 4.39L8.14 5.92L10.43 4.97L10.76 2.48L13.24 2.48L13.57 4.97L15.86 5.92L17.85 4.39L19.61 6.15L18.08 8.14Z" />
+      <circle cx="12" cy="12" r="3" fill={c} stroke={c} />
     </>
   ),
 };

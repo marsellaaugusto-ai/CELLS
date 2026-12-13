@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, openCanvas, openExample, press } from './helpers';
+import { openApp, openCanvas, openExample, press, rail } from './helpers';
 
 // "I pressed it and nothing happened": a field that saves when it loses focus used to redraw the
 // page between the press and the release of the next button, which moved away and lost its click.
@@ -62,8 +62,8 @@ test('every button in the side panels can be pressed', async ({ page }) => {
   await openExample(page, 'La secante que se vuelve');
   // Buttons that open files, leave the book or remove things are left alone.
   const skip = /borrar|eliminar|nuevo|libro|salir|sesión|descargar|exportar|xlsx|csv|json|png|pdf|abrir|imprimir|invitar|quitar|conectar|enviar|entrar|cerrar|deshacer|rehacer|cancelar|ocultar|»|«|×/i;
-  for (const panel of ['Datos', 'Explorar', 'Formato', 'Fórmulas', 'Gráficos', 'Ecuación', 'Enseñar', 'Vista']) {
-    await page.locator('button.rail-btn', { hasText: panel }).first().click();
+  for (const panel of ['Datos', 'Explorar', 'Formato', 'Fórmulas', 'Gráficos', 'Ecuación', 'Compartir', 'Vista']) {
+    await rail(page, panel);
     const buttons = page.locator('aside.panel:not(.dock-panel) button:visible');
     const n = await buttons.count();
     for (let i = 0; i < n; i++) {
@@ -75,7 +75,7 @@ test('every button in the side panels can be pressed', async ({ page }) => {
       await b.click({ timeout: 3000 });
       const q = page.getByRole('alertdialog');
       if (await q.count()) await q.getByRole('button', { name: 'Cancelar' }).click();
-      if (!(await page.locator('aside.panel:not(.dock-panel)').count())) await page.locator('button.rail-btn', { hasText: panel }).first().click();
+      if (!(await page.locator('aside.panel:not(.dock-panel)').count())) await rail(page, panel);
     }
   }
   expect(problems).toEqual([]);

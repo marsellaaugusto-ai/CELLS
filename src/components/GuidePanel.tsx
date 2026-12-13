@@ -82,7 +82,7 @@ export function GuidePanel(p: PanelProps) {
       <Card title="Para docentes">
         <p>
           Los ejemplos son planillas comunes: se pueden modificar, exportar a Excel (.xlsx) o PDF desde <i>Archivo</i>, y compartir desde
-          <i> Conectar</i>. El esquema de ecuaciones se exporta en PDF o PNG para un apunte.
+          <i> Compartir</i>, donde también se arman ejercicios para alumnos. El esquema de ecuaciones se exporta en PDF o PNG para un apunte.
         </p>
       </Card>
     </>

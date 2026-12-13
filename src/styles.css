@@ -414,7 +414,7 @@ body.resizing-rows { user-select: none; cursor: row-resize; }
 
 /* ---------- view options ---------- */
 .rail-spacer { flex: 1; }
-.theme-btn { flex: 0 0 44px; min-height: 44px; }
+.gear-btn { flex: 0 0 44px; min-height: 44px; }
 .choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .choice button {
   border: 1px solid var(--line); border-radius: 10px; background: transparent; padding: 8px 4px 6px;

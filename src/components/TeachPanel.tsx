@@ -2,7 +2,7 @@ import type { PanelProps } from './Panels';
 import { ExerciseCard } from './ExerciseCard';
 import { GroupsCard } from './GroupsCard';
 
-/** The Enseñar panel: cells protected in groups, and exercises for students. */
+/** For teaching, inside the Compartir panel: exercises for students, and cells protected in groups. */
 export function TeachPanel(p: PanelProps) {
   return (
     <>

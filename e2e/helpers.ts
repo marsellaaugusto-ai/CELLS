@@ -23,7 +23,9 @@ export async function openApp(page: Page, { welcome = false } = {}): Promise<str
 }
 
 export async function rail(page: Page, name: string) {
-  await page.locator('button.rail-btn', { hasText: name }).first().click();
+  // Vista is the gear at the rail's foot: a button named by its label, with no text.
+  const named = page.locator(`button.rail-btn[aria-label="${name}"]`);
+  await (name === 'Vista' ? named : page.locator('button.rail-btn', { hasText: name })).first().click();
 }
 
 /** Starts an empty book (from the Archivo panel), and closes the panel. */

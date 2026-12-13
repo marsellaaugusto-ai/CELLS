@@ -8,7 +8,7 @@ import { SemaphoreToggle } from './review/SemaphoreToggle';
 import { TemplatesCard } from './TemplatesCard';
 import { SourcesCard } from './SourcesCard';
 import { LinksCard } from './LinksCard';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { FUNCTION_GROUPS } from '../engine/functionCatalog';
 import { rectLabel, rectKeys, type Rect } from '../model/address';
 import type { CellFormat, NumFmt, Sheet, Tint, Value, Workbook, WorkbookSummary } from '../model/types';
@@ -664,7 +664,8 @@ export function GraficosPanel(p: PanelProps) {
   );
 }
 
-export function ConectarPanel(p: PanelProps) {
+/** Compartir: live editing and sharing first, then the cards for teaching (`teach`), then where it's kept and its API. */
+export function ConectarPanel(p: PanelProps & { teach?: ReactNode }) {
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
   const [invitee, setInvitee] = useState('');
@@ -733,6 +734,7 @@ export function ConectarPanel(p: PanelProps) {
           </div>
         </Card>
       )}
+      {p.teach}
       <Card title="Dónde se guarda">
         {p.storeKind === 'cloud' ? (
           <>
@@ -862,7 +864,7 @@ export function VistaPanel(p: PanelProps) {
             </button>
           ))}
         </div>
-        <p>Automático sigue la configuración de tu computadora. También podés cambiarlo con el botón de abajo del menú.</p>
+        <p>Automático sigue la configuración de tu computadora. También se cambia desde Ctrl+K («tema claro y oscuro»).</p>
       </Card>
       <Card title="Espacio entre celdas">
         <div className="choice" role="group" aria-label="Espacio entre celdas">

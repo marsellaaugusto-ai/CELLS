@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Peer } from '../collab/presence';
 import { ModeIcon } from './ModeIcon';
 
-export type ModeId = 'guia' | 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'ecuacion' | 'programas' | 'explorar' | 'conectar' | 'ensenar' | 'vista';
+export type ModeId = 'guia' | 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'ecuacion' | 'programas' | 'explorar' | 'compartir' | 'vista';
 export type Theme = 'dark' | 'light';
 
 export interface Mode {
@@ -21,7 +21,8 @@ export interface Mode {
   tintLight: string;
 }
 
-// In the order of the work: start, load, calculate, review, explore, present, share and teach.
+// In the order of the work: start, load, calculate, review, explore, present, and share (or teach).
+// Vista isn't on the rail with the others: the gear at the rail's foot opens it.
 export const MODES: Mode[] = [
   { id: 'guia', label: 'Guía', about: 'Ejemplos para abrir y cómo empezar.', color: '#f26d6d', strong: '#b83b3b', tint: '#3f2222', inkLight: '#b03434', tintLight: '#fbe0e0' },
   { id: 'archivo', label: 'Archivo', about: 'Abrir un Excel o CSV, descargar, tus libros y sus versiones.', color: '#4b9ff0', strong: '#2a6fc0', tint: '#1d3047', inkLight: '#1f62b8', tintLight: '#dce9fb' },
@@ -32,33 +33,22 @@ export const MODES: Mode[] = [
   { id: 'explorar', label: 'Explorar', about: 'Mover los datos y ver qué pasa: deslizadores, buscar objetivo, Solver, tablas de sensibilidad, escenarios, tornado y Monte Carlo.', color: '#b5d335', strong: '#66780f', tint: '#2f3517', inkLight: '#5a6a0c', tintLight: '#eef5d3' },
   { id: 'formato', label: 'Formato', about: 'Colores, bordes, números, unidades y combinar celdas.', color: '#2bb5c9', strong: '#1c7c8a', tint: '#163a40', inkLight: '#12707d', tintLight: '#d5f1f4' },
   { id: 'graficos', label: 'Gráficos', about: 'Gráficos 2D, lienzos de funciones y vistas 3D. Se ven en el panel de la derecha.', color: '#e9b326', strong: '#8a640b', tint: '#3d3217', inkLight: '#7d5a07', tintLight: '#fbf1cf' },
-  { id: 'conectar', label: 'Conectar', about: 'Guardar en la nube, compartir y editar con otros.', color: '#a77de0', strong: '#6b44a8', tint: '#2e2440', inkLight: '#6440a0', tintLight: '#ece2f8' },
-  { id: 'ensenar', label: 'Enseñar', about: 'Proteger celdas en grupos y armar ejercicios para alumnos.', color: '#d39a62', strong: '#8a5a2b', tint: '#382a1d', inkLight: '#7a4e22', tintLight: '#f4e6d6' },
+  { id: 'compartir', label: 'Compartir', about: 'Guardar en la nube, editar con otros, armar ejercicios para alumnos y proteger celdas en grupos.', color: '#a77de0', strong: '#6b44a8', tint: '#2e2440', inkLight: '#6440a0', tintLight: '#ece2f8' },
   { id: 'vista', label: 'Vista', about: 'Tema, espaciado, fuente y qué mostrar.', color: '#9aa5b1', strong: '#55606e', tint: '#26303c', inkLight: '#4b5563', tintLight: '#e3e8ee' },
 ];
 
-export function Rail({
-  mode,
-  panelOpen,
-  onMode,
-  theme,
-  onToggleTheme,
-}: {
-  mode: ModeId;
-  panelOpen: boolean;
-  onMode(m: ModeId): void;
-  theme: Theme;
-  onToggleTheme(): void;
-}) {
+export function Rail({ mode, panelOpen, onMode }: { mode: ModeId; panelOpen: boolean; onMode(m: ModeId): void }) {
+  const here = (id: ModeId) => (id === mode && panelOpen ? 'page' : undefined);
+  const vista = MODES.find((m) => m.id === 'vista')!;
   return (
     <nav className="rail" aria-label="Modos">
-      {MODES.map((m) => (
+      {MODES.filter((m) => m.id !== 'vista').map((m) => (
         <button
           key={m.id}
           type="button"
           className="rail-btn"
-          aria-current={m.id === mode && panelOpen ? 'page' : undefined}
-          title={m.id === mode && panelOpen ? 'Clic para ocultar el panel' : undefined}
+          aria-current={here(m.id)}
+          title={here(m.id) ? 'Clic para ocultar el panel' : undefined}
           onClick={() => onMode(m.id)}
         >
           <ModeIcon mode={m.id} color={m.color} />
@@ -68,12 +58,13 @@ export function Rail({
       <div className="rail-spacer" />
       <button
         type="button"
-        className="rail-btn theme-btn"
-        aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-        title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
-        onClick={onToggleTheme}
+        className="rail-btn gear-btn"
+        aria-label="Vista"
+        aria-current={here('vista')}
+        title={here('vista') ? 'Clic para ocultar el panel' : `Vista: ${vista.about.charAt(0).toLowerCase()}${vista.about.slice(1)}`}
+        onClick={() => onMode('vista')}
       >
-        {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+        <ModeIcon mode="vista" color={vista.color} />
       </button>
     </nav>
   );
@@ -139,22 +130,5 @@ export function People({ me, peers }: { me: Peer; peers: Peer[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function SunIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
-    </svg>
   );
 }

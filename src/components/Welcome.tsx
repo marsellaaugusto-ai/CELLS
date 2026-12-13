@@ -14,7 +14,7 @@ const STEPS: [string, string][] = [
   ['ecuacion', 'Revisá'],
   ['explorar', 'Explorá'],
   ['graficos', 'Mostrá'],
-  ['conectar', 'Compartí'],
+  ['compartir', 'Compartí'],
 ];
 
 export function Welcome({ onChoose, onFile }: { onChoose(c: WelcomeChoice): void; onFile(file: File): void }) {

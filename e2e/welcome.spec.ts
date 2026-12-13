@@ -25,11 +25,22 @@ test('the first time: an empty sheet is a click away, and Esc closes it too', as
   await expect(dialog).toBeHidden();
   await cell(page, 'A1').click();
   await expect(cell(page, 'A1')).toBeVisible();
-  // The panels follow the work: Explorar holds sliders and goal seek, Enseñar the groups.
+  // The panels follow the work: Explorar holds sliders and goal seek, Compartir the groups.
   await rail(page, 'Explorar');
   await expect(page.locator('.card', { hasText: 'Deslizadores' })).toBeVisible();
   await expect(page.locator('.card', { hasText: 'Buscar objetivo' })).toBeVisible();
-  await rail(page, 'Enseñar');
+  await rail(page, 'Compartir');
   await expect(page.locator('.card', { hasText: 'Grupos' })).toBeVisible();
+  // Compartir holds working with others and teaching; Conectar and Enseñar are no longer on the rail.
+  await expect(page.locator('.card h2', { hasText: 'Edición en vivo' })).toBeVisible();
+  await expect(page.locator('.card h2', { hasText: 'Ejercicio para alumnos' })).toBeVisible();
+  await expect(page.locator('button.rail-btn', { hasText: /Conectar|Enseñar|Vista/ })).toHaveCount(0);
+  // Vista is the gear at the rail's foot; a second click hides its panel.
+  const gear = page.getByRole('button', { name: 'Vista', exact: true });
+  await gear.click();
+  await expect(page.locator('.mode-head h1')).toHaveText('Vista');
+  await expect(gear).toHaveAttribute('aria-current', 'page');
+  await gear.click();
+  await expect(gear).not.toHaveAttribute('aria-current', 'page');
   expect(problems).toEqual([]);
 });
