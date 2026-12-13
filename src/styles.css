@@ -1714,3 +1714,14 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-node.pg-chip { box-shadow: var(--shadow); }
 .pg-node.pg-chip.pg-node-input { border-color: color-mix(in srgb, var(--mode) 55%, var(--line)); }
 .pg-node.pg-chip.pg-node-output { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
+/* The quick box: a node made by writing. */
+.pg-quick {
+  position: absolute; z-index: 5; width: 270px; padding: 8px; border-radius: 10px; border: 1.5px solid var(--accent);
+  background: var(--card); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 6px;
+}
+.pg-quick-input { width: 100%; min-height: 30px; font-family: var(--mono); font-size: 13px; }
+.pg-quick-hint { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.35; }
+.pg-quick-kinds { display: flex; flex-wrap: wrap; gap: 4px; }
+.pg-quick-kind { border: 1px solid var(--line); background: var(--input); color: var(--text); border-radius: 12px; font-size: 11px; padding: 2px 8px; }
+.pg-quick-kind:hover { border-color: var(--mode); background: var(--mode-tint); }
+.pg-quick-tip { font-size: 11px; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

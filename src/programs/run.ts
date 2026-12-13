@@ -136,6 +136,17 @@ function comparesComplex(formula: string, b: Bindings): boolean {
 /** Runs a program with these arguments (in the order of its input nodes). */
 export function runProgram(program: Program, args: PValue[], options: RunOptions): RunResult {
   const a = analyze(program);
+  /** Which step of a frame gave the error first, as « (en «condición»: …)», so it can be fixed there. */
+  const whereError = (scope: string, env: { vals: Map<string, PValue> }): string => {
+    for (const n of a.order.get(scope) ?? []) {
+      const v = env.vals.get(`${n.id}:out`);
+      if (v === undefined || v === null || typeof v !== 'object' || Array.isArray(v) || !isError(v as Value)) continue;
+      const name = 'label' in n && n.label ? `«${n.label}»` : 'un paso';
+      const complex = [...env.vals.values()].some((x) => typeof x === 'string' && /^[-+]?[\d.]*[-+]?[\d.]*[ij]$/.test(x) && /[ij]$/.test(x));
+      return ` en ${name}${complex ? ': esa fórmula no acepta números complejos (usá funciones IM.…)' : ''}`;
+    }
+    return '';
+  };
   const runner = new FormulaRunner(options.functions);
   const deadline = options.deadline ?? now() + RUN_BUDGET_MS;
   const result: RunResult = { outputs: [], values: new Map(), chosen: new Map(), frames: new Map(), problems: [...a.problems] };
@@ -343,7 +354,7 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
       if (err) {
         failed = err;
         reason = 'error';
-        message = `en la vuelta ${k + 1} da ${(err as { error: string }).error}`;
+        message = `en la vuelta ${k + 1} da ${(err as { error: string }).error}${whereError(f.id, inner)}`;
         cur = next;
         k++;
         break;

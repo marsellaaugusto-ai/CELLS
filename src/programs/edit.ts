@@ -206,6 +206,18 @@ export function bounds(p: Program): { w: number; h: number } {
  * (n → n), so nothing changes until its formula is written (n+1, IM.CONJUGADA(n)…). It lives
  * where the wire's value is read, so it runs in every round when the wire goes into a frame.
  */
+/** The name of the value a step put in a wire reads: the name it already has (the variable read, the state, the input) or x. */
+export function stepName(p: Program, wireId: string): string {
+  const w = p.wires.find((m) => m.id === wireId);
+  const from = w && p.nodes.find((m) => m.id === w.from.node);
+  const to = w && p.nodes.find((m) => m.id === w.to.node);
+  if (!w || !from || !to) return 'x';
+  const toVar = (to.kind === 'formula' || to.kind === 'cases' || to.kind === 'stop') && w.to.port;
+  const state = /^(?:cur|out):(.+)$/.exec(w.from.port)?.[1] ?? /^(?:next|in):(.+)$/.exec(w.to.port)?.[1];
+  const candidates = [toVar, state, from.kind === 'input' ? from.name : undefined, 'x'];
+  return candidates.find((c): c is string => !!c && !variableProblem(c))!;
+}
+
 export function insertStep(p: Program, wireId: string): { program: Program; id: string } | null {
   const w = p.wires.find((m) => m.id === wireId);
   const from = w && p.nodes.find((m) => m.id === w.from.node);
@@ -215,11 +227,7 @@ export function insertStep(p: Program, wireId: string): { program: Program; id: 
   if (!s || !t) return null;
   const innerTo = !!portsOf(to).innerIns?.some((q) => q.id === w.to.port);
   const scope = innerTo ? to.id : to.parent;
-  // The variable keeps the name the value already has: the state, the input or the variable read.
-  const toVar = (to.kind === 'formula' || to.kind === 'cases') && w.to.port;
-  const state = /^(?:cur|out):(.+)$/.exec(w.from.port)?.[1] ?? /^(?:next|in):(.+)$/.exec(w.to.port)?.[1];
-  const candidates = [toVar, state, from.kind === 'input' ? from.name : undefined, 'x'];
-  const name = candidates.find((c): c is string => !!c && !variableProblem(c))!;
+  const name = stepName(p, wireId);
   const id = newId();
   const node: ProgramNode = { id, kind: 'formula', formula: name, label: 'paso', x: 0, y: 0, ...(scope ? { parent: scope } : {}) };
   const nw = nodeWidth(node), nh = nodeHeight(node);
@@ -229,8 +237,14 @@ export function insertStep(p: Program, wireId: string): { program: Program; id: 
     x = Math.max(frame.x + INNER + 40, Math.min(x, frame.x + frame.w - INNER - 40 - nw));
     y = Math.max(frame.y + FRAME_HEAD + 10, y);
   } else {
-    // Out of every frame: not drawn over one.
-    for (const f of p.nodes) if (isFrame(f) && x + nw > f.x && x < f.x + f.w && y + nh > f.y && y < f.y + f.h) x = f.x + f.w + 30;
+    // Out of every frame: not drawn over one. With no room between the two ends (a value going
+    // into a frame), it goes under where the value comes from.
+    const over = (px: number, py: number) => p.nodes.some((f) => isFrame(f) && f.id !== from.parent && px + nw > f.x && px < f.x + f.w && py + nh > f.y && py < f.y + f.h);
+    if (over(x, y)) {
+      x = isFrame(from) ? from.x + from.w + 30 : from.x;
+      y = isFrame(from) ? y : from.y + nodeHeight(from) + 30;
+      for (let g = 0; over(x, y) && g < 20; g++) y += 60;
+    }
   }
   const spot = freeSpot(p, { ...node, x, y });
   const placed = { ...node, ...spot } as ProgramNode;

@@ -6,7 +6,7 @@ import { programFunctions } from '../../programs/functions';
 import { runProgram } from '../../programs/run';
 import { analyze } from '../../programs/structure';
 import { sampleValues } from '../../programs/sample';
-import { addNode, bounds, freeSpot, connect, deleteNode, descendants, disconnect, duplicateNode, insertStep, isInside, moveNode, newNode, resizeFrame, updateNode } from '../../programs/edit';
+import { addNode, bounds, freeSpot, connect, deleteNode, descendants, disconnect, duplicateNode, isInside, stepName, moveNode, newNode, resizeFrame, updateNode } from '../../programs/edit';
 import { frameMin, loopPath, nodeWidth, portSpot, wirePath } from '../../programs/layout';
 import { varTex } from '../../programs/tex';
 import { MathTex } from '../MathTex';
@@ -19,6 +19,8 @@ import { NodeCard, KIND_NAME } from './NodeCard';
 import { FrameBox, FramePorts } from './FrameBox';
 import type { WireStart } from './PortDot';
 import { Recorrer, type Scrub } from './Recorrer';
+import { QuickAdd } from './QuickAdd';
+import { nameOf, quickNode, quickStep, type QuickFrom } from '../../programs/quick';
 
 const ADD: NodeKind[] = ['input', 'value', 'formula', 'cases', 'stop', 'iterate', 'each', 'output'];
 const ADD_HELP: Record<NodeKind, string> = {
@@ -56,6 +58,8 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   const [selected, setSelected] = useState<{ node?: string; wire?: string }>({});
   const [drag, setDrag] = useState<Drag | null>(null);
   const [scrub, setScrub] = useState<Scrub | null>(null);
+  /** The quick box open: where, and the port or wire it comes from. */
+  const [quick, setQuick] = useState<{ at: { x: number; y: number }; from?: QuickFrom; wire?: string } | null>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -201,6 +205,9 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
         const other = { node: el.dataset.pgNode!, port: el.dataset.pgPort! };
         const here = { node: drag.start.node, port: drag.start.port };
         change((p) => (drag.start.dir === 'out' ? connect(p, here, other) : connect(p, other, here)));
+      } else if (!el && Math.hypot(drag.x - drag.start.x, drag.y - drag.start.y) > 30) {
+        // A wire let go in the empty canvas: a node is made there by writing, already wired.
+        setQuick({ at: { x: drag.x, y: drag.y }, from: { node: drag.start.node, port: drag.start.port, dir: drag.start.dir } });
       }
     }
     setDrag(null);
@@ -215,6 +222,24 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
     setSelected({ node: n.id });
   };
 
+  const programNames = (wb.programs ?? []).map((q) => q.name.toUpperCase());
+  const submitQuick = (text: string) => {
+    if (!quick) return;
+    const r = quick.wire ? quickStep(program, quick.wire, text, programNames) : quickNode(program, text, quick.at, quick.from, programNames);
+    setQuick(null);
+    if (!r) return;
+    change(() => r.program);
+    setSelected({ node: r.id });
+  };
+  const quickHint = !quick
+    ? ''
+    : quick.wire
+      ? `Lo que le pasa al valor ${stepName(program, quick.wire)} en el camino: una fórmula o el nombre de una función (IM.CONJUGADA). Enter sin nada lo deja pasar igual.`
+      : quick.from?.dir === 'out'
+        ? `Lo que llega se llama ${nameOf(program, quick.from)}: escribí una fórmula con ese nombre o solo una función (REDONDEAR, IM.CONJUGADA).`
+        : quick.from
+          ? 'Lo que da va a esta entrada: una fórmula, un número o una Entrada.'
+          : 'Una fórmula, un número (es un Valor) o el tipo de nodo.';
   const viewNodes = program.nodes.map(shifted);
   const frames = viewNodes.filter(isFrame);
   // Frames inside others are drawn after them, so they show on top.
@@ -271,7 +296,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             + {KIND_NAME[k]}
           </button>
         ))}
-        <span className="pg-spacer" />
+        <span className="pg-spacer pg-quick-tip">Doble clic en el lienzo, o soltá un cable en el vacío, para crear un nodo escribiendo</span>
         <ZoomControl
           label="del programa"
           value={zoom}
@@ -293,6 +318,10 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerLeave={(e) => drag && e.buttons === 0 && setDrag(null)}
+        onDoubleClick={(e) => {
+          if ((e.target as HTMLElement).closest('.pg-node, .pg-head, .pg-frame-settings, button, input, .pg-quick, .pg-recorrer')) return;
+          setQuick({ at: toWorld(e.clientX, e.clientY) });
+        }}
       >
         <div className="pg-plane" style={{ width: size.w * zoom, height: size.h * zoom }}>
           <div className="pg-world" ref={worldRef} style={{ width: size.w, height: size.h, transform: `scale(${zoom})` }}>
@@ -371,6 +400,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             {plain.map((n) => (
               <NodeCard key={n.id} {...nodeProps(n)} />
             ))}
+            {quick && <QuickAdd key={`${quick.at.x}:${quick.at.y}`} at={quick.at} hint={quickHint} kinds={!quick.wire} onSubmit={submitQuick} onClose={() => setQuick(null)} />}
             {framesByDepth.map((f) => (
               <FramePorts key={`ports-${f.id}`} node={f} at={{ x: f.x, y: f.y }} valueOf={valueOf} wired={wired} startWire={startWire} tint={colors.tint.get(f.id)} />
             ))}
@@ -383,7 +413,11 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
               className="pill"
               title="Pone un nodo Fórmula en el medio del cable, que al principio deja pasar el valor igual"
               onClick={() => {
-                change((p) => insertStep(p, selected.wire!)?.program ?? p);
+                // The step's formula is written right away, in the quick box on the wire.
+                const w = program.wires.find((m) => m.id === selected.wire);
+                const from = w && byId.get(w.from.node), to = w && byId.get(w.to.node);
+                const s = from && portSpot(from, w!.from.port, 'from'), t = to && portSpot(to, w!.to.port, 'to');
+                setQuick({ at: s && t ? { x: (s.x + t.x) / 2 - 120, y: (s.y + t.y) / 2 - 20 } : { x: 100, y: 100 }, wire: selected.wire });
                 setSelected({});
               }}
             >

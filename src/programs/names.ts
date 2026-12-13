@@ -56,3 +56,8 @@ export function freeName(base: string, programs: Program[]): string {
   if (!programNameProblem(b, programs)) return b;
   for (let i = 2; ; i++) if (!programNameProblem(`${b}${i}`, programs)) return `${b}${i}`;
 }
+
+/** A function of the sheet (SENO, IM.CONJUGADA, REDONDEAR…), written in any case. */
+export function isFunctionName(name: string): boolean {
+  return takenNames().has(name.trim().toUpperCase());
+}

@@ -90,15 +90,12 @@ test('un paso extra en el medio de un cable', async ({ page }) => {
   // The middle of its box is on the curve.
   await wires.nth(1).click({ force: true });
   await editor.getByRole('button', { name: 'Agregar un paso en el cable' }).click();
+  // The quick box opens on the wire: the step's formula is written right there.
+  const quick = editor.getByLabel('Nodo nuevo');
+  await expect(quick).toBeFocused();
+  await quick.fill('x+1');
+  await quick.press('Enter');
   await expect(editor.locator('.pg-node-formula')).toHaveCount(2);
-  await expect(output.locator('.pg-result')).toHaveText('= 10');
-  const node = editor.locator('.pg-node-formula', { hasText: 'paso' });
-  // Formulas are shown as math; a click opens the field.
-  await node.getByRole('button', { name: 'Editar Fórmula' }).click();
-  const step = node.getByLabel('Fórmula', { exact: true });
-  await expect(step).toHaveValue('x');
-  await step.fill('x+1');
-  await step.press('Enter');
   await expect(output.locator('.pg-result')).toHaveText('= 11');
   await type(page, 'A1', '=MI.PROGRAMA(3)');
   await expect.poll(() => shown(page, 'A1')).toBe('11');
@@ -120,4 +117,45 @@ test('cada punto de conexión queda sobre el borde de su nodo, donde llegan los 
       expect(Math.abs(cx - edge), `${kind}`).toBeLessThan(3);
     }
   }
+});
+
+test('un nodo se crea escribiendo: doble clic en el lienzo o un cable soltado en el vacío', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'En blanco');
+  const editor = page.locator('.pg-editor');
+  const output = editor.locator('.pg-node-output');
+  await expect(output.locator('.pg-result')).toHaveText('= 10');
+
+  // A wire dragged from the input chip and let go in the empty canvas: a function's name alone
+  // is applied to what comes in (x).
+  const xOut = editor.locator('.pg-node-input [data-pg-dir="out"]');
+  const a = (await xOut.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 120, a.y + 200, { steps: 6 });
+  await page.mouse.up();
+  const quick = editor.getByLabel('Nodo nuevo');
+  await expect(quick).toBeFocused();
+  await quick.fill('raiz');
+  await quick.press('Enter');
+  await expect(editor.locator('.pg-node-formula')).toHaveCount(2);
+  await expect(editor.locator('.pg-wire')).toHaveCount(3);
+
+  // Double click on the canvas: a number is a Valor.
+  const box = (await editor.locator('.pg-canvas').boundingBox())!;
+  await page.mouse.dblclick(box.x + box.width - 150, box.y + box.height - 120);
+  await expect(quick).toBeFocused();
+  await quick.fill('5');
+  await quick.press('Enter');
+  await expect(editor.locator('.pg-node-value')).toHaveCount(1);
+  await expect(editor.locator('.pg-node-value').getByLabel('Valor', { exact: true })).toHaveValue('5');
+
+  // Esc closes it without making anything.
+  await page.mouse.dblclick(box.x + box.width - 150, box.y + 60);
+  await quick.press('Escape');
+  await expect(quick).toHaveCount(0);
+  await expect(editor.locator('.pg-node')).toHaveCount(5);
+  expect(problems).toEqual([]);
 });
