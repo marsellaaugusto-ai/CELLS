@@ -252,11 +252,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
     const up = () => {
       dragging.current = false;
       pointDrag.current = null;
-      const src = filling.current, dest = fillToRef.current;
-      filling.current = null;
-      setFillTo(null);
-      document.body.classList.remove('filling');
-      if (src && dest && (dest.r0 !== src.r0 || dest.r1 !== src.r1 || dest.c0 !== src.c0 || dest.c1 !== src.c1)) actionsRef.current.fill(src, dest);
+      finishFillRef.current();
       const mv = moving.current, to = moveToRef.current;
       moving.current = null;
       setDropAt(null);
@@ -266,6 +262,35 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
     window.addEventListener('mouseup', up);
     return () => window.removeEventListener('mouseup', up);
   }, []);
+
+  /** The fill handle let go: the block it reached is filled from the selection. */
+  function finishFill() {
+    const src = filling.current, dest = fillToRef.current;
+    filling.current = null;
+    setFillTo(null);
+    document.body.classList.remove('filling');
+    if (src && dest && (dest.r0 !== src.r0 || dest.r1 !== src.r1 || dest.c0 !== src.c0 || dest.c1 !== src.c1)) {
+      actionsRef.current.fill(src, dest);
+      actionsRef.current.select({ anchor: { r: dest.r0, c: dest.c0 }, focus: { r: dest.r1, c: dest.c1 } });
+    }
+  }
+  const finishFillRef = useRef(finishFill);
+  finishFillRef.current = finishFill;
+
+  /** Double click on the fill handle, as in Excel: down to the last row of the data beside the selection. */
+  function fillToEnd() {
+    const below = (c: number) => {
+      if (c < 0 || c >= sheet.cols || !used(rect.r1 + 1, c)) return -1;
+      let r = rect.r1 + 1;
+      while (r + 1 < sheet.rows && used(r + 1, c)) r++;
+      return r;
+    };
+    const end = Math.max(below(rect.c0 - 1), below(rect.c1 + 1));
+    if (end <= rect.r1) return;
+    const dest = { ...rect, r1: end };
+    actions.fill(rect, dest);
+    actions.select({ anchor: { r: dest.r0, c: dest.c0 }, focus: { r: dest.r1, c: dest.c1 } });
+  }
 
   /** Where a dragged block lands when the pointer is over (r, c): it keeps the cell it was grabbed by under the pointer. */
   function moveTarget(m: { src: Rect; grab: { r: number; c: number } }, r: number, c: number): Rect {
@@ -1088,17 +1113,40 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
         {!editing && (
           <div
             className="fill-handle"
-            title="Arrastrá para rellenar (copia las fórmulas y sigue las series de números)"
+            role="button"
+            aria-label="Rellenar: arrastrá para copiar a las celdas de al lado; doble clic rellena hasta el final de los datos"
+            title="Arrastrá para rellenar (copia las fórmulas, cada una ajustada a su lugar, y sigue las series de números) · doble clic: hasta el final de los datos de al lado"
             style={{ gridRow: rect.r1 + rowOffset, gridColumn: rect.c1 + colOffset }}
-            onMouseDown={(e) => {
+            onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
               e.stopPropagation();
+              e.currentTarget.setPointerCapture(e.pointerId);
               filling.current = rect;
               document.body.classList.add('filling');
               setFillTo(rect);
             }}
-          />
+            onPointerMove={(e) => {
+              if (!filling.current) return;
+              const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el instanceof HTMLElement && el.dataset.key);
+              if (under instanceof HTMLElement && under.dataset.key) {
+                const p = parseKey(under.dataset.key);
+                setFillTo(fillTarget(filling.current, p.r, p.c));
+              }
+            }}
+            onPointerUp={() => finishFill()}
+            onPointerCancel={() => {
+              filling.current = null;
+              setFillTo(null);
+              document.body.classList.remove('filling');
+            }}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              fillToEnd();
+            }}
+          >
+            <span aria-hidden="true">+</span>
+          </div>
         )}
         {fillTo && (
           <div className="fill-outline" aria-hidden="true" style={{ gridRow: `${fillTo.r0 + rowOffset} / ${fillTo.r1 + rowOffset + 1}`, gridColumn: `${fillTo.c0 + colOffset} / ${fillTo.c1 + colOffset + 1}` }} />

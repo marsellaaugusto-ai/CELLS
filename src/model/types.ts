@@ -192,9 +192,11 @@ export const newId = () =>
 
 /** Columns a sheet has at least (A to GR): room to the right without adding columns by hand. */
 export const DEFAULT_COLS = 200;
+/** Rows a sheet has at least: room below without adding rows by hand. */
+export const DEFAULT_ROWS = 1000;
 
 export function newSheet(name: string): Sheet {
-  return { id: newId(), name, cells: {}, rows: 100, cols: DEFAULT_COLS };
+  return { id: newId(), name, cells: {}, rows: DEFAULT_ROWS, cols: DEFAULT_COLS };
 }
 
 export function newWorkbook(name = 'Libro sin título'): Workbook {

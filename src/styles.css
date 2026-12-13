@@ -712,7 +712,9 @@ button.iter-status.bad { color: var(--bad, #d9534f); cursor: pointer; text-decor
   border: 1.5px solid var(--well);
   border-radius: 2px;
   cursor: crosshair;
+  touch-action: none;
 }
+.fill-handle span { display: none; }
 .fill-outline {
   pointer-events: none;
   z-index: 4;
@@ -746,7 +748,12 @@ body.moving, body.moving * { cursor: move !important; user-select: none; }
   }
   .knob-start { justify-self: start; align-self: start; margin: -11px 0 0 -11px; }
   .knob-end { justify-self: end; align-self: end; margin: 0 -11px -11px 0; }
-  .fill-handle { display: none; }
+  /* With a finger the fill handle is a tab of its own, under the round handle: dragging it fills, the round ones select. */
+  .fill-handle {
+    width: 26px; height: 26px; margin: 0 -13px -42px 0; border-radius: 7px; border-width: 2px;
+    display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow);
+  }
+  .fill-handle span { display: block; color: #fff; font-size: 18px; font-weight: 700; line-height: 1; }
 }
 
 /* A matrix that spilled from one formula (Excel 365's dynamic arrays): outlined while selected. */
@@ -1818,3 +1825,12 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .dock-away-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 12px; }
 .mode-head .dock-window { margin-left: auto; }
 .mode-head .dock-window + .mode-collapse { margin-left: 4px; }
+
+/* A narrow panel's strip: its buttons behind "⋯", in a list under it. */
+.strip-more { position: relative; display: inline-flex; }
+.strip-more-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 190px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+.strip-more-menu > .pill, .strip-more-menu > * { justify-content: flex-start; text-align: left; }

@@ -3,7 +3,7 @@ import type JSZipType from 'jszip';
 import { parseKey, toKey } from '../model/address';
 import { mergedBorder } from '../model/merge';
 import type { BorderSide, BorderStyle, Cell, CellFormat, Range, RichRun, Sheet, SheetLayout, Tint, Value, Workbook } from '../model/types';
-import { DEFAULT_COLS, isError, newId, SHEET_LIMITS } from '../model/types';
+import { DEFAULT_COLS, DEFAULT_ROWS, isError, newId, SHEET_LIMITS } from '../model/types';
 import { fromQuoteNote, quoteNote, usesQuote } from '../quotes/excel';
 import { parseLiteral } from '../engine/evaluate';
 import { DEFAULT_ITERATION } from '../engine/iterate';
@@ -485,7 +485,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
       id: newId(),
       name: ws.name,
       cells,
-      rows: Math.min(SHEET_LIMITS.rows, maxOf(used.map((p) => p.r + 21), 100)),
+      rows: Math.min(SHEET_LIMITS.rows, maxOf(used.map((p) => p.r + 21), DEFAULT_ROWS)),
       cols: Math.min(SHEET_LIMITS.cols, maxOf(used.map((p) => p.c + 6), DEFAULT_COLS)),
       ...(Object.keys(layout).length ? { layout } : {}),
     });
@@ -501,7 +501,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
     ...(defaultFont ? { defaultFont } : {}),
     id: newId(),
     name: fileName.replace(/\.(xlsx|xlsm)$/i, ''),
-    sheets: sheets.length ? sheets : [{ id: newId(), name: 'Hoja 1', cells: {}, rows: 100, cols: DEFAULT_COLS }],
+    sheets: sheets.length ? sheets : [{ id: newId(), name: 'Hoja 1', cells: {}, rows: DEFAULT_ROWS, cols: DEFAULT_COLS }],
     updatedAt: new Date().toISOString(),
     ...(counts.names ? { names } : {}),
     ...(calc ? { calc } : {}),

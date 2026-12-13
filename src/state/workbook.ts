@@ -105,6 +105,27 @@ function withCell(cells: Record<string, Cell>, key: string, cell: Cell | undefin
   return next;
 }
 
+/** withCell, changing `cells` in place (for a loop over many cells, on a copy made once). */
+function setCell(cells: Record<string, Cell>, key: string, cell: Cell) {
+  if (cell.raw === '' && !cell.fmt && !cell.validation) delete cells[key];
+  else cells[key] = cell;
+}
+
+/** Above this many cells, a format or a rule reaches only as far as the sheet has something (a whole sheet is 200 000 cells). */
+const BIG_RECT = 20_000;
+
+/** The part of a block a format or a rule is written to: all of it, or for a huge one (Ctrl+A, whole columns) up to the last row and column in use. */
+export function reach(s: Sheet, rect: Rect): Rect {
+  if ((rect.r1 - rect.r0 + 1) * (rect.c1 - rect.c0 + 1) <= BIG_RECT) return rect;
+  let r1 = -1, c1 = -1;
+  for (const k of Object.keys(s.cells)) {
+    const p = parseKey(k);
+    if (p.r > r1) r1 = p.r;
+    if (p.c > c1) c1 = p.c;
+  }
+  return { r0: rect.r0, c0: rect.c0, r1: Math.min(rect.r1, Math.max(r1, rect.r0)), c1: Math.min(rect.c1, Math.max(c1, rect.c0)) };
+}
+
 function updateSheet(wb: Workbook, sheetId: string, fn: (s: Sheet) => Sheet): Workbook {
   return { ...wb, sheets: wb.sheets.map((s) => (s.id === sheetId ? fn(s) : s)) };
 }
@@ -124,25 +145,25 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       });
     case 'validation':
       return updateSheet(wb, edit.sheetId, (s) => {
-        let cells = s.cells;
-        for (const key of rectKeys(edit.rect)) {
+        const cells = { ...s.cells };
+        for (const key of rectKeys(reach(s, edit.rect))) {
           const prev = cells[key] ?? { raw: '' };
           const next = { ...prev };
           if (edit.validation) next.validation = edit.validation;
           else delete next.validation;
-          cells = withCell(cells, key, next);
+          setCell(cells, key, next);
         }
         return { ...s, cells };
       });
     case 'format':
       return updateSheet(wb, edit.sheetId, (s) => {
-        let cells = s.cells;
-        for (const key of rectKeys(edit.rect)) {
+        const cells = { ...s.cells };
+        for (const key of rectKeys(reach(s, edit.rect))) {
           const prev = cells[key] ?? { raw: '' };
           const fmt: CellFormat = { ...prev.fmt, ...edit.patch };
           // A setting given as undefined is taken off (a unit removed).
           for (const k of Object.keys(fmt) as (keyof CellFormat)[]) if (fmt[k] === undefined) delete fmt[k];
-          cells = withCell(cells, key, { ...prev, fmt });
+          setCell(cells, key, { ...prev, fmt });
         }
         return { ...s, cells };
       });

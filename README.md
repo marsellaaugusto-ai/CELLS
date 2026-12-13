@@ -45,7 +45,7 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
   fórmula copiada se lee B<sub>i,m</sub>. En *Ecuación*, «Toda la matriz» le pone nombre a la matriz de la celda.
 - **Guía** (primer botón de la izquierda): instrucciones para estudiantes y ejemplos para abrir: placa con
   calor, conducto con un caño caliente, flujo de aire sobre un auto, cavidad con Navier–Stokes, puente
-  reticulado por el método de rigidez, el método de Euler y una tabla de teoría de números.
+  reticulado por el método de rigidez (la cercha dibujada al costado, con el esfuerzo de cada barra), el método de Euler y una tabla de teoría de números.
 - Formato: negrita, cursiva, alineación, moneda, porcentaje, decimales y color de celda.
 - Varias hojas por libro (doble clic para renombrar, clic derecho para borrar).
 - **Gráficos** como en Excel y Google Sheets: columnas, barras, líneas, área, dispersión (X-Y) y torta, con varias
@@ -221,9 +221,13 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   (horizontal) o a su **derecha** (vertical, con su ancho ajustable), **fijarlo** para que se vea también en los otros
   modos (por ejemplo, el programa al costado de la hoja y del esquema), abrirlo en una **ventana aparte** (otra
   pantalla; sigue siendo el mismo panel, en vivo) y **contraerlo** a su barra. El panel derecho (2D, Lienzos, 3D)
-  también se abre en una ventana aparte con ⧉.
-- **Hoja ancha**: cada hoja tiene 200 columnas (A a GR) y los libros más angostos se ensanchan al abrirlos; solo se
-  dibujan las filas y columnas a la vista, así una hoja grande sigue rápida.
+  también se abre en una ventana aparte con ⧉; ahí andan Ctrl+Z, Ctrl+Y, Ctrl+K y los menús de clic derecho.
+  **Fijar celda** deja el Esquema en una celda mientras trabajás en otra; si el panel es angosto, sus botones van a «⋯».
+- **Hoja grande**: cada hoja tiene 200 columnas (A a GR) y 1000 filas, y los libros más chicos se agrandan al
+  abrirlos; solo se dibujan las filas y columnas a la vista, así una hoja grande sigue rápida.
+- **Rellenar arrastrando**: el cuadrito de la esquina de la selección copia sus fórmulas a las celdas de al lado,
+  ajustadas a cada lugar, y sigue las series de números; doble clic rellena hacia abajo hasta donde llegan los datos
+  de al lado. En pantallas táctiles es la pestaña «+» debajo de la manija redonda, que sigue sirviendo para seleccionar.
 - **Revisar la planilla** busca: errores y la celda donde empiezan, fórmulas distintas a las de su
   columna, números escritos a mano entre fórmulas, constantes metidas dentro de fórmulas,
   referencias a celdas vacías, vínculos a otros archivos y fórmulas que Cells todavía no calcula.

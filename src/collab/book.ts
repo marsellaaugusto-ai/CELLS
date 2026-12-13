@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import type { Cell, Sheet, Workbook } from '../model/types';
-import { DEFAULT_COLS } from '../model/types';
+import { DEFAULT_COLS, DEFAULT_ROWS } from '../model/types';
 import { applyEdit, type Edit } from '../state/workbook';
 
 // A workbook lives in a Yjs document so several people can edit it at once:
@@ -39,8 +39,8 @@ function sheetFromY(y: YSheet): Sheet {
   const sheet: Sheet = {
     id: y.get('id') as string,
     name: y.get('name') as string,
-    rows: y.get('rows') as number,
-    // Books saved with fewer columns open with the default width (only the empty right side grows).
+    rows: Math.max(y.get('rows') as number, DEFAULT_ROWS),
+    // Books saved with fewer rows or columns open with the default size (only the empty edge grows).
     cols: Math.max(y.get('cols') as number, DEFAULT_COLS),
     cells: (y.get('cells') as Y.Map<Cell>).toJSON() as Record<string, Cell>,
   };

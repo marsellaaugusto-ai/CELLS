@@ -65,6 +65,13 @@ export class SheetDraft {
     return this;
   }
 
+  /** Row heights (px), from one row number (1-based) to another. */
+  height(fromRow: number, toRow: number, px: number) {
+    this.layout.rowHeights = { ...this.layout.rowHeights };
+    for (let r = fromRow - 1; r <= toRow - 1; r++) this.layout.rowHeights[String(r)] = px;
+    return this;
+  }
+
   /** A drop-down list of allowed values in these cells (Excel's data validation). */
   choices(range: string, list: string[]) {
     for (const key of keysOf(range)) this.cells[key] = { ...this.cells[key], raw: this.cells[key]?.raw ?? '', validation: { list } };

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { newBook, openApp, rail } from './helpers';
+import { cell, newBook, openApp, rail, type } from './helpers';
 
 // The large panels (Programa, Esquema): at the right of the sheet or under it, pinned in other
 // modes, folded, and in a window of their own; the zoom of the program and of its Gráfico; and a
@@ -93,5 +93,61 @@ test('la hoja llega mucho más a la derecha (200 columnas, hasta GR)', async ({ 
   await expect(page.getByRole('columnheader', { name: 'GR', exact: true })).toHaveCount(0);
   await grid.evaluate((el) => (el.scrollLeft = el.scrollWidth));
   await expect(page.getByRole('columnheader', { name: 'GR', exact: true })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('el esquema se fija en una celda, y angosto guarda sus botones en "⋯"', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await type(page, 'A1', '2');
+  await type(page, 'B1', '=A1*3');
+  await cell(page, 'B1').click();
+  await rail(page, 'Ecuación');
+  const eq = page.getByRole('region', { name: 'Ecuación' });
+  const strip = eq.locator('.display-strip > span').first();
+  await expect(strip).toContainText('!B1');
+
+  // Fixed on B1: choosing another cell leaves the diagram where it was.
+  await eq.getByRole('button', { name: 'Fijar celda' }).click();
+  await cell(page, 'A1').click();
+  await expect(strip).toContainText('!B1');
+  await eq.getByRole('button', { name: 'Fijado en B1' }).click();
+  await expect(strip).toContainText('!A1');
+
+  // Beside the sheet it is narrow: the buttons go behind "⋯".
+  await eq.getByRole('button', { name: 'Pasar Esquema a la derecha de la hoja' }).click();
+  await expect(eq.getByRole('button', { name: 'Gráfico grande' })).toHaveCount(0);
+  await eq.getByRole('button', { name: 'Más opciones del esquema' }).click();
+  await expect(eq.getByRole('button', { name: 'Gráfico grande' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(eq.getByRole('button', { name: 'Gráfico grande' })).toHaveCount(0);
+  // Under the sheet on a wide screen they fit in the row again.
+  await eq.getByRole('button', { name: 'Pasar Esquema abajo de la hoja' }).click();
+  await page.setViewportSize({ width: 1900, height: 900 });
+  await expect(eq.getByRole('button', { name: 'Gráfico grande' })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('en la ventana aparte andan deshacer, Ctrl+K y los menús', async ({ page, context }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await type(page, 'A1', '2');
+  await type(page, 'B1', '=A1*3');
+  await cell(page, 'B1').click();
+  await rail(page, 'Ecuación');
+  const eq = page.getByRole('region', { name: 'Ecuación' });
+  const [popup] = await Promise.all([context.waitForEvent('page'), eq.getByRole('button', { name: 'Abrir Esquema en una ventana aparte' }).click()]);
+  await expect(popup.locator('.equation-dag')).toBeVisible();
+
+  // The right-click menu of a card opens in that window.
+  await popup.locator('.equation-dag').click({ position: { x: 5, y: 5 } });
+  await popup.keyboard.press('Control+z');
+  await expect(cell(page, 'B1')).toHaveText('');
+  await popup.keyboard.press('Control+y');
+  await expect(cell(page, 'B1')).toHaveText('6');
+  await popup.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog', { name: 'Buscar' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await popup.getByRole('button', { name: 'Volver a la app' }).click();
   expect(problems).toEqual([]);
 });

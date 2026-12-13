@@ -221,7 +221,8 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
     } else if (drag.kind === 'resize') {
       change((p) => resizeFrame(p, drag.id, drag.w, drag.h));
     } else {
-      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-pg-port]') as HTMLElement | null;
+      // The panel's own document: it may be in a window apart.
+      const el = (e.currentTarget as Element).ownerDocument.elementFromPoint(e.clientX, e.clientY)?.closest('[data-pg-port]') as HTMLElement | null;
       if (el && el.dataset.pgDir !== drag.start.dir) {
         const other = { node: el.dataset.pgNode!, port: el.dataset.pgPort! };
         const here = { node: drag.start.node, port: drag.start.port };

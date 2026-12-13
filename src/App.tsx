@@ -30,6 +30,8 @@ import { SheetDock } from './components/dock/SheetDock';
 import { dragSeparator } from './components/dragSeparator';
 import { DisplayControls } from './components/displays/DisplayControls';
 import { PopoutWindow } from './components/displays/PopoutWindow';
+import { popoutKeys } from './components/displays/hostDoc';
+import { StripMore, useNarrow } from './components/displays/StripMore';
 import { DISPLAYS, SIDE_W, useDisplays, type DisplayId } from './components/displays/displayState';
 import { isDockTab, type DockState, type DockTab } from './components/dock/dockState';
 import { useDockAutoOpen } from './components/dock/useDockAutoOpen';
@@ -225,6 +227,8 @@ export default function App() {
     const step = () => book.newStep();
     const events = ['pointerdown', 'pointerup', 'keydown'] as const;
     events.forEach((t) => window.addEventListener(t, step, true));
+    // The panels in a window apart: the same steps, and undo and redo there too.
+    Object.assign(popoutKeys, { step, undo: () => book.undo(), redo: () => book.redo() });
     return () => events.forEach((t) => window.removeEventListener(t, step, true));
   }, [book]);
   const [owner, setOwner] = useState<string | undefined>();
@@ -353,6 +357,10 @@ export default function App() {
     setEqLinesState(v);
     writePref('cells:eqLines', v);
   };
+  // The Esquema can stay on one chosen cell (to keep it in view while working elsewhere) instead of following the active one.
+  const [eqFixed, setEqFixed] = useState<{ sheetId: string; key: string } | null>(null);
+  // Its strip's buttons go behind a "⋯" button when the panel is narrow.
+  const [eqNarrow, eqStripRef] = useNarrow(1100);
   const [eqPlot, setEqPlotState] = useState(() => readPref('cells:eqPlot', false));
   const setEqPlot = (v: boolean) => {
     setEqPlotState(v);
@@ -680,13 +688,28 @@ export default function App() {
   const selStats = useMemo(() => {
     if (blocks.length === 1 && rect.r0 === rect.r1 && rect.c0 === rect.c1) return null;
     let sum = 0, nums = 0, count = 0, min = Infinity, max = -Infinity;
-    const seen = new Set<string>();
-    for (const b of blocks)
-    for (let r = b.r0; r <= b.r1; r++) {
-      for (let c = b.c0; c <= b.c1; c++) {
-        const k = toKey(r, c);
-        if (seen.has(k)) continue;
-        seen.add(k);
+    // A big block (a whole sheet, columns) looks only at the cells that have a value; a small one at each of its cells.
+    const area = blocks.reduce((t, b) => t + (b.r1 - b.r0 + 1) * (b.c1 - b.c0 + 1), 0);
+    const keys: string[] = [];
+    if (area > Object.keys(values).length) {
+      for (const k of Object.keys(values)) {
+        const p = parseKey(k);
+        if (blocks.some((b) => p.r >= b.r0 && p.r <= b.r1 && p.c >= b.c0 && p.c <= b.c1)) keys.push(k);
+      }
+    } else {
+      const seen = new Set<string>();
+      for (const b of blocks)
+        for (let r = b.r0; r <= b.r1; r++)
+          for (let c = b.c0; c <= b.c1; c++) {
+            const k = toKey(r, c);
+            if (!seen.has(k)) {
+              seen.add(k);
+              keys.push(k);
+            }
+          }
+    }
+    {
+      for (const k of keys) {
         const v = values[k];
         if (v === null || v === undefined || v === '') continue;
         count++;
@@ -1065,14 +1088,32 @@ export default function App() {
   const dispStyle = (id: DisplayId, h: number | null, inWindow: boolean): CSSProperties | undefined =>
     inWindow ? { flex: '1 1 auto' } : dispFolded(id, inWindow) ? { flex: '0 0 auto' } : displays.prefs[id].place === 'right' ? { flex: '1 1 0' } : h ? { flex: `0 0 ${h}px` } : undefined;
   /** A large panel's contents: in the app (under or beside the sheet) or in a window of its own. */
+  // A fixed cell whose sheet was deleted lets go.
+  const eqFixedCell = eqFixed && wb.sheets.some((x) => x.id === eqFixed.sheetId) ? eqFixed : null;
   const displayBody = (id: DisplayId, inWindow: boolean) =>
     id === 'esquema' ? (
       <section className={`display equation${dispFolded('esquema', inWindow) ? ' disp-collapsed' : ''}`} aria-label="Ecuación" style={dispStyle('esquema', eqH, inWindow)}>
-        <div className="display-strip">
+        <div className="display-strip" ref={eqStripRef}>
           <span>
-            Ecuación · {sheet.name}!{eqRoots ? `${rectLabel(rect)} (${eqRoots.length} ${eqRoots.length === 1 ? 'fórmula' : 'fórmulas'})` : activeKey}
+            Ecuación ·{' '}
+            {eqFixedCell
+              ? `${wb.sheets.find((x) => x.id === eqFixedCell.sheetId)?.name}!${eqFixedCell.key}`
+              : `${sheet.name}!${eqRoots ? `${rectLabel(rect)} (${eqRoots.length} ${eqRoots.length === 1 ? 'fórmula' : 'fórmulas'})` : activeKey}`}
             {eqCrossings > 0 && ` · ${eqCrossings} cruce${eqCrossings === 1 ? '' : 's'} de flechas`}
           </span>
+          <button
+            type="button"
+            className="pill"
+            aria-pressed={!!eqFixedCell}
+            title={
+              eqFixedCell
+                ? 'El esquema muestra siempre esta celda. Clic: vuelve a seguir la celda elegida en la hoja.'
+                : `Deja el esquema en ${activeKey}, aunque elijas otras celdas o cambies de modo (útil con el esquema fijo en todos los modos)`
+            }
+            onClick={() => setEqFixed(eqFixedCell ? null : { sheetId: sheet.id, key: activeKey })}
+          >
+            {eqFixedCell ? `Fijado en ${eqFixedCell.key}` : 'Fijar celda'}
+          </button>
           <span className="chart-tabs">
             <ZoomControl
               label="del esquema"
@@ -1085,6 +1126,7 @@ export default function App() {
                 if (z) setEqZoom(clampZoom(z, EQ_ZOOM.min, EQ_ZOOM.max));
               }}
             />
+            <StripMore narrow={eqNarrow} label="del esquema">
             <button
               type="button"
               className="pill"
@@ -1097,7 +1139,7 @@ export default function App() {
             <button type="button" className="pill" aria-pressed={eqPlot} onClick={() => setEqPlot(!eqPlot)}>
               Gráfico grande
             </button>
-            <ToSheetButton kind="diagram" title={`Esquema ${activeKey}`} />
+            <ToSheetButton kind="diagram" title={`Esquema ${eqFixedCell?.key ?? activeKey}`} />
             <button
               type="button"
               className="pill"
@@ -1136,6 +1178,7 @@ export default function App() {
             >
               Imprimir
             </button>
+            </StripMore>
           </span>
           <DisplayControls id="esquema" title="Esquema" displays={displays} inWindow={inWindow} />
         </div>
@@ -1143,8 +1186,8 @@ export default function App() {
           <EquationView
             wb={wb}
             evaluation={evaluation}
-            root={{ sheetId: sheet.id, key: activeKey }}
-            roots={eqRoots}
+            root={eqFixedCell ?? { sheetId: sheet.id, key: activeKey }}
+            roots={eqFixedCell ? undefined : eqRoots}
             depth={eqDepth}
             theme={theme}
             lines={eqLines}

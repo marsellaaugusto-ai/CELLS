@@ -14,6 +14,8 @@ import { SheetDraft, at, col, workbook } from './draft';
 const NODES: [number, number][] = [[0, 0], [6, 0], [12, 0], [3, 3], [9, 3]];
 /** Support: fixed in x, fixed in y. Node 1 is a pin, node 3 a roller. */
 const FIXED: [number, number][] = [[1, 1], [0, 0], [0, 1], [0, 0], [0, 0]];
+/** A number format that shows nothing (the cell keeps its value and its color). */
+const HIDDEN = ';;;';
 const BARS: [number, number][] = [[1, 2], [2, 3], [4, 5], [1, 4], [4, 2], [2, 5], [5, 3]];
 
 export function trussBridge(): Workbook {
@@ -126,19 +128,34 @@ export function trussBridge(): Workbook {
   };
   s.conditional(`R${b0 + 1}:R${b0 + bars}`, forceScale);
 
-  // A drawing of the bridge: each bar's cells show its force, colored (red pulls, blue squashes).
-  const d0 = u0 + 4;
-  s.note(at(d0 - 1, 1), 'El puente dibujado con celdas: rojo = tracción, azul = compresión.');
-  const cellOf = ([x, y]: [number, number]) => ({ r: d0 + (3 - y) * 2, c: 2 + x * 2 });
+  // The bridge drawn with square cells at the right of the matrices, 2 cells per metre: each bar's
+  // cells take its force's color (red pulls, blue squashes) and the middle one shows the number.
+  // The nodes carry their number; under a support its mark, over a load an arrow (both follow the
+  // table of nodes).
+  const D = { r: b0 - 2, c: 20, per: 2, size: 32 }; // from column U, beside the bars and B
+  const cellOf = ([x, y]: [number, number]) => ({ r: D.r + 1 + (3 - y) * D.per, c: D.c + 1 + x * D.per });
+  s.note(at(D.r - 2, D.c), 'La cercha: rojo = tracción, azul = compresión; en el medio de cada barra, N (kN).');
   BARS.forEach(([a, b], i) => {
     const p = cellOf(NODES[a - 1]), q = cellOf(NODES[b - 1]);
     const steps = Math.max(Math.abs(q.r - p.r), Math.abs(q.c - p.c));
-    for (let t = 0; t <= steps; t++) {
+    const mid = Math.round(steps / 2);
+    for (let t = 1; t < steps; t++) {
       const r = Math.round(p.r + ((q.r - p.r) * t) / steps), c = Math.round(p.c + ((q.c - p.c) * t) / steps);
-      s.set(at(r, c), `=$R$${b0 + i + 1}`, { numFmtCode: '0', align: 'center' });
+      // Only the middle cell writes the number; the others hide it and keep the color.
+      s.set(at(r, c), `=$R$${b0 + i + 1}`, { numFmtCode: t === mid ? '0' : HIDDEN, align: 'center', bold: t === mid });
     }
   });
-  s.conditional(`${at(d0, 2)}:${at(d0 + 6, 26)}`, forceScale);
+  NODES.forEach((xy, i) => {
+    const { r, c } = cellOf(xy), R = 9 + i;
+    s.set(at(r, c), i + 1, { align: 'center', bold: true, fill: '#3b4250', color: '#ffffff' });
+    s.set(at(r + 1, c), `=SI(Y($F${R}=1;$G${R}=1);"▲";SI(O($F${R}=1;$G${R}=1);"○";""))`, { align: 'center', color: '#8a8f98' });
+    s.set(at(r - 1, c), `=SI(O($D${R}<>0;$E${R}<>0);"↓";"")`, { align: 'center', bold: true, color: '#e8743b' });
+  });
+  const last = cellOf([12, 0]);
+  s.conditional(`${at(D.r, D.c)}:${at(last.r + 1, last.c + 1)}`, forceScale);
+  s.width(col(D.c), col(last.c + 1), D.size);
+  s.width('T', 'T', 28);
+  s.height(D.r + 1, last.r + 2, D.size);
   s.width('H', 'Q', 58);
   s.width('C', 'G', 70);
   return workbook('Puente reticulado', s);

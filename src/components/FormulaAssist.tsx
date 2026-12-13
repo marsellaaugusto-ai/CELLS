@@ -20,7 +20,7 @@ export function useFormulaAssist(input: RefObject<HTMLInputElement | null>, text
   const [pick, setPick] = useState(0);
   // Closed with Esc, until the text changes.
   const [closedAt, setClosedAt] = useState<string | null>(null);
-  const open = closedAt !== text && document.activeElement === input.current;
+  const open = closedAt !== text && !!input.current && input.current.ownerDocument.activeElement === input.current;
   const at = Math.min(caret, text.length);
   const word = open ? wordAt(text, at) : null;
   const list = word ? suggestions(word.word) : [];
@@ -60,8 +60,11 @@ export function useFormulaAssist(input: RefObject<HTMLInputElement | null>, text
   let popup: ReactNode = null;
   if (box && (list.length || call)) {
     // Under the input, or above it when the page ends.
-    const below = box.bottom + 220 < window.innerHeight;
-    const style = { left: Math.max(4, Math.min(box.left, window.innerWidth - 360)), ...(below ? { top: box.bottom + 4 } : { bottom: window.innerHeight - box.top + 4 }) };
+    // The input's own document: it may be in a panel's window apart.
+    const doc = input.current?.ownerDocument ?? document;
+    const win = doc.defaultView ?? window;
+    const below = box.bottom + 220 < win.innerHeight;
+    const style = { left: Math.max(4, Math.min(box.left, win.innerWidth - 360)), ...(below ? { top: box.bottom + 4 } : { bottom: win.innerHeight - box.top + 4 }) };
     popup = createPortal(
       list.length ? (
         <div className="fx-assist" style={style} role="listbox" aria-label="Funciones">
@@ -100,7 +103,7 @@ export function useFormulaAssist(input: RefObject<HTMLInputElement | null>, text
           {call!.info.help && <div className="fx-help">{call!.info.help}</div>}
         </div>
       ),
-      document.body,
+      doc.body,
     );
   }
   return { onKeyDown, onSelect: () => setCaret(input.current?.selectionStart ?? text.length), popup };

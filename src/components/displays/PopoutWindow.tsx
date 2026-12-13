@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { HostDoc, popoutKeys } from './hostDoc';
 
 // A panel shown in a window of its own: the window is opened empty, gets a copy of the app's
 // styles (and those that load later, with a lazy part of the app) and the theme, and React draws
@@ -28,6 +29,48 @@ function openWindow(name: string, title: string): Window | null {
   doc.body.replaceChildren();
   doc.body.className = 'popout-body';
   return w;
+}
+
+const TYPING = 'input, textarea, select, [contenteditable="true"], [contenteditable=""]';
+
+/**
+ * Keys pressed in a window apart: undo and redo act on the book, and the app's own shortcuts
+ * (Ctrl+K, Ctrl+P, Alt+C, Mayús+F3) reach the app as if pressed there. A key the panel already
+ * used, or one typed in a field, stays where it is.
+ */
+function forwardKeys(w: Window): () => void {
+  const step = () => popoutKeys.step?.();
+  const key = (e: KeyboardEvent) => {
+    step();
+    if (e.defaultPrevented) return;
+    // (instanceof Element fails across windows: each has its own.)
+    const t = e.target as Element | null;
+    const typing = !!t?.closest?.(TYPING);
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (mod && !e.altKey && !typing && (k === 'z' || k === 'y')) {
+      e.preventDefault();
+      if (k === 'y' || e.shiftKey) popoutKeys.redo?.();
+      else popoutKeys.undo?.();
+      return;
+    }
+    if (typing && !(mod && k === 'k')) return;
+    const copy = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true });
+    window.dispatchEvent(copy);
+    if (copy.defaultPrevented) {
+      e.preventDefault();
+      // What it opened (the command palette, the print screen) is in the app's window.
+      window.focus();
+    }
+  };
+  w.addEventListener('keydown', key);
+  w.addEventListener('pointerdown', step, true);
+  w.addEventListener('pointerup', step, true);
+  return () => {
+    w.removeEventListener('keydown', key);
+    w.removeEventListener('pointerdown', step, true);
+    w.removeEventListener('pointerup', step, true);
+  };
 }
 
 /** The theme and the app's size, as the main window has them now. */
@@ -73,6 +116,7 @@ export function PopoutWindow({ name, title, onClose, onBlocked, children }: {
       for (const m of list) for (const n of m.addedNodes) if (n instanceof HTMLStyleElement || (n instanceof HTMLLinkElement && n.rel === 'stylesheet')) w.document.head.appendChild(w.document.importNode(n, true));
     });
     heads.observe(document.head, { childList: true });
+    const unkeys = forwardKeys(w);
     const rootAttrs = new MutationObserver(() => copyRoot(w));
     rootAttrs.observe(document.documentElement, { attributes: true });
     let done = false;
@@ -90,6 +134,7 @@ export function PopoutWindow({ name, title, onClose, onBlocked, children }: {
       done = true;
       clearInterval(watch);
       heads.disconnect();
+      unkeys();
       rootAttrs.disconnect();
       window.removeEventListener('pagehide', leave);
       w.removeEventListener('pagehide', closed);
@@ -106,5 +151,5 @@ export function PopoutWindow({ name, title, onClose, onBlocked, children }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return host ? createPortal(children, host) : null;
+  return host ? createPortal(<HostDoc.Provider value={host.ownerDocument}>{children}</HostDoc.Provider>, host) : null;
 }
