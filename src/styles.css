@@ -740,29 +740,40 @@ body.filling, body.filling * { cursor: crosshair !important; user-select: none; 
 .move-outline { border-style: solid; background: rgba(74, 144, 226, 0.08); }
 body.moving, body.moving * { cursor: move !important; user-select: none; }
 
-/* Touch screens: two round handles at the selection's corners stretch it (a finger can't Shift + click). */
+/* Touch screens: two small drops whose point touches the corner they move stretch the selection (a finger can't
+   Shift + click); the fill handle is a see-through folded corner inside the bottom-right cell. Outside the outline
+   selects, inside it fills: their touch zones (the ::before boxes) never meet. */
 .sel-knob { display: none; }
 @media (pointer: coarse) {
   .sel-knob {
     display: block;
+    position: relative;
     z-index: 6;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: #4a90e2;
-    border: 3px solid var(--well);
+    width: 10px;
+    height: 10px;
+    background: radial-gradient(circle at 50% 50%, var(--well) 0 1.4px, #4a90e2 1.9px);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
     touch-action: none;
   }
-  .knob-start { justify-self: start; align-self: start; margin: -11px 0 0 -11px; }
-  .knob-end { justify-self: end; align-self: end; margin: 0 -11px -11px 0; }
-  /* With a finger the fill handle is a round "+" on the selection's outline, at the middle of its right side,
-     like the round handles at its corners: dragging it fills, the corner ones select. */
+  .sel-knob::before { content: ''; position: absolute; }
+  .knob-start { justify-self: start; align-self: start; margin: -10px 0 0 -10px; border-radius: 50% 50% 0 50%; }
+  .knob-start::before { inset: -10px 0 0 -10px; }
+  /* At column A or row 1 there's no room outside (the headers): the drop goes inside its corner. */
+  .knob-start.knob-inside { margin: 2px 0 0 2px; border-radius: 0 50% 50% 50%; }
+  .knob-start.knob-inside::before { inset: 0 -6px -6px 0; }
+  .knob-end { justify-self: end; align-self: end; margin: 0 -10px -10px 0; border-radius: 0 50% 50% 50%; }
+  .knob-end::before { inset: 1px -10px -10px 1px; }
   .fill-handle {
-    z-index: 7; width: 24px; height: 24px; align-self: center; margin: 0 -12px 0 0; border-radius: 50%; border-width: 3px;
-    display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow);
+    position: relative; z-index: 7; width: 16px; height: 16px; margin: 0 2px 2px 0;
+    background: none; border: 0; border-radius: 0;
   }
-  .fill-handle span { display: block; color: #fff; font-size: 17px; font-weight: 700; line-height: 1; margin-top: -1px; }
-  .fill-options { margin: 0 -40px -30px 0; width: 30px; height: 26px; }
+  .fill-handle::before {
+    content: ''; position: absolute; right: 0; bottom: 0; width: 11px; height: 11px;
+    background: rgba(74, 144, 226, 0.55); clip-path: polygon(100% 0, 100% 100%, 0 100%); border-bottom-right-radius: 2px;
+  }
+  .fill-handle span { display: block; position: absolute; right: 0; bottom: 0; width: 7px; text-align: center; color: #fff; font-size: 9px; font-weight: 700; line-height: 7px; }
+  /* After a fill, its options hang from the bottom edge, left of the corner drop. */
+  .fill-options { margin: 0 14px -22px 0; width: 28px; height: 20px; border-radius: 0 0 7px 7px; border-top: 0; }
 }
 
 /* A matrix that spilled from one formula (Excel 365's dynamic arrays): outlined while selected. */

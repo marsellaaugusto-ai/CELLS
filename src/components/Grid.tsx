@@ -1093,7 +1093,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
           (['start', 'end'] as const).map((which) => (
             <div
               key={which}
-              className={`sel-knob knob-${which}`}
+              className={`sel-knob knob-${which}${which === 'start' && (rect.r0 === 0 || rect.c0 === 0) ? ' knob-inside' : ''}`}
               aria-hidden="true"
               style={{ gridRow: (which === 'start' ? rect.r0 : rect.r1) + rowOffset, gridColumn: (which === 'start' ? rect.c0 : rect.c1) + colOffset }}
               onPointerDown={(e) => {
@@ -1120,8 +1120,8 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
             role="button"
             aria-label="Rellenar: arrastrá para copiar a las celdas de al lado; doble clic rellena hasta el final de los datos"
             title="Arrastrá para rellenar (copia las fórmulas, cada una ajustada a su lugar, y sigue las series de números) · doble clic: hasta el final de los datos de al lado"
-            // Over the whole selection's height: at its corner with a mouse, at the middle of its right side with a finger.
-            style={{ gridRow: `${rect.r0 + rowOffset} / ${rect.r1 + rowOffset + 1}`, gridColumn: rect.c1 + colOffset }}
+            // At the selection's bottom-right corner: a small square with a mouse, a folded corner inside it with a finger.
+            style={{ gridRow: rect.r1 + rowOffset, gridColumn: rect.c1 + colOffset }}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();

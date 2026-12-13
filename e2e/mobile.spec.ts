@@ -36,7 +36,7 @@ test('on a phone, the round handles stretch the selection with a finger', async 
   expect(problems).toEqual([]);
 });
 
-test('on a phone, the "+" at the middle of the right side fills; the round handles still select', async ({ page, context }) => {
+test('on a phone, the folded "+" inside the corner fills; the drops outside the corners still select', async ({ page, context }) => {
   const problems = await openApp(page);
   await newBook(page);
   await page.locator('[data-key="A1"]').tap();
@@ -47,11 +47,17 @@ test('on a phone, the "+" at the middle of the right side fills; the round handl
   await page.locator('[data-key="A1"]').tap();
   const plus = page.locator('.fill-handle');
   await expect(plus).toBeVisible();
-  // At the middle of the cell's right side, apart from the corner handle.
+  // Inside the cell's bottom-right corner; the end drop just outside it, the start drop inside A1's top-left corner.
   const p = (await plus.boundingBox())!, a = (await page.locator('[data-key="A1"]').boundingBox())!, k = (await page.locator('.knob-end').boundingBox())!;
-  expect(Math.abs(p.y + p.height / 2 - (a.y + a.height / 2))).toBeLessThan(3);
-  expect(Math.abs(p.x + p.width / 2 - (a.x + a.width))).toBeLessThan(3);
-  expect(k.y + k.height / 2).toBeGreaterThan(p.y + p.height / 2 + 8);
+  const s = (await page.locator('.knob-start').boundingBox())!;
+  expect(p.x + p.width).toBeLessThanOrEqual(a.x + a.width + 0.5);
+  expect(p.y + p.height).toBeLessThanOrEqual(a.y + a.height + 0.5);
+  expect(p.x + p.width).toBeGreaterThan(a.x + a.width - 6);
+  expect(k.x).toBeGreaterThanOrEqual(a.x + a.width - 0.5);
+  expect(k.y).toBeGreaterThanOrEqual(a.y + a.height - 0.5);
+  expect(k.width).toBeLessThan(12);
+  expect(s.x).toBeGreaterThanOrEqual(a.x);
+  expect(s.y).toBeGreaterThanOrEqual(a.y);
   const d = (await page.locator('[data-key="A3"]').boundingBox())!;
   const cdp = await context.newCDPSession(page);
   const at = (t: number) => ({ x: p.x + p.width / 2 + (d.x + 10 - p.x - p.width / 2) * t, y: p.y + p.height / 2 + (d.y + d.height / 2 - p.y - p.height / 2) * t });
