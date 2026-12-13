@@ -1502,6 +1502,8 @@ export default function App() {
                 wb={wb}
                 program={wb.programs?.find((x) => x.id === programId)}
                 edit={edit}
+                theme={theme}
+                lines={eqLines}
                 onCreate={() => {
                   const prog = programFrom(PROGRAM_TEMPLATES.find((t) => t.id === 'collatz')!, wb.programs ?? []);
                   edit({ type: 'program', id: prog.id, update: () => prog });

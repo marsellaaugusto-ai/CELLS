@@ -34,6 +34,8 @@ export interface InputNode extends NodeBase {
 export interface ValueNode extends NodeBase {
   kind: 'value';
   formula: string;
+  /** What it is ("divisor"), shown on its chip next to the value. */
+  label?: string;
 }
 
 /** Any sheet formula; its variables (n, x, z…) are its inputs. */
@@ -83,13 +85,23 @@ export interface EachNode extends NodeBase {
   label?: string;
 }
 
+/**
+ * Alto: inside an Iterar frame, a condition read with the values of each round, before it runs;
+ * when it holds the frame stops there (the current values are the final ones).
+ */
+export interface StopNode extends NodeBase {
+  kind: 'stop';
+  formula: string;
+  label?: string;
+}
+
 /** A result of the program; the first one is what the function gives unless another is asked for. */
 export interface OutputNode extends NodeBase {
   kind: 'output';
   name: string;
 }
 
-export type ProgramNode = InputNode | ValueNode | FormulaNode | CasesNode | IterateNode | EachNode | OutputNode;
+export type ProgramNode = InputNode | ValueNode | FormulaNode | CasesNode | StopNode | IterateNode | EachNode | OutputNode;
 export type FrameNode = IterateNode | EachNode;
 export type NodeKind = ProgramNode['kind'];
 

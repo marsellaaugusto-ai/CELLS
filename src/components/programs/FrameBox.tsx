@@ -31,7 +31,7 @@ export function FrameBox(p: NodeViewProps & { size: { w: number; h: number }; st
         p.select();
       }}
     >
-      <NodeHead title={KIND_NAME[n.kind]} sub={n.label} onDrag={p.startDrag} remove={p.remove} duplicate={p.duplicate} />
+      <NodeHead title={KIND_NAME[n.kind]} sub={n.label} rename={(v) => p.change({ label: v || undefined } as Partial<ProgramNode>)} onDrag={p.startDrag} remove={p.remove} duplicate={p.duplicate} />
       <div className={`pg-frame-settings pg-settings-${n.kind}`} style={{ height: FRAME_HEAD - 36 }}>
         {n.kind === 'iterate' ? (
           <>
@@ -86,10 +86,6 @@ export function FrameBox(p: NodeViewProps & { size: { w: number; h: number }; st
             </label>
           </>
         )}
-        <label className="pg-mini">
-          <span>nombre</span>
-          <Field label="Nombre del marco" value={n.label ?? ''} mono={false} onSave={(v) => p.change({ label: v.trim() || undefined } as Partial<ProgramNode>)} />
-        </label>
       </div>
       <div className="pg-frame-foot">
         {p.round && <b>{p.round}</b>}
@@ -102,7 +98,7 @@ export function FrameBox(p: NodeViewProps & { size: { w: number; h: number }; st
 }
 
 /** A frame's ports, in front of the wires. */
-export function FramePorts(p: Pick<NodeViewProps, 'node' | 'at' | 'valueOf' | 'wired' | 'startWire'>) {
+export function FramePorts(p: Pick<NodeViewProps, 'node' | 'at' | 'valueOf' | 'wired' | 'startWire'> & { tint?: string }) {
   const n = p.node;
   const dx = p.at.x - n.x, dy = p.at.y - n.y;
   return (
@@ -113,6 +109,8 @@ export function FramePorts(p: Pick<NodeViewProps, 'node' | 'at' | 'valueOf' | 'w
           node={n.id}
           id={port.id}
           label={port.label}
+          sub={port.sub}
+          color={spot.dir === 'out' ? p.tint : undefined}
           spot={{ ...spot, x: spot.x + dx, y: spot.y + dy }}
           origin={p.at}
           wired={p.wired(n.id, port.id)}

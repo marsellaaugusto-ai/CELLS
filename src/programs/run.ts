@@ -230,6 +230,11 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
           env.vals.set(`${n.id}:out`, v);
           break;
         }
+        case 'stop': {
+          const vars = nodeVars(n);
+          env.vals.set(`${n.id}:out`, run(n, n.formula, vars, bindingsOf(n, vars, env)));
+          break;
+        }
         case 'output':
           env.vals.set(`${n.id}:in`, inputOf(n, 'in', env));
           break;
@@ -276,9 +281,29 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
       message = `el valor inicial es ${(failed as { error: string }).error}`;
     }
     const max = Math.max(0, Math.min(1_000_000, Math.floor(f.max || 0)));
+    // Alto nodes read this round's values: the round's nodes run first, and the frame stops
+    // before taking their new values.
+    const stops = program.nodes.filter((n) => n.kind === 'stop' && n.parent === f.id);
     while (!failed) {
       f.states.forEach((s, i) => inner.vals.set(`${f.id}:cur:${s}`, cur[i]));
       inner.vals.set(`${f.id}:cur:k`, k);
+      let ran = false;
+      if (stops.length) {
+        runScope(f.id, inner, chosen);
+        ran = true;
+        const said = stops.map((n) => inner.vals.get(`${n.id}:out`) ?? null);
+        const bad = said.find((v) => v !== null && !isMatrix(v) && isError(v));
+        if (bad) {
+          failed = bad as Value;
+          reason = 'error';
+          message = `el Alto da ${(bad as { error: string }).error}`;
+          break;
+        }
+        if (said.some((v) => v !== null && truthy(v))) {
+          reason = 'condition';
+          break;
+        }
+      }
       if (f.stop.trim()) {
         const s = byName(f.stop, inner);
         if (!isMatrix(s) && isError(s)) {
@@ -310,7 +335,7 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
         reason = 'time';
         break;
       }
-      runScope(f.id, inner, chosen);
+      if (!ran) runScope(f.id, inner, chosen);
       const next = f.states.map((s) => inputOf(f, `next:${s}`, inner));
       f.states.forEach((s, i) => inner.vals.set(`${f.id}:next:${s}`, next[i]));
       record(t, inner, chosen);

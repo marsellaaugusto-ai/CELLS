@@ -7,7 +7,11 @@ import { runProgram } from '../../programs/run';
 import { analyze } from '../../programs/structure';
 import { sampleValues } from '../../programs/sample';
 import { addNode, bounds, freeSpot, connect, deleteNode, descendants, disconnect, duplicateNode, insertStep, isInside, moveNode, newNode, resizeFrame, updateNode } from '../../programs/edit';
-import { frameMin, portSpot, wirePath } from '../../programs/layout';
+import { frameMin, loopPath, nodeWidth, portSpot, wirePath } from '../../programs/layout';
+import { varTex } from '../../programs/tex';
+import { MathTex } from '../MathTex';
+import { wireColors } from './wireColors';
+import type { LineOptions } from '../../equations/lines';
 import { isFrame, type FrameNode, type NodeKind, type Program, type ProgramNode } from '../../programs/types';
 import { ZoomControl } from '../Zoom';
 import { readPref, writePref } from '../../storage/prefs';
@@ -16,12 +20,13 @@ import { FrameBox, FramePorts } from './FrameBox';
 import type { WireStart } from './PortDot';
 import { Recorrer, type Scrub } from './Recorrer';
 
-const ADD: NodeKind[] = ['input', 'value', 'formula', 'cases', 'iterate', 'each', 'output'];
+const ADD: NodeKind[] = ['input', 'value', 'formula', 'cases', 'stop', 'iterate', 'each', 'output'];
 const ADD_HELP: Record<NodeKind, string> = {
   input: 'Un argumento de la función: =PROGRAMA(A1) le da el valor de A1',
   value: 'Un valor fijo: 2, 1+2i, {1;2;3}',
   formula: 'Cualquier fórmula de la hoja; sus variables (n, x, z…) son sus entradas',
   cases: 'Elige una fórmula según la primera condición que se cumple',
+  stop: 'Corta las vueltas de un Iterar cuando su condición se cumple, antes de la vuelta',
   iterate: 'Repite lo que tiene adentro: cada vuelta, el valor nuevo pasa a ser el actual',
   each: 'Hace lo de adentro una vez por cada elemento de una lista',
   output: 'Un resultado del programa',
@@ -33,7 +38,16 @@ type Drag =
   | { kind: 'wire'; start: WireStart; x: number; y: number };
 
 /** Programas: the program drawn as nodes and wires, tried with its sample values as it is edited. */
-export function ProgramEditor({ wb, program, edit, onCreate }: { wb: Workbook; program: Program | undefined; edit(e: Edit): void; onCreate(): void }) {
+export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', lines }: {
+  wb: Workbook;
+  program: Program | undefined;
+  edit(e: Edit): void;
+  onCreate(): void;
+  /** Wire colors have a light and a dark version, as in the Ecuación diagram. */
+  theme?: 'light' | 'dark';
+  /** Line types for each color, shared with the Ecuación diagram. */
+  lines?: LineOptions;
+}) {
   const [zoom, setZoomState] = useState(() => readPref<number>('cells:pgZoom', 1));
   const setZoom = (z: number) => {
     setZoomState(z);
@@ -213,8 +227,11 @@ export function ProgramEditor({ wb, program, edit, onCreate }: { wb: Workbook; p
   const plain = viewNodes.filter((n) => !isFrame(n));
   const byId = new Map(viewNodes.map((n) => [n.id, n]));
 
+  const colors = wireColors(program, theme, lines);
   const nodeProps = (n: ProgramNode) => ({
     node: program.nodes.find((m) => m.id === n.id)!,
+    program,
+    tint: colors.tint.get(n.id),
     at: { x: n.x, y: n.y },
     valueOf,
     wired,
@@ -229,6 +246,22 @@ export function ProgramEditor({ wb, program, edit, onCreate }: { wb: Workbook; p
     startWire: (s: WireStart) => startWire(s),
   });
 
+  // The lanes, as in the sketch: the data on the left (top-level Entrada and Valor), what the
+  // program does in the middle, the results on the right (Salida). Drawn only when they don't overlap.
+  const lanes = (() => {
+    const top = viewNodes.filter((n) => !n.parent);
+    const data = top.filter((n) => n.kind === 'input' || n.kind === 'value');
+    const outs = top.filter((n) => n.kind === 'output');
+    const middle = top.filter((n) => n.kind !== 'input' && n.kind !== 'value' && n.kind !== 'output');
+    if (!middle.length) return null;
+    const midL = Math.min(...middle.map((n) => n.x)), midR = Math.max(...middle.map((n) => n.x + nodeWidth(n)));
+    const dataR = data.length ? Math.max(...data.map((n) => n.x + nodeWidth(n))) : undefined;
+    const outL = outs.length ? Math.min(...outs.map((n) => n.x)) : undefined;
+    return {
+      data: dataR !== undefined && dataR + 16 < midL ? Math.round((dataR + midL) / 2) : undefined,
+      results: outL !== undefined && midR + 16 < outL ? Math.round((midR + outL) / 2) : undefined,
+    };
+  })();
   const iterFrames = program.nodes.filter((n): n is FrameNode => isFrame(n) && run.frames.has(n.id));
   return (
     <div className="pg-editor" tabIndex={-1}>
@@ -284,23 +317,62 @@ export function ProgramEditor({ wb, program, edit, onCreate }: { wb: Workbook; p
                 const s = portSpot(from, w.from.port, 'from'), t = portSpot(to, w.to.port, 'to');
                 if (!s || !t) return null;
                 const d = wirePath(s, t);
+                // The line stops short of the dot, so its arrow points at it.
+                const shown = wirePath(s, { x: t.x - (t.x - s.x > 30 ? 12 : 0), y: t.y });
                 const back = w.to.port.startsWith('next:');
+                const c = colors.tint.get(w.from.node);
+                const style = c ? { stroke: c, strokeDasharray: colors.dash.get(w.from.node) || undefined } : undefined;
                 return (
                   <g key={w.id} className={`pg-wire${back ? ' pg-wire-back' : ''}${selected.wire === w.id ? ' pg-selected' : ''}`}>
                     <path d={d} className="pg-wire-hit" onPointerDown={(e) => { e.stopPropagation(); setSelected({ wire: w.id }); }} />
-                    <path d={d} className="pg-wire-line" />
+                    <path d={shown} className="pg-wire-line" style={style} markerEnd={c ? `url(#${colors.marker(c)})` : undefined} />
                   </g>
                 );
               })}
+              {frames.filter((f) => f.kind === 'iterate').flatMap((f) =>
+                f.kind === 'iterate'
+                  ? f.states.map((s) => {
+                      const d = loopPath(f, s);
+                      return d && <path key={`loop-${f.id}-${s}`} d={d} className="pg-loop" markerEnd="url(#pg-arrow-loop)" />;
+                    })
+                  : [],
+              )}
+              {lanes && (
+                <g className="pg-lanes">
+                  {lanes.data !== undefined && <line x1={lanes.data} x2={lanes.data} y1={8} y2={size.h - 8} />}
+                  {lanes.results !== undefined && <line x1={lanes.results} x2={lanes.results} y1={8} y2={size.h - 8} />}
+                </g>
+              )}
+              <defs>
+                {colors.used.map((c) => (
+                  <marker key={c} id={colors.marker(c)} viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+                    <path d="M0 0 L10 5 L0 10 z" style={{ fill: c }} />
+                  </marker>
+                ))}
+                <marker id="pg-arrow-loop" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse">
+                  <path d="M0 0 L10 5 L0 10 z" className="pg-loop-head" />
+                </marker>
+              </defs>
               {drag?.kind === 'wire' && (
                 <path className="pg-wire-draft" d={drag.start.dir === 'out' ? wirePath(drag.start, drag) : wirePath(drag, drag.start)} />
               )}
             </svg>
+            {lanes?.data !== undefined && <span className="pg-lane-label" style={{ left: lanes.data - 60, top: 6 }}>Datos</span>}
+            {lanes?.results !== undefined && <span className="pg-lane-label pg-lane-results" style={{ left: lanes.results + 8, top: 6 }}>Resultados</span>}
+            {frames.flatMap((f) =>
+              f.kind === 'iterate'
+                ? f.states.map((s) => (
+                    <span key={`ll-${f.id}-${s}`} className="pg-loop-label" style={{ left: f.x + f.w / 2, top: f.y - 11 }} title="Lo que pasa de una vuelta a la siguiente">
+                      siguiente vuelta: <MathTex tex={`${varTex(s, 'k')} \\leftarrow ${varTex(s, 'k+1')}`} display={false} className="pg-inline-tex" />
+                    </span>
+                  ))
+                : [],
+            )}
             {plain.map((n) => (
               <NodeCard key={n.id} {...nodeProps(n)} />
             ))}
             {framesByDepth.map((f) => (
-              <FramePorts key={`ports-${f.id}`} node={f} at={{ x: f.x, y: f.y }} valueOf={valueOf} wired={wired} startWire={startWire} />
+              <FramePorts key={`ports-${f.id}`} node={f} at={{ x: f.x, y: f.y }} valueOf={valueOf} wired={wired} startWire={startWire} tint={colors.tint.get(f.id)} />
             ))}
           </div>
         </div>

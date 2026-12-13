@@ -1596,7 +1596,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-problems { margin: 0; padding: 4px 10px 8px 24px; color: var(--bad); font-size: 11px; }
 .pg-cases { display: flex; flex-direction: column; gap: 3px; }
 .pg-case { display: grid; grid-template-columns: 34px 1fr 12px 1fr 24px; align-items: center; gap: 4px; border-radius: 6px; padding: 1px 2px; }
-.pg-case:last-of-type { grid-template-columns: 34px 1fr; }
 .pg-case-word { color: var(--muted); font-size: 11px; text-align: center; }
 .pg-chosen { background: var(--mode-tint); box-shadow: inset 3px 0 0 var(--mode); }
 .pg-add-case { align-self: flex-start; border: 0; background: none; color: var(--muted); font-size: 12px; padding: 2px 4px; }
@@ -1624,6 +1623,67 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
   background: linear-gradient(135deg, transparent 50%, var(--mode) 50%); border-bottom-right-radius: 12px; opacity: 0.7;
 }
 .pg-frame-ports { position: absolute; width: 0; height: 0; }
+.pg-wire.pg-selected .pg-wire-line { stroke: var(--accent) !important; }
+.pg-dot { --pg-tint: var(--mode); border-color: var(--pg-tint); }
+.pg-dot-wired { background: var(--pg-tint); }
+/* Entrada, Valor and Salida as chips: symbol, name and value on one line, one port on a side. */
+.pg-chip {
+  height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; border-radius: 20px;
+  cursor: grab; touch-action: none; user-select: none;
+}
+.pg-chip .field { min-height: 26px; font-size: 12px; padding: 0 6px; }
+.pg-chip-sym { width: 52px; flex: 0 0 auto; font-style: italic; }
+.pg-chip-name { flex: 1 1 auto; min-width: 0; width: auto; }
+.pg-chip-val { width: 64px; flex: 0 0 auto; }
+.pg-node-output .pg-chip-name { flex: 0 1 90px; }
+.pg-node-output .pg-result { flex: 1; min-width: 0; }
+.pg-chip-word { color: var(--muted); font-size: 11px; flex: 1; }
+.pg-chip-tex { flex: 0 0 auto; font-size: 15px; padding: 0 2px; }
+.pg-chip-tools { display: none; }
+.pg-chip.pg-selected .pg-chip-tools { display: inline-flex; position: absolute; right: 8px; top: -26px; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.pg-chip-problem { position: absolute; left: 12px; top: 42px; margin: 0; color: var(--bad); font-size: 11px; white-space: nowrap; }
+/* Formulas written as math; a click opens the field. */
+.pg-math {
+  display: block; width: 100%; min-height: 30px; border: 1px solid transparent; border-radius: 6px; background: transparent;
+  color: var(--text); font-size: 15px; text-align: left; padding: 2px 6px; cursor: text; overflow-x: auto; overflow-y: hidden;
+}
+.pg-math:hover { border-color: var(--line); background: var(--input); }
+.pg-formula { display: flex; align-items: center; gap: 6px; }
+.pg-formula .pg-math { flex: 1; }
+.pg-node-stop { border-color: var(--bad); box-shadow: inset 4px 0 0 var(--bad), var(--shadow); }
+.pg-node-stop .pg-kind { color: var(--bad); }
+.pg-stop-said { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.pg-stop-yes { color: var(--bad); font-weight: 700; }
+.pg-name { cursor: text; font-family: inherit; }
+.pg-unnamed { font-style: italic; opacity: 0.7; }
+.pg-head .pg-head-field { min-height: 22px; font-size: 12px; padding: 0 6px; flex: 1; min-width: 0; }
+/* Por tramos: the result, a brace, a row per case. */
+.pg-cases { flex-direction: row; align-items: stretch; gap: 2px; }
+.pg-cases-lhs { align-self: center; font-size: 15px; white-space: nowrap; }
+.pg-brace { width: 12px; flex: 0 0 12px; overflow: visible; }
+.pg-brace path { fill: none; stroke: var(--text); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.pg-case-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pg-cases .pg-case { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 24px; }
+.pg-cases .pg-case-else { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 24px; }
+.pg-case .pg-math { font-size: 14px; min-height: 28px; }
+.pg-port-tex { font-size: 13px; color: var(--text); }
+.pg-port-label .pg-port-tex { display: inline-block; }
+/* The round of an Iterar drawn over its border, with what passes from one round to the next. */
+.pg-loop { fill: none; stroke: var(--mode); stroke-width: 3.2; stroke-linecap: round; }
+.pg-frame-iterate { border-color: color-mix(in srgb, var(--mode) 45%, transparent); }
+.pg-loop-head { fill: var(--mode); }
+.pg-loop-label {
+  position: absolute; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; height: 22px;
+  padding: 0 10px; border-radius: 11px; border: 1.5px solid var(--mode); background: var(--card); color: var(--muted);
+  font-size: 11px; white-space: nowrap; pointer-events: none; z-index: 1;
+}
+.pg-inline-tex { display: inline-block; color: var(--text); font-size: 13px; }
+.pg-lanes line { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 2 6; stroke-linecap: round; }
+.pg-lane-label {
+  position: absolute; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+  width: 52px; text-align: right; pointer-events: none;
+}
+.pg-lane-results { text-align: left; width: auto; }
 .pg-port-inner .pg-dot { border-style: solid; background: var(--mode-tint); }
 .pg-port-inner.pg-port-out .pg-port-label { color: var(--text); }
 
@@ -1651,3 +1711,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .pg-help { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 .pg-help code { font-family: var(--mono); }
+.pg-node.pg-chip { box-shadow: var(--shadow); }
+.pg-node.pg-chip.pg-node-input { border-color: color-mix(in srgb, var(--mode) 55%, var(--line)); }
+.pg-node.pg-chip.pg-node-output { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }

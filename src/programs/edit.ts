@@ -19,7 +19,9 @@ export function newNode(kind: NodeKind, x: number, y: number, program: Program):
     case 'input':
       return { id, kind, x, y, name: free('x'), sample: '1' };
     case 'value':
-      return { id, kind, x, y, formula: '1' };
+      return { id, kind, x, y, formula: '1', label: 'valor' };
+    case 'stop':
+      return { id, kind, x, y, formula: 'x=1', label: 'alto' };
     case 'formula':
       return { id, kind, x, y, formula: 'x*2' };
     case 'cases':

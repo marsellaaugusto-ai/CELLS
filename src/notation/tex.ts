@@ -20,6 +20,8 @@ export interface TexWriter {
    * Return null to let the default writing take over. `go` writes any sub-formula.
    */
   fn?(n: FnNode, go: (n: Node) => string): string | null;
+  /** How to write a bare name (a program's variable, for example); null for the default. */
+  name?(name: string): string | null;
 }
 
 const ENGLISH_TO_SPANISH = Object.fromEntries(Object.entries(SPANISH_FUNCTIONS).reverse().map(([es, en]) => [en, es]));
@@ -50,7 +52,7 @@ export function formulaTex(tree: Node, w: TexWriter): string {
       case 'bool': return n.v ? '\\text{VERDADERO}' : '\\text{FALSO}';
       case 'err': return `\\text{${n.v}}`;
       case 'ext': return `\\text{${n.text.replace(/[\\{}$#%&_^~]/g, '')}}`;
-      case 'name': return `\\mathrm{${n.name.replace(/_/g, '\\_')}}`;
+      case 'name': return w.name?.(n.name) ?? `\\mathrm{${n.name.replace(/_/g, '\\_')}}`;
       case 'ref': return w.ref(n);
       case 'range': return w.range(n);
       case 'par': return `\\left(${go(n.a)}\\right)`;

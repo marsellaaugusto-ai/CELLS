@@ -1,5 +1,7 @@
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { PortSpot } from '../../programs/layout';
+import { varTex } from '../../programs/tex';
+import { MathTex } from '../MathTex';
 
 /** Starting or ending a wire: the editor listens to these on every port. */
 export interface WireStart {
@@ -18,8 +20,10 @@ export function PortDot({
   node,
   id,
   label,
+  sub,
   spot,
   origin,
+  color,
   value,
   wired,
   onStart,
@@ -27,8 +31,12 @@ export function PortDot({
   node: string;
   id: string;
   label: string;
+  /** A subscript, written as math: n with k is nₖ. */
+  sub?: string;
   spot: PortSpot;
   origin: { x: number; y: number };
+  /** The color of the wires that leave it (outputs). */
+  color?: string;
   value?: string;
   wired: boolean;
   onStart(s: WireStart, e: ReactPointerEvent): void;
@@ -45,10 +53,11 @@ export function PortDot({
       <button
         type="button"
         className={`pg-dot${wired ? ' pg-dot-wired' : ''}`}
+        style={color ? ({ '--pg-tint': color } as CSSProperties) : undefined}
         data-pg-node={node}
         data-pg-port={id}
         data-pg-dir={spot.dir}
-        aria-label={`${spot.dir === 'in' ? 'Entrada' : 'Salida'} ${label}: arrastrá para conectar`}
+        aria-label={`${spot.dir === 'in' ? 'Entrada' : 'Salida'} ${label}${sub ? ` ${sub}` : ''}: arrastrá para conectar`}
         title={spot.dir === 'in' ? `${label}: arrastrá desde una salida hasta acá` : `${label}: arrastrá hasta una entrada`}
         onPointerDown={(e) => {
           e.stopPropagation();
@@ -57,7 +66,7 @@ export function PortDot({
         }}
       />
       <span className="pg-port-label">
-        {label}
+        {sub ? <MathTex tex={varTex(label, sub)} display={false} className="pg-port-tex" /> : label}
         {value !== undefined && value !== '' && <b className="pg-port-value">{value}</b>}
       </span>
     </div>

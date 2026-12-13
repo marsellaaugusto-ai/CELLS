@@ -95,7 +95,7 @@ describe('programas', () => {
 
   it('Collatz por divisibilidad: el divisor es un nodo', () => {
     const p = make('collatz');
-    const set = (label: string, formula: string) => (q: Program): Program => ({ ...q, nodes: q.nodes.map((n) => (n.kind === 'formula' && n.label === label ? { ...n, formula } : n)) });
+    const set = (label: string, formula: string) => (q: Program): Program => ({ ...q, nodes: q.nodes.map((n) => (n.kind === 'value' && n.label === label ? { ...n, formula } : n)) });
     // n/3 si es múltiplo de 3; si no, 2n+1 … no siempre llega: Iterar dice por qué paró.
     const q = set('sumando', '-1')(set('multiplicador', '2')(set('divisor', '3')(p)));
     const r = run(q, [9]);
@@ -112,6 +112,24 @@ describe('programas', () => {
     expect(h[0]).toBe('7+4i');
     expect(h[1]).toBe('8+4i');
     expect(h[2]).toBe('6-2i');
+  });
+
+  it('el Alto corta antes de la vuelta: desde 1, 0 pasos', () => {
+    const r = run(make('collatz'), [1]);
+    expect(out(r, 'pasos')).toBe(0);
+    expect(out(r, 'motivo')).toBe('condición cumplida');
+  });
+
+  it('un Alto fuera de un Iterar es un problema', () => {
+    const p = make('collatz');
+    const q: Program = { ...p, nodes: p.nodes.map((n) => (n.kind === 'stop' ? { ...n, parent: undefined } : n)) };
+    expect(analyze(q).problems.map((x) => x.message).join()).toMatch(/Alto va dentro de un marco Iterar/);
+  });
+
+  it('el Alto que da error para con el motivo', () => {
+    const p = make('collatz');
+    const q: Program = { ...p, nodes: p.nodes.map((n) => (n.kind === 'stop' ? { ...n, formula: '1/0=1' } : n)) };
+    expect(String(out(run(q, [7]), 'motivo'))).toMatch(/Alto/);
   });
 
   it('enteros enormes: avisa en vez de seguir con números falsos', () => {

@@ -86,6 +86,9 @@ function build(program: Program): Analysis {
     valid.push({ w, from, to });
   }
   for (const msg of new Set(badWires.values())) problems.push({ message: msg });
+  for (const n of program.nodes)
+    if (n.kind === 'stop' && byId.get(scopeOf(n))?.kind !== 'iterate')
+      problems.push({ node: n.id, message: 'Un Alto va dentro de un marco Iterar: corta sus vueltas' });
 
   // Running order per scope (Kahn), from the wires seen at that scope's level.
   const scopes = new Map<string, ProgramNode[]>();

@@ -8,6 +8,8 @@ import type { ProgramNode } from './types';
 export interface Port {
   id: string;
   label: string;
+  /** An index written small after the label: n with k is nₖ (a state in a round). */
+  sub?: string;
 }
 
 export interface NodePorts {
@@ -62,6 +64,7 @@ export function formulasOf(n: ProgramNode): string[] {
   switch (n.kind) {
     case 'value':
     case 'formula':
+    case 'stop':
       return [n.formula];
     case 'cases':
       return [...n.cases.flatMap((c) => [c.when, c.then]), n.otherwise];
@@ -72,7 +75,7 @@ export function formulasOf(n: ProgramNode): string[] {
 
 /** The variables a formula or Por tramos node reads: one input port each. */
 export function nodeVars(n: ProgramNode): string[] {
-  if (n.kind !== 'formula' && n.kind !== 'cases') return [];
+  if (n.kind !== 'formula' && n.kind !== 'cases' && n.kind !== 'stop') return [];
   const seen = new Map<string, string>();
   for (const f of formulasOf(n)) for (const v of formulaVars(f).vars) if (!seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
   return [...seen.values()];
@@ -89,19 +92,23 @@ export function portsOf(n: ProgramNode): NodePorts {
     case 'formula':
     case 'cases':
       return { ins: nodeVars(n).map((v) => ({ id: v, label: v })), outs: [{ id: 'out', label: '' }] };
+    case 'stop':
+      return { ins: nodeVars(n).map((v) => ({ id: v, label: v })), outs: [] };
     case 'output':
       return { ins: [{ id: 'in', label: '' }], outs: [] };
     case 'iterate':
       return {
-        ins: n.states.map((s) => ({ id: `in:${s}`, label: `${s}₀` })),
+        // A state's start comes in where its current value goes out (n₀ → nₖ), and its new value
+        // comes in where its final one goes out (nₖ₊₁ → n final): one row each, as a loop drawn round.
+        ins: n.states.map((s) => ({ id: `in:${s}`, label: '' })),
         outs: [
           ...n.states.map((s) => ({ id: `out:${s}`, label: `${s} final` })),
           ...n.states.map((s) => ({ id: `hist:${s}`, label: `historial ${s}` })),
           { id: ITER_OUTS.steps, label: 'pasos' },
           { id: ITER_OUTS.reason, label: 'motivo' },
         ],
-        innerOuts: [...n.states.map((s) => ({ id: `cur:${s}`, label: s })), { id: 'cur:k', label: 'k' }],
-        innerIns: n.states.map((s) => ({ id: `next:${s}`, label: `${s} nuevo` })),
+        innerOuts: [...n.states.map((s) => ({ id: `cur:${s}`, label: s, sub: 'k' })), { id: 'cur:k', label: 'k' }],
+        innerIns: n.states.map((s) => ({ id: `next:${s}`, label: s, sub: 'k+1' })),
       };
     case 'each':
       return {

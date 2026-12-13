@@ -39,11 +39,13 @@ test('un programa con nodos se usa en la hoja como una función', async ({ page 
   await expect(page.locator('.pg-round')).toHaveText('vuelta 1 de 16');
   await page.getByRole('button', { name: 'Vuelta siguiente' }).click();
   await expect(page.locator('.pg-round')).toHaveText('vuelta 2 de 16');
-  await expect(editor.locator('.pg-case.pg-chosen input').first()).toHaveValue('divide');
+  // n₂ = 22 is divisible by 2: the first case is the one taken.
+  await expect(editor.locator('.pg-case').first()).toHaveClass(/pg-chosen/);
   await page.getByRole('button', { name: 'Ver el final' }).click();
 
   // Changing a node changes the sheet: with the sumando at −1, 3n−1 falls into a cycle instead of reaching 1.
-  const sumando = editor.locator('.pg-node', { hasText: 'sumando' }).getByLabel('Fórmula', { exact: true });
+  const sumando = editor.locator('.pg-node-value').nth(2).getByLabel('Valor', { exact: true });
+  await expect(editor.locator('.pg-node-value').nth(2).getByLabel('Nombre del valor')).toHaveValue('sumando');
   await sumando.fill('-1');
   await sumando.press('Enter');
   await type(page, 'E1', '=COLLATZ(5;"motivo")');
@@ -90,7 +92,10 @@ test('un paso extra en el medio de un cable', async ({ page }) => {
   await editor.getByRole('button', { name: 'Agregar un paso en el cable' }).click();
   await expect(editor.locator('.pg-node-formula')).toHaveCount(2);
   await expect(output.locator('.pg-result')).toHaveText('= 10');
-  const step = editor.locator('.pg-node-formula', { hasText: 'paso' }).getByLabel('Fórmula', { exact: true });
+  const node = editor.locator('.pg-node-formula', { hasText: 'paso' });
+  // Formulas are shown as math; a click opens the field.
+  await node.getByRole('button', { name: 'Editar Fórmula' }).click();
+  const step = node.getByLabel('Fórmula', { exact: true });
   await expect(step).toHaveValue('x');
   await step.fill('x+1');
   await step.press('Enter');
