@@ -1744,13 +1744,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-plot-ticks text { font-size: 9.5px; fill: var(--muted); font-family: var(--mono); }
 .pg-plot-ticks .pg-plot-axis-name { font-family: inherit; font-style: italic; font-size: 11px; fill: var(--text); }
 .pg-plot-unit { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
-.pg-plot-step { stroke: var(--mode); stroke-width: 1.6; fill: none; }
+.pg-plot-step { stroke: currentColor; stroke-width: 1.6; fill: none; }
 .pg-plot-head { fill: var(--mode); }
 .pg-plot-now { stroke: var(--accent); stroke-width: 2.6; }
 .pg-plot-head-now { fill: var(--accent); }
-.pg-plot-point { fill: var(--mode); opacity: 0.55; }
-.pg-plot-start { fill: var(--card); stroke: var(--mode); stroke-width: 2; }
-.pg-plot-end { fill: var(--mode); stroke: var(--card); stroke-width: 2; }
+.pg-plot-point { fill: currentColor; opacity: 0.55; }
+.pg-plot-start { fill: var(--card); stroke: currentColor; stroke-width: 2; }
+.pg-plot-end { fill: currentColor; stroke: var(--card); stroke-width: 2; }
 .pg-plot-hover { fill: none; stroke: var(--accent); stroke-width: 2; }
 .pg-plot-read { margin: 0; font-size: 12px; min-height: 22px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .pg-plot-read b { font-family: var(--mono); }
@@ -1763,3 +1763,15 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 }
 .pg-plot-all { border: 1px solid var(--line); background: var(--input); color: var(--text); border-radius: 12px; font-size: 11px; padding: 1px 8px; }
 .pg-plot-hint { margin: 0; font-size: 11px; color: var(--muted); }
+/* Comparar: other starting values drawn beside the sample's, each in its color. */
+.pg-compare { padding: 4px 10px 12px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); margin-top: 4px; }
+.pg-compare-title { font-size: 12px; padding-top: 6px; }
+.pg-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.pg-legend li { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.pg-legend .pg-tool { margin-left: auto; }
+.pg-legend-start { font-family: var(--mono); color: var(--text); }
+.pg-legend-about { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pg-swatch { display: inline-block; width: 14px; height: 4px; border-radius: 2px; flex: 0 0 auto; }
+.pg-compare-add { display: flex; gap: 6px; }
+.pg-compare-add .field { flex: 1; min-width: 0; min-height: 28px; font-family: var(--mono); font-size: 12px; }
+.pg-field-bad { border-color: var(--bad); }

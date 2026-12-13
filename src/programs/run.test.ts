@@ -132,6 +132,18 @@ describe('programas', () => {
     expect(String(out(run(q, [7]), 'motivo'))).toMatch(/Alto/);
   });
 
+  it('Collatz 3z+1: a + b hace el Collatz de siempre y z llega a 1', () => {
+    const r = run(make('collatz-3z'), ['3+4i']);
+    expect(out(r, 'motivo')).toBe('condición cumplida');
+    const h = col(out(r, 'historial'));
+    // a + b = 7 → 22 → 11 → 34 → 17: el Collatz de 7.
+    expect(h.slice(0, 5)).toEqual(['3+4i', '10+12i', '5+6i', '16+18i', '8+9i']);
+    expect(h[5]).toBe('25+27i');
+    expect(h[6]).toBe('12.5+13.5i');
+    expect(out(r, 'pasos')).toBeGreaterThan(100);
+    expect(out(r, 'pasos')).toBeLessThan(2000);
+  });
+
   it('enteros enormes: avisa en vez de seguir con números falsos', () => {
     const r = run(make('collatz'), [2 ** 53 - 1]);
     expect(out(r, 'motivo')).toMatch(/demasiado grandes/);

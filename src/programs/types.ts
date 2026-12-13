@@ -124,6 +124,8 @@ export interface Program {
   about?: string;
   nodes: ProgramNode[];
   wires: Wire[];
+  /** Other starting values drawn in the Gráfico beside the sample's, to compare (1+2i, 6+4i). */
+  compare?: string[];
 }
 
 export const isFrame = (n: ProgramNode): n is FrameNode => n.kind === 'iterate' || n.kind === 'each';

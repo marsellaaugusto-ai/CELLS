@@ -187,3 +187,31 @@ test('el recorrido de valores complejos se dibuja: cada valor un punto y una fle
   await expect(panel).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+test('Collatz 3z+1: varios valores iniciales en el mismo plano, para comparar', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'Collatz 3z+1');
+  const panel = page.locator('.pg-editor').getByRole('complementary', { name: 'Gráfico del recorrido' });
+  await expect(panel.getByRole('img', { name: /de 3\+4i a 1.*y 3 más para comparar/ })).toBeVisible();
+  const legend = panel.getByRole('list', { name: 'Recorridos' }).locator('li');
+  await expect(legend).toHaveCount(4);
+  await expect(legend.first()).toContainText('valor de prueba');
+  await expect(legend.nth(1)).toContainText('1+2i');
+  await expect(legend.nth(1)).toContainText('condición cumplida');
+  // One more, and one less.
+  await panel.getByLabel('Otro valor inicial').fill('7');
+  await panel.getByRole('button', { name: 'Agregar' }).click();
+  await expect(legend).toHaveCount(5);
+  await expect(legend.nth(4)).toContainText('16 pasos');
+  await panel.getByRole('button', { name: 'Quitar 1+2i' }).click();
+  await expect(legend).toHaveCount(4);
+  await expect(panel.locator('.pg-plot-series')).toHaveCount(4);
+  // Something that isn't a number is not added.
+  await panel.getByLabel('Otro valor inicial').fill('hola');
+  await panel.getByRole('button', { name: 'Agregar' }).click();
+  await expect(panel.getByText('Escribí un número')).toBeVisible();
+  await expect(legend).toHaveCount(4);
+  expect(problems).toEqual([]);
+});

@@ -20,7 +20,7 @@ import { FrameBox, FramePorts } from './FrameBox';
 import type { WireStart } from './PortDot';
 import { Recorrer, type Scrub } from './Recorrer';
 import { QuickAdd } from './QuickAdd';
-import { plottable, TrajectoryPanel } from './Trajectory';
+import { plottable, TrajectoryPanel } from './TrajectoryPanel';
 import { nameOf, quickNode, quickStep, type QuickFrom } from '../../programs/quick';
 
 const ADD: NodeKind[] = ['input', 'value', 'formula', 'cases', 'stop', 'iterate', 'each', 'output'];
@@ -86,6 +86,17 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
     return runProgram(program, args, { functions, trace: true });
   }, [program, functions]);
   useEffect(() => setScrub(null), [program?.id]);
+  // The program run again from another first input, for the Gráfico's comparisons.
+  const runFrom = useCallback(
+    (start: string) => {
+      if (!program) return null;
+      const samples = analyze(program).inputs.map((n) => n.sample);
+      if (!samples.length) return null;
+      samples[0] = start;
+      return runProgram(program, sampleValues(samples, functions), { functions }).values;
+    },
+    [program, functions],
+  );
   // A program opened that doesn't fit: shown smaller, so all of it is in view (not below 60 %).
   useEffect(() => {
     const box = scrollRef.current?.getBoundingClientRect();
@@ -441,7 +452,17 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
           </div>
         )}
       </div>
-        {plotOpen && <TrajectoryPanel program={program} values={run.values} traces={run.frames} scrub={scrub} setScrub={setScrub} onClose={() => setPlot(false)} />}
+        {plotOpen && <TrajectoryPanel
+            program={program}
+            values={run.values}
+            traces={run.frames}
+            scrub={scrub}
+            setScrub={setScrub}
+            onClose={() => setPlot(false)}
+            runFrom={runFrom}
+            setCompare={(list) => change((p) => ({ ...p, compare: list.length ? list : undefined }))}
+            theme={theme}
+          />}
       </div>
       {iterFrames.length > 0 && <Recorrer frames={iterFrames} traces={run.frames} scrub={scrub} setScrub={setScrub} />}
     </div>
