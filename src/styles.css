@@ -1725,3 +1725,41 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-quick-kind { border: 1px solid var(--line); background: var(--input); color: var(--text); border-radius: 12px; font-size: 11px; padding: 2px 8px; }
 .pg-quick-kind:hover { border-color: var(--mode); background: var(--mode-tint); }
 .pg-quick-tip { font-size: 11px; color: var(--muted); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Gráfico: the path of an Iterar's values, beside the canvas. */
+.pg-main { display: flex; flex: 1; min-height: 0; }
+.pg-main > .pg-canvas { flex: 1; min-width: 0; }
+.pg-plot-panel {
+  width: 380px; flex: 0 0 380px; border-left: 1px solid var(--line); background: var(--card); overflow-y: auto;
+  display: flex; flex-direction: column;
+}
+.pg-plot-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.pg-plot-bar .pg-select { flex: 1; min-width: 0; }
+.pg-plot-bar .pg-tool { margin-left: auto; }
+.pg-plot { margin: 0; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; }
+.pg-plot-title { font-size: 12px; color: var(--text); display: flex; align-items: center; gap: 4px; }
+.pg-plot-count { margin-left: auto; color: var(--muted); font-size: 11px; }
+.pg-plot-svg { width: 100%; height: auto; max-height: 52vh; display: block; cursor: crosshair; touch-action: none; }
+.pg-plot-grid line { stroke: var(--line); stroke-width: 1; opacity: 0.6; }
+.pg-plot-axes line { stroke: var(--muted); stroke-width: 1.2; }
+.pg-plot-ticks text { font-size: 9.5px; fill: var(--muted); font-family: var(--mono); }
+.pg-plot-ticks .pg-plot-axis-name { font-family: inherit; font-style: italic; font-size: 11px; fill: var(--text); }
+.pg-plot-unit { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
+.pg-plot-step { stroke: var(--mode); stroke-width: 1.6; fill: none; }
+.pg-plot-head { fill: var(--mode); }
+.pg-plot-now { stroke: var(--accent); stroke-width: 2.6; }
+.pg-plot-head-now { fill: var(--accent); }
+.pg-plot-point { fill: var(--mode); opacity: 0.55; }
+.pg-plot-start { fill: var(--card); stroke: var(--mode); stroke-width: 2; }
+.pg-plot-end { fill: var(--mode); stroke: var(--card); stroke-width: 2; }
+.pg-plot-hover { fill: none; stroke: var(--accent); stroke-width: 2; }
+.pg-plot-read { margin: 0; font-size: 12px; min-height: 22px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pg-plot-read b { font-family: var(--mono); }
+.pg-plot-note, .pg-plot-empty { margin: 0; font-size: 11px; color: var(--muted); padding: 0 2px; }
+.pg-plot-empty { padding: 12px; }
+.pg-add.pg-on { border-color: var(--mode); background: var(--mode-tint); }
+@media (max-width: 900px) {
+  .pg-main { flex-direction: column; }
+  .pg-plot-panel { width: auto; flex: 0 0 auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); }
+}
+.pg-plot-all { border: 1px solid var(--line); background: var(--input); color: var(--text); border-radius: 12px; font-size: 11px; padding: 1px 8px; }
+.pg-plot-hint { margin: 0; font-size: 11px; color: var(--muted); }

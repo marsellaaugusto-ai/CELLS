@@ -13,6 +13,7 @@ Cálculos armados con nodos unidos por cables (modo «Programas» del riel). Cad
 - `xlsx.ts`: guardado en Excel: los programas van como JSON en la hoja muy oculta `_CellsProgramas`; las celdas que los llaman van como valor con una nota que trae la fórmula de vuelta al abrir en Cells.
 - `tex.ts`: las fórmulas de los nodos escritas como matemática (KaTeX): lo que llega de un Iterar es nₖ y lo que vuelve, nₖ₊₁; RESIDUO es mod.
 - `quick.ts`: crear nodos escribiendo (el cuadro rápido): una fórmula, un número (Valor), el nombre de una función sola (se aplica a lo que llega) o el tipo de nodo, ya conectado al puerto del que vino el cable.
+- `trajectory.ts`: el recorrido de un estado para el panel Gráfico (`components/programs/Trajectory.tsx`): lee el historial, arma la vista (en el plano, con la misma escala en los dos ejes) y el zoom.
 - `layout.ts`, `edit.ts`, `sample.ts`: medidas del lienzo, operaciones del editor (agregar, mover, conectar, borrar) y valores de prueba.
 
 La vista está en `components/programs/` (editor, tarjetas de nodos, marcos, Recorrer y el panel). Entrada, Valor y Salida se dibujan como fichas en carriles (Datos a la izquierda, Resultados a la derecha); cada nodo que da valores tiene su color de cable (`wireColors.ts`, la paleta del Esquema, con tipos de línea para blanco y negro) y la vuelta de cada Iterar se dibuja sobre su borde.

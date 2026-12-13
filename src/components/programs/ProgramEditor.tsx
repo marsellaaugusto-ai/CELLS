@@ -20,6 +20,7 @@ import { FrameBox, FramePorts } from './FrameBox';
 import type { WireStart } from './PortDot';
 import { Recorrer, type Scrub } from './Recorrer';
 import { QuickAdd } from './QuickAdd';
+import { plottable, TrajectoryPanel } from './Trajectory';
 import { nameOf, quickNode, quickStep, type QuickFrom } from '../../programs/quick';
 
 const ADD: NodeKind[] = ['input', 'value', 'formula', 'cases', 'stop', 'iterate', 'each', 'output'];
@@ -58,6 +59,12 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   const [selected, setSelected] = useState<{ node?: string; wire?: string }>({});
   const [drag, setDrag] = useState<Drag | null>(null);
   const [scrub, setScrub] = useState<Scrub | null>(null);
+  /** The Gráfico panel: open, closed, or (null) open by itself when a history has complex values. */
+  const [plotPref, setPlotPref] = useState<boolean | null>(() => readPref<boolean | null>('cells:pgPlot', null));
+  const setPlot = (on: boolean) => {
+    setPlotPref(on);
+    writePref('cells:pgPlot', on);
+  };
   /** The quick box open: where, and the port or wire it comes from. */
   const [quick, setQuick] = useState<{ at: { x: number; y: number }; from?: QuickFrom; wire?: string } | null>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -287,6 +294,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
       results: outL !== undefined && midR + 16 < outL ? Math.round((midR + outL) / 2) : undefined,
     };
   })();
+  const plotOpen = plotPref ?? plottable(program, run.values).some((t) => t.trajectory.complex);
   const iterFrames = program.nodes.filter((n): n is FrameNode => isFrame(n) && run.frames.has(n.id));
   return (
     <div className="pg-editor" tabIndex={-1}>
@@ -296,6 +304,9 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             + {KIND_NAME[k]}
           </button>
         ))}
+        <button type="button" className={`pg-add pg-plot-toggle${plotOpen ? ' pg-on' : ''}`} aria-pressed={plotOpen} title="El recorrido de los valores de un Iterar: cada valor un punto y una flecha al siguiente" onClick={() => setPlot(!plotOpen)}>
+          Gráfico
+        </button>
         <span className="pg-spacer pg-quick-tip">Doble clic en el lienzo, o soltá un cable en el vacío, para crear un nodo escribiendo</span>
         <ZoomControl
           label="del programa"
@@ -311,6 +322,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
         />
       </div>
       {general.length > 0 && <p className="pg-general pg-bad">{general.join(' · ')}</p>}
+      <div className="pg-main">
       <div
         className="pg-canvas"
         ref={scrollRef}
@@ -428,6 +440,8 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             </button>
           </div>
         )}
+      </div>
+        {plotOpen && <TrajectoryPanel program={program} values={run.values} traces={run.frames} scrub={scrub} setScrub={setScrub} onClose={() => setPlot(false)} />}
       </div>
       {iterFrames.length > 0 && <Recorrer frames={iterFrames} traces={run.frames} scrub={scrub} setScrub={setScrub} />}
     </div>

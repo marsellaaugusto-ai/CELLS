@@ -159,3 +159,31 @@ test('un nodo se crea escribiendo: doble clic en el lienzo o un cable soltado en
   await expect(editor.locator('.pg-node')).toHaveCount(5);
   expect(problems).toEqual([]);
 });
+
+test('el recorrido de valores complejos se dibuja: cada valor un punto y una flecha al siguiente', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'Collatz con complejos');
+  const editor = page.locator('.pg-editor');
+  // With complex values the Gráfico opens by itself.
+  const panel = editor.getByRole('complementary', { name: 'Gráfico del recorrido' });
+  await expect(panel).toBeVisible();
+  const plot = panel.getByRole('img', { name: /Recorrido de n: 8 valores en el plano complejo, de 7\+4i/ });
+  await expect(plot).toBeVisible();
+  await expect(panel.locator('.pg-plot-step')).toHaveCount(7);
+  // Recorrer marks the round looked at; a click on a point goes to its round.
+  await page.getByRole('button', { name: 'Vuelta siguiente' }).click();
+  await expect(panel.locator('.pg-plot-now')).toHaveCount(1);
+  const third = panel.locator('.pg-plot-point').nth(2);
+  const b = (await third.boundingBox())!;
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+  await expect(page.locator('.pg-round')).toHaveText('vuelta 3 de 7');
+  await expect(panel.locator('.pg-plot-read')).toContainText('6−2i');
+  // It closes, and stays closed.
+  await panel.getByRole('button', { name: 'Cerrar el gráfico' }).click();
+  await expect(panel).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Gráfico' }).click();
+  await expect(panel).toBeVisible();
+  expect(problems).toEqual([]);
+});
