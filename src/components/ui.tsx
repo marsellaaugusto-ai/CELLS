@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Peer } from '../collab/presence';
+import { ModeIcon } from './ModeIcon';
 
 export type ModeId = 'guia' | 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'ecuacion' | 'programas' | 'explorar' | 'conectar' | 'ensenar' | 'vista';
 export type Theme = 'dark' | 'light';
@@ -9,7 +10,7 @@ export interface Mode {
   label: string;
   /** What the panel is for, in one line: shown under its title and in Ctrl+K. */
   about: string;
-  /** Triangle and section-title color. */
+  /** Icon and section-title color. */
   color: string;
   /** Header fill; dark enough for white text. */
   strong: string;
@@ -36,14 +37,6 @@ export const MODES: Mode[] = [
   { id: 'vista', label: 'Vista', about: 'Tema, espaciado, fuente y qué mostrar.', color: '#9aa5b1', strong: '#55606e', tint: '#26303c', inkLight: '#4b5563', tintLight: '#e3e8ee' },
 ];
 
-export function Triangle({ color }: { color: string }) {
-  return (
-    <svg width="22" height="20" viewBox="0 0 22 20" aria-hidden="true">
-      <path d="M11 2 L20 18 L2 18 Z" fill={color} />
-    </svg>
-  );
-}
-
 export function Rail({
   mode,
   panelOpen,
@@ -68,7 +61,7 @@ export function Rail({
           title={m.id === mode && panelOpen ? 'Clic para ocultar el panel' : undefined}
           onClick={() => onMode(m.id)}
         >
-          <Triangle color={m.color} />
+          <ModeIcon mode={m.id} color={m.color} />
           {m.label}
         </button>
       ))}

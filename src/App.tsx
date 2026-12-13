@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useFormulaAssist } from './components/FormulaAssist';
 import { ask, Notices, notify } from './components/Notices';
 import { inRect, parseKey, rectKeys, rectOf, rectLabel, toKey } from './model/address';
@@ -27,6 +27,10 @@ import { pageCapability, sharedDb, sharedStore, type Db } from './storage/shared
 import { afterRelease } from './components/afterRelease';
 import { SheetCanvases, saveCanvas, type CanvasEnv } from './components/canvas/CanvasArea';
 import { SheetDock } from './components/dock/SheetDock';
+import { dragSeparator } from './components/dragSeparator';
+import { DisplayControls } from './components/displays/DisplayControls';
+import { PopoutWindow } from './components/displays/PopoutWindow';
+import { DISPLAYS, SIDE_W, useDisplays, type DisplayId } from './components/displays/displayState';
 import { isDockTab, type DockState, type DockTab } from './components/dock/dockState';
 import { useDockAutoOpen } from './components/dock/useDockAutoOpen';
 import { placeOf, type CanvasSpec } from './canvas/types';
@@ -124,28 +128,6 @@ const PANEL_W = { min: 220, normal: 300, max: 640 };
 
 /** Larger selections draw only the active cell's diagram (scanning them would be slow). */
 const MAX_EQ_RANGE = 5000;
-
-/**
- * Drags a separator: calls `onMove` with the pointer position while it moves and `onEnd` when
- * it's let go. Works with a mouse, a pen or a finger.
- */
-function dragSeparator(e: ReactPointerEvent, onMove: (x: number, y: number) => void, onEnd: () => void) {
-  e.preventDefault();
-  const el = e.currentTarget as HTMLElement;
-  el.setPointerCapture(e.pointerId);
-  document.body.classList.add('resizing');
-  const move = (ev: PointerEvent) => onMove(ev.clientX, ev.clientY);
-  const up = () => {
-    el.removeEventListener('pointermove', move);
-    el.removeEventListener('pointerup', up);
-    el.removeEventListener('pointercancel', up);
-    document.body.classList.remove('resizing');
-    onEnd();
-  };
-  el.addEventListener('pointermove', move);
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', up);
-}
 
 /** How many recalculations a loop may go on by itself after a change before waiting for a click. */
 const MAX_AUTO_ROUNDS = 40;
@@ -293,6 +275,8 @@ export default function App() {
   const [panelW, setPanelW] = useState(() => readPref('cells:panelW', PANEL_W.normal));
   const [eqH, setEqH] = useState<number | null>(() => readPref<number | null>('cells:eqH', null));
   const [pgH, setPgH] = useState<number | null>(() => readPref<number | null>('cells:pgH', null));
+  /** The Esquema and Programa panels: under the sheet or at its right, folded, pinned, or in a window of their own. */
+  const displays = useDisplays();
   const [programPick, setProgramId] = useState<string | null>(null);
   const [sheetZoom, setSheetZoomState] = useState(() => readPref('cells:sheetZoom', 1));
   const setSheetZoom = (z: number) => {
@@ -1076,6 +1060,210 @@ export default function App() {
   };
   const barAssist = useFormulaAssist(barInput, ghostFormula ?? formulaValue, typeInBar);
 
+  const dispFolded = (id: DisplayId, inWindow: boolean) => !inWindow && displays.prefs[id].collapsed;
+  /** How a panel takes its room: all of its window, its share of the right column, or the height chosen under the sheet. */
+  const dispStyle = (id: DisplayId, h: number | null, inWindow: boolean): CSSProperties | undefined =>
+    inWindow ? { flex: '1 1 auto' } : dispFolded(id, inWindow) ? { flex: '0 0 auto' } : displays.prefs[id].place === 'right' ? { flex: '1 1 0' } : h ? { flex: `0 0 ${h}px` } : undefined;
+  /** A large panel's contents: in the app (under or beside the sheet) or in a window of its own. */
+  const displayBody = (id: DisplayId, inWindow: boolean) =>
+    id === 'esquema' ? (
+      <section className={`display equation${dispFolded('esquema', inWindow) ? ' disp-collapsed' : ''}`} aria-label="Ecuación" style={dispStyle('esquema', eqH, inWindow)}>
+        <div className="display-strip">
+          <span>
+            Ecuación · {sheet.name}!{eqRoots ? `${rectLabel(rect)} (${eqRoots.length} ${eqRoots.length === 1 ? 'fórmula' : 'fórmulas'})` : activeKey}
+            {eqCrossings > 0 && ` · ${eqCrossings} cruce${eqCrossings === 1 ? '' : 's'} de flechas`}
+          </span>
+          <span className="chart-tabs">
+            <ZoomControl
+              label="del esquema"
+              value={eqZoom}
+              onChange={setEqZoom}
+              min={EQ_ZOOM.min}
+              max={EQ_ZOOM.max}
+              onFit={() => {
+                const z = fitZoom();
+                if (z) setEqZoom(clampZoom(z, EQ_ZOOM.min, EQ_ZOOM.max));
+              }}
+            />
+            <button
+              type="button"
+              className="pill"
+              aria-pressed={eqSparksAll}
+              title="Un gráfico chico junto a cada ecuación y cada dato. Apagado: solo los que elijas con clic derecho."
+              onClick={() => setEqSparksAll(!eqSparksAll)}
+            >
+              Gráficos en todas
+            </button>
+            <button type="button" className="pill" aria-pressed={eqPlot} onClick={() => setEqPlot(!eqPlot)}>
+              Gráfico grande
+            </button>
+            <ToSheetButton kind="diagram" title={`Esquema ${activeKey}`} />
+            <button
+              type="button"
+              className="pill"
+              title="Descarga el diagrama como imagen PNG, con la verificación de sus fórmulas arriba"
+              onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'png').catch((e) => notify((e as Error).message))}
+            >
+              PNG
+            </button>
+            <button
+              type="button"
+              className="pill"
+              title="Descarga el diagrama como PDF (una página A4), con la verificación de sus fórmulas arriba"
+              onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => notify((e as Error).message))}
+            >
+              PDF
+            </button>
+            <button
+              type="button"
+              className="pill"
+              title="Imprime solo el diagrama, en fondo blanco"
+              onClick={() => {
+                // On paper: only the diagram, in the light theme.
+                const root = document.documentElement;
+                const was = root.dataset.theme;
+                root.dataset.theme = 'light';
+                document.body.classList.add('printing-eq');
+                const done = () => {
+                  document.body.classList.remove('printing-eq');
+                  if (was) root.dataset.theme = was;
+                  window.removeEventListener('afterprint', done);
+                };
+                window.addEventListener('afterprint', done);
+                window.print();
+                setTimeout(done, 60_000);
+              }}
+            >
+              Imprimir
+            </button>
+          </span>
+          <DisplayControls id="esquema" title="Esquema" displays={displays} inWindow={inWindow} />
+        </div>
+        <Suspense fallback={<p className="eq-loading">Cargando el esquema…</p>}>
+          <EquationView
+            wb={wb}
+            evaluation={evaluation}
+            root={{ sheetId: sheet.id, key: activeKey }}
+            roots={eqRoots}
+            depth={eqDepth}
+            theme={theme}
+            lines={eqLines}
+            plot={eqPlot}
+            setPlot={setEqPlot}
+            sparksAll={eqSparksAll}
+            charts={eqCharts}
+            setCharts={setEqCharts}
+            onLayout={onEqLayout}
+            onSelect={(cell) => goTo(cell.sheetId, cell.key)}
+            zoom={eqZoom}
+            setZoom={setEqZoom}
+          />
+        </Suspense>
+      </section>
+    ) : (
+      <section className={`display pg-display${dispFolded('programa', inWindow) ? ' disp-collapsed' : ''}`} aria-label="Programa" style={dispStyle('programa', pgH, inWindow)}>
+        <div className="display-strip">
+          <span>
+            Programa{programId ? ` · ${wb.programs?.find((x) => x.id === programId)?.name ?? ''}` : ''}
+          </span>
+          <DisplayControls id="programa" title="Programa" displays={displays} inWindow={inWindow} />
+        </div>
+        <Suspense fallback={<p className="eq-loading">Cargando el editor…</p>}>
+          <ProgramEditor
+            wb={wb}
+            program={wb.programs?.find((x) => x.id === programId)}
+            edit={edit}
+            theme={theme}
+            lines={eqLines}
+            onCreate={() => {
+              const prog = programFrom(PROGRAM_TEMPLATES.find((t) => t.id === 'collatz')!, wb.programs ?? []);
+              edit({ type: 'program', id: prog.id, update: () => prog });
+              setProgramId(prog.id);
+              setPanelOpen(true);
+            }}
+          />
+        </Suspense>
+      </section>
+    );
+  /** A panel under the sheet: the bar to drag that sets its height. */
+  const displayResizer = (id: DisplayId) =>
+    id === 'esquema' ? (
+      <div
+        className="split-resizer"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Alto del esquema"
+        tabIndex={0}
+        title="Arrastrá para repartir el alto entre la hoja y el esquema · doble clic: como estaba"
+        onPointerDown={(e) => {
+          const main = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+          let h = eqH ?? 0;
+          dragSeparator(
+            e,
+            (_x, y) => {
+              h = Math.round(Math.min(css(main.height) - 160, Math.max(140, css(main.bottom - y))));
+              setEqH(h);
+            },
+            () => writePref('cells:eqH', h),
+          );
+        }}
+        onDoubleClick={() => {
+          setEqH(null);
+          writePref('cells:eqH', null);
+        }}
+      />
+    ) : (
+      <div
+        className="split-resizer"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Alto del editor de programas"
+        tabIndex={0}
+        title="Arrastrá para repartir el alto entre la hoja y el programa · doble clic: como estaba"
+        onPointerDown={(e) => {
+          const main = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+          let h = pgH ?? 0;
+          dragSeparator(
+            e,
+            (_x, y) => {
+              h = Math.round(Math.min(css(main.height) - 160, Math.max(200, css(main.bottom - y))));
+              setPgH(h);
+            },
+            () => writePref('cells:pgH', h),
+          );
+        }}
+        onDoubleClick={() => {
+          setPgH(null);
+          writePref('cells:pgH', null);
+        }}
+      />
+    );
+  const displaySlot = (id: DisplayId) => {
+    const title = DISPLAYS.find((d) => d.id === id)!.title;
+    if (displays.away[id])
+      return (
+        <section key={id} className="display disp-away" aria-label={title}>
+          <div className="display-strip">
+            <span>{title} · abierto en otra ventana</span>
+            <button type="button" className="pill" onClick={() => displays.setAway(id, false)}>
+              Traer de vuelta
+            </button>
+          </div>
+        </section>
+      );
+    if (displays.prefs[id].place === 'right' && displays.prefs[id].collapsed)
+      return (
+        <button key={id} type="button" className="disp-side-tab" title={`Mostrar ${title}`} aria-label={`Mostrar ${title}`} onClick={() => displays.set(id, { collapsed: false })}>
+          {title}
+        </button>
+      );
+    return <Fragment key={id}>{displayBody(id, false)}</Fragment>;
+  };
+  const shownDisplays = DISPLAYS.filter((d) => displays.shown(d.id, mode)).map((d) => d.id);
+  const bottomDisplays = shownDisplays.filter((id) => displays.prefs[id].place === 'bottom');
+  const sideDisplays = shownDisplays.filter((id) => displays.prefs[id].place === 'right');
+  const sideOpen = sideDisplays.some((id) => !displays.prefs[id].collapsed || displays.away[id]);
+
   return (
     <PlaceImage.Provider value={placer}>
     <div className={`app${panelOpen ? '' : ' panel-hidden'}`} data-spacing={show.spacing} style={appStyle}>
@@ -1263,257 +1451,143 @@ export default function App() {
           )}
         </section>
 
-        <section className="display" style={{ flex: 1 }} aria-label="Hoja">
-          <div className="display-strip">
-            <span>
-              {sheet.name}
-            </span>
-            {ex?.on && (
-              <span className="group-editing ex-banner" role="status">
-                Ejercicio · completá las {Object.keys(ex.answers).length} celdas amarillas
-                {exResult && <b>{exResult.right} de {exResult.total}</b>}
-                {!ex.instant && (
-                  <button type="button" className="pill" onClick={() => setExChecked(true)}>
-                    Comprobar
-                  </button>
+        <div className="work">
+          <div className="work-main">
+            <section className="display" style={{ flex: 1 }} aria-label="Hoja">
+              <div className="display-strip">
+                <span>
+                  {sheet.name}
+                </span>
+                {ex?.on && (
+                  <span className="group-editing ex-banner" role="status">
+                    Ejercicio · completá las {Object.keys(ex.answers).length} celdas amarillas
+                    {exResult && <b>{exResult.right} de {exResult.total}</b>}
+                    {!ex.instant && (
+                      <button type="button" className="pill" onClick={() => setExChecked(true)}>
+                        Comprobar
+                      </button>
+                    )}
+                  </span>
                 )}
-              </span>
-            )}
-            {editedGroup && (
-              <span className="group-editing" role="status">
-                ✎ Editando el grupo «{editedGroup.name}» ({rectLabel(editedGroup.rect)})
-                <button type="button" className="pill" onClick={() => setOpenGroup(null)} title="También con Esc, o eligiendo una celda fuera del grupo">
-                  Cerrar grupo
-                </button>
-              </span>
-            )}
-            <span className="strip-right">
-              {ready ? <People me={me} peers={peers} /> : <span>Cargando…</span>}
-              <ZoomControl
-                label="de la hoja"
-                value={sheetZoom}
-                onChange={setSheetZoom}
-                min={SHEET_ZOOM.min}
-                max={SHEET_ZOOM.max}
-                onFit={() => gridZoom.current?.fitSelection()}
-                fitLabel="Ajustar a la selección"
-                fitInMenu
+                {editedGroup && (
+                  <span className="group-editing" role="status">
+                    ✎ Editando el grupo «{editedGroup.name}» ({rectLabel(editedGroup.rect)})
+                    <button type="button" className="pill" onClick={() => setOpenGroup(null)} title="También con Esc, o eligiendo una celda fuera del grupo">
+                      Cerrar grupo
+                    </button>
+                  </span>
+                )}
+                <span className="strip-right">
+                  {ready ? <People me={me} peers={peers} /> : <span>Cargando…</span>}
+                  <ZoomControl
+                    label="de la hoja"
+                    value={sheetZoom}
+                    onChange={setSheetZoom}
+                    min={SHEET_ZOOM.min}
+                    max={SHEET_ZOOM.max}
+                    onFit={() => gridZoom.current?.fitSelection()}
+                    fitLabel="Ajustar a la selección"
+                    fitInMenu
+                  />
+                </span>
+              </div>
+              <SheetCanvases env={canvasEnv}>
+              <Grid
+                zoom={sheetZoom}
+                setZoom={setSheetZoom}
+                zoomApi={gridZoom}
+                openGroup={openGroup}
+                exercise={exMarks}
+                units={sheetUnits}
+                sliders={sliders.shown(sheet.id)}
+                sheet={sheet}
+                values={values}
+                sel={sel}
+                editing={editing}
+                show={show}
+                theme={theme}
+                actions={actions}
+                approx={approx}
+                outside={outside}
+                selMode={selMode}
+                setSelMode={setSelMode}
+                peers={peerMarks}
+                baseFont={show.cellFont ? { name: show.cellFont, size: wb.defaultFont?.size ?? 11 } : wb.defaultFont}
+                onCopy={onCopy}
+                onPaste={onPaste}
+                marks={ntMark && ntMark.sheetId === sheet.id ? new Set(ntMark.keys) : undefined}
+                breaks={notationOn && ntBreaks.length ? new Set(ntBreaks) : undefined}
+                context={context?.marks}
+                lights={lights}
+                pivots={pivots}
+                onHoverCell={notationOn ? onHoverCell : undefined}
+                spill={spillArea}
+                matrices={matrices}
+                frames={frames}
+                onEditText={(text, pointFrom) => setCellDraft({ text, pointFrom })}
+                overlay={images.length ? (geo) => (
+                  <SheetImages images={images} geo={geo} refresh={placer.refresh} change={(id, fn) => edit({ type: 'image', sheetId: sheet.id, id, update: (cur) => (cur ? fn(cur) : null) })} />
+                ) : undefined}
               />
-            </span>
+              </SheetCanvases>
+              {notationOn && <CellMathTip wb={wb} computed={evaluation.values} spills={evaluation.spills} sheet={sheet} hover={hoverCell} level={ntLevel} vars={ntVars} />}
+            </section>
+            {bottomDisplays.map((id) => (
+              <Fragment key={id}>
+                {!displays.away[id] && !displays.prefs[id].collapsed && displayResizer(id)}
+                {displaySlot(id)}
+              </Fragment>
+            ))}
           </div>
-          <SheetCanvases env={canvasEnv}>
-          <Grid
-            zoom={sheetZoom}
-            setZoom={setSheetZoom}
-            zoomApi={gridZoom}
-            openGroup={openGroup}
-            exercise={exMarks}
-            units={sheetUnits}
-            sliders={sliders.shown(sheet.id)}
-            sheet={sheet}
-            values={values}
-            sel={sel}
-            editing={editing}
-            show={show}
-            theme={theme}
-            actions={actions}
-            approx={approx}
-            outside={outside}
-            selMode={selMode}
-            setSelMode={setSelMode}
-            peers={peerMarks}
-            baseFont={show.cellFont ? { name: show.cellFont, size: wb.defaultFont?.size ?? 11 } : wb.defaultFont}
-            onCopy={onCopy}
-            onPaste={onPaste}
-            marks={ntMark && ntMark.sheetId === sheet.id ? new Set(ntMark.keys) : undefined}
-            breaks={notationOn && ntBreaks.length ? new Set(ntBreaks) : undefined}
-            context={context?.marks}
-            lights={lights}
-            pivots={pivots}
-            onHoverCell={notationOn ? onHoverCell : undefined}
-            spill={spillArea}
-            matrices={matrices}
-            frames={frames}
-            onEditText={(text, pointFrom) => setCellDraft({ text, pointFrom })}
-            overlay={images.length ? (geo) => (
-              <SheetImages images={images} geo={geo} refresh={placer.refresh} change={(id, fn) => edit({ type: 'image', sheetId: sheet.id, id, update: (cur) => (cur ? fn(cur) : null) })} />
-            ) : undefined}
-          />
-          </SheetCanvases>
-          {notationOn && <CellMathTip wb={wb} computed={evaluation.values} spills={evaluation.spills} sheet={sheet} hover={hoverCell} level={ntLevel} vars={ntVars} />}
-        </section>
-
-        {mode === 'ecuacion' && (
-          <div
-            className="split-resizer"
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label="Alto del esquema"
-            tabIndex={0}
-            title="Arrastrá para repartir el alto entre la hoja y el esquema · doble clic: como estaba"
-            onPointerDown={(e) => {
-              const main = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
-              let h = eqH ?? 0;
-              dragSeparator(
-                e,
-                (_x, y) => {
-                  h = Math.round(Math.min(css(main.height) - 160, Math.max(140, css(main.bottom - y))));
-                  setEqH(h);
-                },
-                () => writePref('cells:eqH', h),
-              );
-            }}
-            onDoubleClick={() => {
-              setEqH(null);
-              writePref('cells:eqH', null);
-            }}
-          />
-        )}
-        {mode === 'ecuacion' && (
-          <section className="display equation" aria-label="Ecuación" style={eqH ? { flex: `0 0 ${eqH}px` } : undefined}>
-            <div className="display-strip">
-              <span>
-                Ecuación · {sheet.name}!{eqRoots ? `${rectLabel(rect)} (${eqRoots.length} ${eqRoots.length === 1 ? 'fórmula' : 'fórmulas'})` : activeKey}
-                {eqCrossings > 0 && ` · ${eqCrossings} cruce${eqCrossings === 1 ? '' : 's'} de flechas`}
-              </span>
-              <span className="chart-tabs">
-                <ZoomControl
-                  label="del esquema"
-                  value={eqZoom}
-                  onChange={setEqZoom}
-                  min={EQ_ZOOM.min}
-                  max={EQ_ZOOM.max}
-                  onFit={() => {
-                    const z = fitZoom();
-                    if (z) setEqZoom(clampZoom(z, EQ_ZOOM.min, EQ_ZOOM.max));
-                  }}
-                />
-                <button
-                  type="button"
-                  className="pill"
-                  aria-pressed={eqSparksAll}
-                  title="Un gráfico chico junto a cada ecuación y cada dato. Apagado: solo los que elijas con clic derecho."
-                  onClick={() => setEqSparksAll(!eqSparksAll)}
-                >
-                  Gráficos en todas
-                </button>
-                <button type="button" className="pill" aria-pressed={eqPlot} onClick={() => setEqPlot(!eqPlot)}>
-                  Gráfico grande
-                </button>
-                <ToSheetButton kind="diagram" title={`Esquema ${activeKey}`} />
-                <button
-                  type="button"
-                  className="pill"
-                  title="Descarga el diagrama como imagen PNG, con la verificación de sus fórmulas arriba"
-                  onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'png').catch((e) => notify((e as Error).message))}
-                >
-                  PNG
-                </button>
-                <button
-                  type="button"
-                  className="pill"
-                  title="Descarga el diagrama como PDF (una página A4), con la verificación de sus fórmulas arriba"
-                  onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => notify((e as Error).message))}
-                >
-                  PDF
-                </button>
-                <button
-                  type="button"
-                  className="pill"
-                  title="Imprime solo el diagrama, en fondo blanco"
-                  onClick={() => {
-                    // On paper: only the diagram, in the light theme.
-                    const root = document.documentElement;
-                    const was = root.dataset.theme;
-                    root.dataset.theme = 'light';
-                    document.body.classList.add('printing-eq');
-                    const done = () => {
-                      document.body.classList.remove('printing-eq');
-                      if (was) root.dataset.theme = was;
-                      window.removeEventListener('afterprint', done);
-                    };
-                    window.addEventListener('afterprint', done);
-                    window.print();
-                    setTimeout(done, 60_000);
-                  }}
-                >
-                  Imprimir
-                </button>
-              </span>
+          {sideDisplays.length > 0 && sideOpen && (
+            <div
+              className="split-resizer-v"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Ancho de los paneles de la derecha"
+              tabIndex={0}
+              title="Arrastrá para repartir el ancho entre la hoja y el panel · doble clic: como estaba"
+              onPointerDown={(e) => {
+                const right = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().right;
+                let w = displays.sideW;
+                dragSeparator(
+                  e,
+                  (x) => {
+                    w = Math.round(Math.min(SIDE_W.max, Math.max(SIDE_W.min, css(right - x))));
+                    displays.setSideW(w, false);
+                  },
+                  () => displays.setSideW(w),
+                );
+              }}
+              onDoubleClick={() => displays.setSideW(SIDE_W.normal)}
+              onKeyDown={(e) => {
+                const d = e.key === 'ArrowLeft' ? 40 : e.key === 'ArrowRight' ? -40 : 0;
+                if (!d) return;
+                e.preventDefault();
+                displays.setSideW(Math.min(SIDE_W.max, Math.max(SIDE_W.min, displays.sideW + d)));
+              }}
+            />
+          )}
+          {sideDisplays.length > 0 && (
+            <div className={`work-side${sideOpen ? '' : ' work-side-folded'}`} style={sideOpen ? { flexBasis: displays.sideW } : undefined}>
+              {sideDisplays.map((id) => displaySlot(id))}
             </div>
-            <Suspense fallback={<p className="eq-loading">Cargando el esquema…</p>}>
-              <EquationView
-                wb={wb}
-                evaluation={evaluation}
-                root={{ sheetId: sheet.id, key: activeKey }}
-                roots={eqRoots}
-                depth={eqDepth}
-                theme={theme}
-                lines={eqLines}
-                plot={eqPlot}
-                setPlot={setEqPlot}
-                sparksAll={eqSparksAll}
-                charts={eqCharts}
-                setCharts={setEqCharts}
-                onLayout={onEqLayout}
-                onSelect={(cell) => goTo(cell.sheetId, cell.key)}
-                zoom={eqZoom}
-                setZoom={setEqZoom}
-              />
-            </Suspense>
-          </section>
-        )}
-
-        {mode === 'programas' && (
-          <div
-            className="split-resizer"
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label="Alto del editor de programas"
-            tabIndex={0}
-            title="Arrastrá para repartir el alto entre la hoja y el programa · doble clic: como estaba"
-            onPointerDown={(e) => {
-              const main = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
-              let h = pgH ?? 0;
-              dragSeparator(
-                e,
-                (_x, y) => {
-                  h = Math.round(Math.min(css(main.height) - 160, Math.max(200, css(main.bottom - y))));
-                  setPgH(h);
-                },
-                () => writePref('cells:pgH', h),
-              );
+          )}
+        </div>
+        {DISPLAYS.filter((d) => displays.away[d.id]).map((d) => (
+          <PopoutWindow
+            key={d.id}
+            name={d.id}
+            title={d.title}
+            onClose={() => displays.setAway(d.id, false)}
+            onBlocked={() => {
+              displays.setAway(d.id, false);
+              notify('El navegador no dejó abrir otra ventana. Permití las ventanas emergentes para esta página y probá de nuevo.');
             }}
-            onDoubleClick={() => {
-              setPgH(null);
-              writePref('cells:pgH', null);
-            }}
-          />
-        )}
-        {mode === 'programas' && (
-          <section className="display pg-display" aria-label="Programa" style={pgH ? { flex: `0 0 ${pgH}px` } : undefined}>
-            <div className="display-strip">
-              <span>
-                Programa{programId ? ` · ${wb.programs?.find((x) => x.id === programId)?.name ?? ''}` : ''}
-              </span>
-            </div>
-            <Suspense fallback={<p className="eq-loading">Cargando el editor…</p>}>
-              <ProgramEditor
-                wb={wb}
-                program={wb.programs?.find((x) => x.id === programId)}
-                edit={edit}
-                theme={theme}
-                lines={eqLines}
-                onCreate={() => {
-                  const prog = programFrom(PROGRAM_TEMPLATES.find((t) => t.id === 'collatz')!, wb.programs ?? []);
-                  edit({ type: 'program', id: prog.id, update: () => prog });
-                  setProgramId(prog.id);
-                  setPanelOpen(true);
-                }}
-              />
-            </Suspense>
-          </section>
-        )}
+          >
+            {displayBody(d.id, true)}
+          </PopoutWindow>
+        ))}
 
         {context && <ContextStrip ctx={context} go={(key) => goTo(sheet.id, key)} close={() => setContextOn(false)} />}
         <div className="tabs">

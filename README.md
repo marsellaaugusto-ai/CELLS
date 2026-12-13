@@ -173,7 +173,8 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   esquema) o un ZIP de PNG con un `resumen.csv`, para los resultados de la hoja, las fórmulas de la selección o todas.
 - **Zoom** en la hoja (10 % a 400 %, como Excel) y en el esquema: − / +, Ctrl + Alt + más/menos, Ctrl + rueda o
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
-  propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho.
+  propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho. El lienzo de Programas va de 25 %
+  a 400 % de la misma forma, y su Gráfico se acerca con + / − o la rueda («Ver todo» lo vuelve a mostrar entero).
 - **Deslizadores** (clic derecho → Convertir en deslizador, o Datos → Deslizadores): el número de una celda se mueve
   entre un mínimo y un máximo, a mano (arrastrando su manija en el panel) o reproduciéndolo con ▶, en tres modos: ida y
   vuelta, repetir (vuelve al mínimo) o una vez (se detiene en el máximo). Su borde es una onda y, mientras corre, una
@@ -216,7 +217,13 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   **versión** de Cells (clic: qué trajo cada una). Sube con cada cambio importante, no con arreglos (`src/version.ts`).
 - **Paneles**: « en el título del panel lo oculta (› o la barra de la izquierda lo vuelven a abrir); la línea entre
   el panel y la hoja se arrastra para cambiar su ancho, y la de entre la hoja y el esquema, su alto. Doble clic las
-  devuelve a su tamaño.
+  devuelve a su tamaño. El Esquema y el Programa tienen en su barra cuatro botones: pasarlo **abajo** de la hoja
+  (horizontal) o a su **derecha** (vertical, con su ancho ajustable), **fijarlo** para que se vea también en los otros
+  modos (por ejemplo, el programa al costado de la hoja y del esquema), abrirlo en una **ventana aparte** (otra
+  pantalla; sigue siendo el mismo panel, en vivo) y **contraerlo** a su barra. El panel derecho (2D, Lienzos, 3D)
+  también se abre en una ventana aparte con ⧉.
+- **Hoja ancha**: cada hoja tiene 200 columnas (A a GR) y los libros más angostos se ensanchan al abrirlos; solo se
+  dibujan las filas y columnas a la vista, así una hoja grande sigue rápida.
 - **Revisar la planilla** busca: errores y la celda donde empiezan, fórmulas distintas a las de su
   columna, números escritos a mano entre fórmulas, constantes metidas dentro de fórmulas,
   referencias a celdas vacías, vínculos a otros archivos y fórmulas que Cells todavía no calcula.
@@ -345,7 +352,7 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 | `src/canvas` | Lienzo de funciones: expresiones (`expr.ts`), el plano y el muestreo de curvas (`plane.ts`), capas listas para dibujar (`layers.ts`), raíces, extremos y cónicas (`analysis.ts`, `facts.ts`), transformaciones 2×2 (`transform.ts`), expresiones complejas (`complexExpr.ts`) transformaciones del plano: jacobiano, conformidad, inversa (`maps.ts`, `mapResults.ts`) las herramientas de cálculo: la matemática (`calculus.ts`), sus parámetros (`calcTools.ts`) y lo que dibujan y dicen (`calcLayers.ts`, `calcDraw.ts`), y las de álgebra lineal (`linalgTools.ts`, `linalgLayers.ts`) |
 | `src/notation` | La fórmula escrita como matemática: niveles, índices de fórmulas copiadas, nombres propuestos (ver su README) |
 | `public` | Ícono, manifiesto para instalar la app y el service worker que la deja abrir sin conexión |
-| `src/components` | Interfaz: menú lateral, paneles, cuadrícula y gráfico; `canvas/` dibuja el lienzo y lo ubica (flotante, carta, panel derecho, pestaña) |
+| `src/components` | Interfaz: menú lateral (íconos en `ModeIcon.tsx`), paneles, cuadrícula y gráfico; `canvas/` dibuja el lienzo y lo ubica (flotante, carta, panel derecho, pestaña); `displays/` reparte el Esquema y el Programa (abajo, a la derecha, fijados, contraídos o en una ventana aparte, `PopoutWindow.tsx`); `programs/` es el editor de nodos, con el Gráfico del recorrido (`Trajectory.tsx`) y su panel para comparar valores iniciales (`TrajectoryPanel.tsx`) |
 | `supabase/schema.sql` | Tabla y permisos de la base de datos |
 
 ## Licencia

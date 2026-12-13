@@ -170,12 +170,14 @@ test('moving and zooming as in Excel and Google Sheets', async ({ page }) => {
   await page.keyboard.press('Control+a');
   await expect(page.locator('.col-head.on')).toHaveText(['B', 'C']);
   await page.keyboard.press('Control+a');
-  await expect(page.locator('.col-head.on')).toHaveCount(26);
+  // The whole sheet: every column drawn (only those in view are) is marked.
+  await expect(page.locator('.col-head.on')).toHaveCount(await page.locator('.col-head').count());
+  await expect(page.locator('.col-head.on').first()).toHaveText('A');
 
   // Shift+Space: the row; Ctrl+Space: the column.
   await cell(page, 'C3').click();
   await page.keyboard.press('Shift+Space');
-  await expect(page.locator('.col-head.on')).toHaveCount(26);
+  await expect(page.locator('.col-head.on')).toHaveCount(await page.locator('.col-head').count());
   await expect(page.locator('.row-head.on')).toHaveText(['3']);
   await cell(page, 'C3').click();
   await page.keyboard.press('Control+Space');
@@ -219,7 +221,7 @@ test('moving and zooming as in Excel and Google Sheets', async ({ page }) => {
 
   // Another sheet: Alt + ↓ goes to it, Alt + ↑ comes back; more columns at the end.
   await page.getByRole('button', { name: '+ 10 columnas' }).click();
-  await expect(page.locator('.col-head')).toHaveCount(36);
+  await expect(page.getByRole('grid')).toHaveAttribute('aria-colcount', '210');
   await page.getByRole('button', { name: 'Nueva hoja' }).click();
   await page.locator('.tabs .tab', { hasText: 'Hoja 1' }).first().click();
   await grid.focus();

@@ -1729,7 +1729,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-main { display: flex; flex: 1; min-height: 0; }
 .pg-main > .pg-canvas { flex: 1; min-width: 0; }
 .pg-plot-panel {
-  width: 380px; flex: 0 0 380px; border-left: 1px solid var(--line); background: var(--card); overflow-y: auto;
+  width: var(--pg-plot-w, 380px); flex: 0 0 var(--pg-plot-w, 380px); border-left: 1px solid var(--line); background: var(--card); overflow-y: auto;
   display: flex; flex-direction: column;
 }
 .pg-plot-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
@@ -1775,3 +1775,46 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-compare-add { display: flex; gap: 6px; }
 .pg-compare-add .field { flex: 1; min-width: 0; min-height: 28px; font-family: var(--mono); font-size: 12px; }
 .pg-field-bad { border-color: var(--bad); }
+
+/* The Gráfico's zoom buttons, and the separator that makes the panel wider. */
+.pg-plot-zoom { display: inline-flex; align-items: center; gap: 2px; }
+.pg-plot-zoom button:not(.pg-plot-all) { border: 1px solid var(--line); background: var(--input); color: var(--text); border-radius: 6px; width: 24px; height: 22px; font-size: 13px; line-height: 1; cursor: pointer; }
+.pg-plot-zoom button:hover:not(:disabled) { background: var(--hover); }
+.pg-plot-all:disabled { opacity: 0.45; cursor: default; }
+.pg-plot-resizer { flex: 0 0 8px; margin: 0 -4px; cursor: col-resize; position: relative; z-index: 3; touch-action: none; }
+.pg-plot-resizer::after { content: ''; position: absolute; top: 50%; left: 3px; width: 2px; height: 40px; margin-top: -20px; border-radius: 1px; background: var(--line); }
+.pg-plot-resizer:hover::after, .pg-plot-resizer:focus-visible::after { background: var(--mode); }
+
+/* The sheet and its large panels (Esquema, Programa): under it, at its right, folded, or in a window of their own. */
+.work { flex: 1 1 0; display: flex; gap: 8px; min-height: 0; min-width: 0; }
+.work-main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.work-side { flex: 0 0 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.work-side > .display { min-height: 0; }
+.work-side-folded { flex-basis: auto; }
+.split-resizer-v { flex: 0 0 8px; margin: 0 -6px; align-self: stretch; cursor: col-resize; border-radius: 4px; position: relative; z-index: 2; touch-action: none; }
+.split-resizer-v::after { content: ''; position: absolute; top: 50%; left: 3px; width: 2px; height: 40px; margin-top: -20px; border-radius: 1px; background: var(--line); opacity: 0.8; }
+.split-resizer-v:hover, .split-resizer-v:focus-visible { background: color-mix(in srgb, var(--accent) 35%, transparent); outline: none; }
+.display.disp-collapsed { min-height: 0; }
+.display.disp-collapsed > :not(.display-strip) { display: none; }
+.display.disp-away { flex: 0 0 auto; min-height: 0; }
+.display.disp-away .display-strip { align-items: center; }
+.disp-controls { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
+.disp-btn {
+  display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--muted);
+  height: 24px; min-width: 24px; padding: 0 5px; border-radius: 6px; font-size: 12px; font-weight: 500;
+}
+.disp-btn:hover { background: var(--hover); color: var(--text); }
+.disp-btn[aria-pressed='true'] { background: color-mix(in srgb, var(--mode) 22%, transparent); color: var(--text); }
+.disp-side-tab {
+  writing-mode: vertical-rl; border: 0; border-radius: 10px; background: var(--well); color: var(--muted); box-shadow: var(--shadow);
+  padding: 12px 6px; font-size: 12px; font-weight: 600; min-height: 90px;
+}
+.disp-side-tab:hover { color: var(--text); background: var(--hover); }
+.display-strip { flex-wrap: wrap; row-gap: 4px; }
+/* A panel in a window of its own fills it, at the app's size. */
+.popout-body { margin: 0; height: 100vh; overflow: hidden; }
+.popout-root { zoom: var(--ui-scale, 1); height: 100%; padding: 8px; display: flex; flex-direction: column; box-sizing: border-box; }
+.popout-root > .display { flex: 1 1 auto; min-height: 0; }
+.dock-away-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 12px; }
+.mode-head .dock-window { margin-left: auto; }
+.mode-head .dock-window + .mode-collapse { margin-left: 4px; }

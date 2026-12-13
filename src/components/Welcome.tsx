@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { MODES, Triangle } from './ui';
+import { MODES } from './ui';
+import { ModeIcon } from './ModeIcon';
 
 // The first time Cells opens in a browser: three ways to start, and the order of the panels on
 // the left (the order of the work). Shown once; Esc or a click outside closes it too.
@@ -72,7 +73,7 @@ export function Welcome({ onChoose, onFile }: { onChoose(c: WelcomeChoice): void
             const m = MODES.find((x) => x.id === id)!;
             return (
               <li key={id}>
-                <Triangle color={m.color} />
+                <ModeIcon mode={m.id} color={m.color} />
                 <span>
                   <b>{verb}</b> · {m.label}
                 </span>

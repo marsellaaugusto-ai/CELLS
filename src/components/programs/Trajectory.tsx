@@ -105,11 +105,17 @@ export function TrajectoryPlot({ series, state, current, onPick }: {
         <MathTex tex={varTex(state, 'k')} display={false} className="pg-inline-tex" />
         {complex ? ' en el plano complejo' : ' en cada vuelta'}
         <span className="pg-plot-count">{series.length > 1 ? `${series.length} recorridos` : `${n} ${n === 1 ? 'valor' : 'valores'}`}</span>
-        {range && (
-          <button type="button" className="pg-plot-all" onClick={() => setRange(null)}>
+        <span className="pg-plot-zoom" role="group" aria-label="Zoom del gráfico">
+          <button type="button" aria-label="Alejar el gráfico" title="Alejar (o la rueda sobre el gráfico)" onClick={() => setRange(zoomAt(v, W / 2, H / 2, 1.5, W, H, PAD))}>
+            −
+          </button>
+          <button type="button" aria-label="Acercar el gráfico" title="Acercar (o la rueda sobre el gráfico, donde está el puntero)" onClick={() => setRange(zoomAt(v, W / 2, H / 2, 1 / 1.5, W, H, PAD))}>
+            +
+          </button>
+          <button type="button" className="pg-plot-all" disabled={!range} onClick={() => setRange(null)}>
             Ver todo
           </button>
-        )}
+        </span>
       </figcaption>
       <svg
         ref={svgRef}

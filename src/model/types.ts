@@ -190,8 +190,11 @@ export const newId = () =>
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
+/** Columns a sheet has at least (A to GR): room to the right without adding columns by hand. */
+export const DEFAULT_COLS = 200;
+
 export function newSheet(name: string): Sheet {
-  return { id: newId(), name, cells: {}, rows: 100, cols: 26 };
+  return { id: newId(), name, cells: {}, rows: 100, cols: DEFAULT_COLS };
 }
 
 export function newWorkbook(name = 'Libro sin título'): Workbook {

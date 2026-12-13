@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newWorkbook, SHEET_LIMITS } from '../model/types';
+import { DEFAULT_COLS, newWorkbook, SHEET_LIMITS } from '../model/types';
 import { applyEdit } from './workbook';
 
 describe('the size of a sheet', () => {
@@ -7,7 +7,7 @@ describe('the size of a sheet', () => {
     const wb = newWorkbook();
     const sheetId = wb.sheets[0].id;
     let next = applyEdit(wb, { type: 'addCols', sheetId, count: 10 });
-    expect(next.sheets[0].cols).toBe(36);
+    expect(next.sheets[0].cols).toBe(DEFAULT_COLS + 10);
     next = applyEdit(next, { type: 'addRows', sheetId, count: 5_000_000 });
     expect(next.sheets[0].rows).toBe(SHEET_LIMITS.rows);
   });

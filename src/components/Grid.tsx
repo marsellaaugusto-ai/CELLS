@@ -329,15 +329,19 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
     [sheet.cols, layout.colWidths, layout.hiddenCols, gap, show.rowHeads, resizing], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const [win, setWin] = useState({ from: 0, to: 63 });
+  // The columns in view too: a wide sheet draws only those (and a few around them).
+  const [colWin, setColWin] = useState({ from: 0, to: 47 });
   const measure = () => {
     const el = scrollRef.current;
     if (!el) return;
     const next = windowOf(rowTops, el.scrollTop / zoom, (el.scrollTop + el.clientHeight) / zoom);
     setWin((w) => (w.from === next.from && w.to === next.to ? w : next));
+    const across = windowOf(colLefts, el.scrollLeft / zoom, (el.scrollLeft + el.clientWidth) / zoom, 8);
+    setColWin((w) => (w.from === across.from && w.to === across.to ? w : across));
   };
   const measureRef = useRef(measure);
   measureRef.current = measure;
-  useEffect(measure, [rowTops, zoom]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(measure, [rowTops, colLefts, zoom]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -683,6 +687,13 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
   if (ar < sheet.rows) drawn.add(ar);
   for (const m of merges) if (m.r0 < win.from && m.r1 >= win.from) drawn.add(m.r0);
   const drawnRows = [...drawn].sort((a, b) => a - b);
+  // The same across: the columns in view, the frozen ones, the active one and the first column of a merged block that reaches into view.
+  const drawnC = new Set<number>();
+  for (let c = colWin.from; c <= Math.min(colWin.to, sheet.cols - 1); c++) drawnC.add(c);
+  for (let c = 0; c < Math.min(layout.frozen?.cols ?? 0, sheet.cols); c++) drawnC.add(c);
+  if (ac < sheet.cols) drawnC.add(ac);
+  for (const m of merges) if (m.c0 < colWin.from && m.c1 >= colWin.from) drawnC.add(m.c0);
+  const drawnCols = [...drawnC].sort((a, b) => a - b);
   const rowOffset = show.colHeads ? 2 : 1; // CSS grid lines are 1-based; headers take the first track
   const colOffset = show.rowHeads ? 2 : 1;
 
@@ -733,7 +744,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
         {show.colHeads && (
           <div className="grid-row" role="row">
             {show.rowHeads && <div className="corner" style={{ gridRow: 1, gridColumn: 1 }} />}
-            {cols.map((c) =>
+            {drawnCols.map((c) =>
               hiddenCols.has(c) ? null : (
                 <div
                   key={c}
@@ -769,7 +780,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                   <span className="row-resize" aria-hidden="true" title="Arrastrá para cambiar el alto; doble clic lo ajusta al contenido" onMouseDown={(e) => startRowResize(e, r)} onDoubleClick={(e) => { e.stopPropagation(); autofitRow(r); }} />
                 </div>
               )}
-              {cols.map((c) => {
+              {drawnCols.map((c) => {
                 if (hiddenCols.has(c)) return null;
                 const merge = mergeAt(r, c);
                 if (merge && (merge.r0 !== r || merge.c0 !== c)) return null;

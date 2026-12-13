@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Workbook } from '../../model/types';
 import type { Edit } from '../../state/workbook';
 import { EXTRA_FUNCTIONS } from '../../engine/functions';
@@ -13,7 +13,8 @@ import { MathTex } from '../MathTex';
 import { wireColors } from './wireColors';
 import type { LineOptions } from '../../equations/lines';
 import { isFrame, type FrameNode, type NodeKind, type Program, type ProgramNode } from '../../programs/types';
-import { ZoomControl } from '../Zoom';
+import { usePinchZoom, ZoomControl } from '../Zoom';
+import { dragSeparator } from '../dragSeparator';
 import { readPref, writePref } from '../../storage/prefs';
 import { NodeCard, KIND_NAME } from './NodeCard';
 import { FrameBox, FramePorts } from './FrameBox';
@@ -23,6 +24,8 @@ import { QuickAdd } from './QuickAdd';
 import { plottable, TrajectoryPanel } from './TrajectoryPanel';
 import { nameOf, quickNode, quickStep, type QuickFrom } from '../../programs/quick';
 
+/** The canvas's zoom: from far enough to see a large program to close enough to read every detail. */
+const PG_ZOOM = { min: 0.25, max: 4 };
 const ADD: NodeKind[] = ['input', 'value', 'formula', 'cases', 'stop', 'iterate', 'each', 'output'];
 const ADD_HELP: Record<NodeKind, string> = {
   input: 'Un argumento de la función: =PROGRAMA(A1) le da el valor de A1',
@@ -65,10 +68,14 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
     setPlotPref(on);
     writePref('cells:pgPlot', on);
   };
+  /** The Gráfico panel's width (px), set by dragging its edge. */
+  const [plotW, setPlotW] = useState(() => readPref<number>('cells:pgPlotW', 380));
   /** The quick box open: where, and the port or wire it comes from. */
   const [quick, setQuick] = useState<{ at: { x: number; y: number }; from?: QuickFrom; wire?: string } | null>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Ctrl + wheel (or a trackpad pinch) and a two-finger pinch zoom around the pointer.
+  usePinchZoom(scrollRef, zoom, setZoom, PG_ZOOM.min, PG_ZOOM.max, true, program?.id);
 
   const change = useCallback(
     (fn: (p: Program) => Program) => {
@@ -109,22 +116,18 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [program?.id]);
 
-  // Delete removes what is selected (not while typing in a field).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest('input, textarea, select') || !t.closest('.pg-editor')) return;
-      if (e.key === 'Escape') setDrag(null);
-      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
-      if (selected.wire) change((p) => disconnect(p, selected.wire!));
-      else if (selected.node) change((p) => deleteNode(p, selected.node!));
-      else return;
-      e.preventDefault();
-      setSelected({});
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [selected, change]);
+  // Delete removes what is selected (not while typing in a field). On the editor itself, so it works in a window of its own too.
+  const onKey = (e: ReactKeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('input, textarea, select')) return;
+    if (e.key === 'Escape') setDrag(null);
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+    if (selected.wire) change((p) => disconnect(p, selected.wire!));
+    else if (selected.node) change((p) => deleteNode(p, selected.node!));
+    else return;
+    e.preventDefault();
+    setSelected({});
+  };
 
   if (!program || !run) {
     return (
@@ -308,7 +311,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   const plotOpen = plotPref ?? plottable(program, run.values).some((t) => t.trajectory.complex);
   const iterFrames = program.nodes.filter((n): n is FrameNode => isFrame(n) && run.frames.has(n.id));
   return (
-    <div className="pg-editor" tabIndex={-1}>
+    <div className="pg-editor" tabIndex={-1} onKeyDown={onKey}>
       <div className="pg-toolbar" role="toolbar" aria-label="Agregar nodos">
         {ADD.map((k) => (
           <button key={k} type="button" className={`pg-add pg-add-${k}`} title={ADD_HELP[k]} onClick={() => add(k)}>
@@ -323,17 +326,17 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
           label="del programa"
           value={zoom}
           onChange={setZoom}
-          min={0.3}
-          max={2}
+          min={PG_ZOOM.min}
+          max={PG_ZOOM.max}
           onFit={() => {
             const box = scrollRef.current?.getBoundingClientRect();
             const k = ratio() / zoom;
-            if (box) setZoom(Math.max(0.3, Math.min(1.5, Math.min(box.width / k / size.w, box.height / k / size.h))));
+            if (box) setZoom(Math.max(PG_ZOOM.min, Math.min(1.5, Math.min(box.width / k / size.w, box.height / k / size.h))));
           }}
         />
       </div>
       {general.length > 0 && <p className="pg-general pg-bad">{general.join(' · ')}</p>}
-      <div className="pg-main">
+      <div className="pg-main" style={{ '--pg-plot-w': `${plotW}px` } as CSSProperties}>
       <div
         className="pg-canvas"
         ref={scrollRef}
@@ -452,6 +455,40 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
           </div>
         )}
       </div>
+        {plotOpen && (
+          <div
+            className="pg-plot-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Ancho del gráfico"
+            tabIndex={0}
+            title="Arrastrá para hacer el gráfico más ancho o más angosto · doble clic: como estaba"
+            onPointerDown={(e) => {
+              const right = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect().right;
+              let w = plotW;
+              dragSeparator(
+                e,
+                (x) => {
+                  w = Math.round(Math.max(260, Math.min(1400, (right - x) / ratio() * zoom)));
+                  setPlotW(w);
+                },
+                () => writePref('cells:pgPlotW', w),
+              );
+            }}
+            onDoubleClick={() => {
+              setPlotW(380);
+              writePref('cells:pgPlotW', 380);
+            }}
+            onKeyDown={(e) => {
+              const d = e.key === 'ArrowLeft' ? 40 : e.key === 'ArrowRight' ? -40 : 0;
+              if (!d) return;
+              e.preventDefault();
+              const w = Math.max(260, Math.min(1400, plotW + d));
+              setPlotW(w);
+              writePref('cells:pgPlotW', w);
+            }}
+          />
+        )}
         {plotOpen && <TrajectoryPanel
             program={program}
             values={run.values}
