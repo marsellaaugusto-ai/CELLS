@@ -32,6 +32,7 @@ import { FillOptions } from './FillOptions';
 import { ActiveOutline, type OutlineStyle } from './ActiveOutline';
 import { cellKind } from '../model/cellKind';
 import type { FillMode } from '../state/fill';
+import { fillBadge, moveBadge, sumBadge, type QuickSum } from './selBadges';
 
 export type { Selection } from './selection';
 export type SelMode = 'extend' | 'add' | null;
@@ -133,6 +134,8 @@ interface Props {
   overlay?(geo: GridGeometry): ReactNode;
   /** Just after a fill: the button that changes what it wrote (at the filled block's corner). */
   fillMenu?: { dest: Rect; mode: FillMode; choose(mode: FillMode): void };
+  /** The selected numbers' sum and average, shown in a badge under the block (null for one cell). */
+  quickSum?: QuickSum | null;
 }
 
 export const DEFAULT_COL_W = 112;
@@ -149,7 +152,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, lights, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText, fillMenu }: Props) {
+export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, lights, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText, fillMenu, quickSum }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -282,6 +285,37 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
       locked: !!g && g.id !== openGroup,
     });
     return <ActiveOutline kind={kind} style={show.outline ?? 'combinada'} w={w} h={h} place={{ gridRow: `${m.r0 + rowOffset} / ${m.r1 + rowOffset + 1}`, gridColumn: `${m.c0 + colOffset} / ${m.c1 + colOffset + 1}` }} />;
+  }
+
+  /** A badge hung from the cell (r, c): beside it, under it or over it (see selBadges.ts). Clicks go through it to the cells. */
+  function badgeAt(r: number, c: number, side: 'right' | 'below' | 'above', text: string, cls = '') {
+    return (
+      <div className={`sel-badge-at at-${side}`} aria-hidden="true" style={{ gridRow: r + rowOffset, gridColumn: c + colOffset }}>
+        <span className={`sel-badge ${cls}`}>{text}</span>
+      </div>
+    );
+  }
+
+  /** While the mouse is at work on the selection: what a fill adds, where a move lands, or the block's sum. */
+  function selectionBadge() {
+    if (editing) return null;
+    const src = filling.current;
+    if (fillTo && src) {
+      const text = fillBadge(sheet, src, fillTo);
+      if (!text) return null;
+      const vertical = fillTo.r0 !== src.r0 || fillTo.r1 !== src.r1;
+      if (vertical) return badgeAt(fillTo.r1 > src.r1 ? fillTo.r1 : fillTo.r0, fillTo.c1, 'right', text, 'sel-badge-fill');
+      return badgeAt(fillTo.r1, fillTo.c1 > src.c1 ? fillTo.c1 : fillTo.c0, 'below', text, 'sel-badge-fill');
+    }
+    const mv = moving.current;
+    if (dropAt && mv) {
+      const b = moveBadge(sheet, mv.src, dropAt);
+      if (!b) return null;
+      return dropAt.r0 > 0 ? badgeAt(dropAt.r0, dropAt.c0, 'above', b.text, `sel-badge-move${b.warn ? ' warn' : ''}`) : badgeAt(dropAt.r1, dropAt.c0, 'below', b.text, `sel-badge-move${b.warn ? ' warn' : ''}`);
+    }
+    if (quickSum && quickSum.nums >= 2)
+      return badgeAt(rect.r1, rect.c1, 'below', sumBadge(quickSum), 'sel-badge-sum');
+    return null;
   }
 
   /** The fill handle let go: the block it reached is filled from the selection. */
@@ -1174,6 +1208,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
         {fillMenu && !editing && !fillTo && (
           <FillOptions mode={fillMenu.mode} choose={fillMenu.choose} style={{ gridRow: fillMenu.dest.r1 + rowOffset, gridColumn: fillMenu.dest.c1 + colOffset }} />
         )}
+        {selectionBadge()}
         {fillTo && (
           <div className="fill-outline" aria-hidden="true" style={{ gridRow: `${fillTo.r0 + rowOffset} / ${fillTo.r1 + rowOffset + 1}`, gridColumn: `${fillTo.c0 + colOffset} / ${fillTo.c1 + colOffset + 1}` }} />
         )}

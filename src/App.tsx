@@ -751,7 +751,7 @@ export default function App() {
         }
       }
     }
-    return nums ? { sum, avg: sum / nums, min, max, count } : null;
+    return nums ? { sum, avg: sum / nums, min, max, count, nums } : null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(blocks), values]);
 
@@ -1602,6 +1602,7 @@ export default function App() {
                 frames={frames}
                 onEditText={(text, pointFrom) => setCellDraft({ text, pointFrom })}
                 fillMenu={fillMenu}
+                quickSum={selStats}
                 overlay={images.length ? (geo) => (
                   <SheetImages images={images} geo={geo} refresh={placer.refresh} change={(id, fn) => edit({ type: 'image', sheetId: sheet.id, id, update: (cur) => (cur ? fn(cur) : null) })} />
                 ) : undefined}
