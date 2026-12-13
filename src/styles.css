@@ -330,6 +330,27 @@ body.resizing-rows { user-select: none; cursor: row-resize; }
 .sel-frame { pointer-events: none; z-index: 3; position: relative; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 2px; }
 .sel-frame.current { border-width: 2px; }
 .cell.active { box-shadow: inset 0 0 0 2px var(--accent); }
+/* The active cell's outline says what it holds (components/ActiveOutline.tsx); while typing, the plain frame. */
+.cell.active:not(.editing) { box-shadow: none; }
+:root {
+  --k-num: #4a90e2; --k-txt: #8fa3ba; --k-fx: #a184ff; --k-date: #2bb3b3; --k-empty: #7d8896;
+  --k-err: #f0565f; --k-spill: #e05aad; --k-lock: #e0a83a; --k-ext: #40b35a;
+}
+:root[data-theme='light'] {
+  --k-num: #2f7de1; --k-txt: #5f7389; --k-fx: #7c4dff; --k-date: #0b8f8f; --k-empty: #8a94a3;
+  --k-err: #d92d3a; --k-spill: #c2348f; --k-lock: #b7791f; --k-ext: #2b8a3e;
+}
+.active-outline { position: relative; pointer-events: none; z-index: 4; }
+.active-outline svg { position: absolute; inset: 0; overflow: visible; display: block; }
+.ao-badge {
+  position: absolute; top: -8px; left: 5px; height: 14px; min-width: 14px; padding: 0 4px; border-radius: 5px;
+  display: flex; align-items: center; justify-content: center; gap: 2px;
+  color: #fff; font: 700 9.5px/14px 'IBM Plex Sans', system-ui, sans-serif; white-space: nowrap;
+  box-shadow: 0 0 0 1.5px var(--well, #1b2430);
+}
+.ao-march { animation: ao-march 1.6s linear infinite; }
+@keyframes ao-march { to { stroke-dashoffset: -14; } }
+@media (prefers-reduced-motion: reduce) { .ao-march { animation: none; } }
 .cell input {
   position: absolute; inset: 0; width: 100%; height: 100%;
   border: 0; border-radius: var(--radius); padding: 0 var(--cell-pad); background: var(--editor);
@@ -1864,3 +1885,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
   animation: hover-tip-in 0.12s ease-out;
 }
 @keyframes hover-tip-in { from { opacity: 0; transform: translateY(-3px); } }
+
+/* Vista → Contorno de la celda activa: each kind of cell drawn with the chosen style. */
+.outline-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 14px 8px; margin: 12px 0 4px; padding-top: 6px; }
+.op-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.op-item small { font-size: 10.5px; color: var(--muted); text-align: center; line-height: 1.2; }
+.op-cell { position: relative; background: var(--tile); box-shadow: inset 0 0 0 1px var(--line, transparent); border-radius: 5px; display: flex; align-items: center; justify-content: flex-end; padding: 0 6px; font: 11px 'IBM Plex Mono', monospace; color: var(--text); }
+.op-cell.l { justify-content: flex-start; }
+.op-cell.err { color: var(--k-err); font-weight: 600; }
+.op-cell > span { position: relative; z-index: 5; }
+.op-cell .active-outline { position: absolute; }

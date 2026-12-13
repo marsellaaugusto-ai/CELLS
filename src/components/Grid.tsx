@@ -29,6 +29,8 @@ import type { GridGeometry } from './images/SheetImages';
 import { activeOf, addBlock, blocksOf, isSelected, nextCorner, removeCell, stepInBlock, type Selection } from './selection';
 import { fitColumn, fitRow } from './autofit';
 import { FillOptions } from './FillOptions';
+import { ActiveOutline, type OutlineStyle } from './ActiveOutline';
+import { cellKind } from '../model/cellKind';
 import type { FillMode } from '../state/fill';
 
 export type { Selection } from './selection';
@@ -84,7 +86,7 @@ interface Props {
   outside?: Map<string, string>;
   sel: Selection;
   editing: { initial: string; point?: Pointed } | null;
-  show: { colHeads: boolean; rowHeads: boolean; formulas: boolean; compact: boolean; spacing: Spacing };
+  show: { colHeads: boolean; rowHeads: boolean; formulas: boolean; compact: boolean; spacing: Spacing; outline?: OutlineStyle };
   theme: ThemeName;
   actions: GridActions;
   /** Cells where other people have their cursor. */
@@ -266,6 +268,21 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
     window.addEventListener('mouseup', up);
     return () => window.removeEventListener('mouseup', up);
   }, []);
+
+  /** The active cell's outline, which says what the cell holds (see ActiveOutline.tsx). */
+  function activeOutline() {
+    const m = mergeAt(ar, ac) ?? { r0: ar, c0: ac, r1: ar, c1: ac };
+    let h = 0;
+    for (let r = m.r0; r <= m.r1; r++) h += rowH(r) + (r > m.r0 && rowH(r) ? gap : 0);
+    const w = spanWidth(m);
+    if (!w || !h) return null;
+    const key = toKey(ar, ac), g = groupAt(layout.groups, ar, ac);
+    const kind = cellKind(sheet.cells[key], values[key] ?? null, {
+      spilled: !!spill && (ar !== spill.r0 || ac !== spill.c0) && inRect(spill, ar, ac),
+      locked: !!g && g.id !== openGroup,
+    });
+    return <ActiveOutline kind={kind} style={show.outline ?? 'combinada'} w={w} h={h} place={{ gridRow: `${m.r0 + rowOffset} / ${m.r1 + rowOffset + 1}`, gridColumn: `${m.c0 + colOffset} / ${m.c1 + colOffset + 1}` }} />;
+  }
 
   /** The fill handle let go: the block it reached is filled from the selection. */
   function finishFill() {
@@ -1066,6 +1083,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
               style={{ gridRow: `${b.r0 + rowOffset} / ${b.r1 + rowOffset + 1}`, gridColumn: `${b.c0 + colOffset} / ${b.c1 + colOffset + 1}` }}
             />
           ))}
+        {!editing && activeOutline()}
         <GridFrames frames={frames} rows={sheet.rows} cols={sheet.cols} rowOffset={rowOffset} colOffset={colOffset} />
         {!editing && (
           <div className="move-edges" style={{ gridRow: `${rect.r0 + rowOffset} / ${rect.r1 + rowOffset + 1}`, gridColumn: `${rect.c0 + colOffset} / ${rect.c1 + colOffset + 1}` }}>

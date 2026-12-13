@@ -136,7 +136,7 @@ const MAX_EQ_RANGE = 5000;
 /** How many recalculations a loop may go on by itself after a change before waiting for a click. */
 const MAX_AUTO_ROUNDS = 40;
 
-const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'thin', cellFont: 'IBM Plex Sans', toolbar: true, matrices: true };
+const DEFAULT_SHOW: ShowOptions = { colHeads: true, rowHeads: true, formulas: false, compact: false, spacing: 'thin', cellFont: 'IBM Plex Sans', toolbar: true, matrices: true, outline: 'combinada' };
 
 /** The theme to show: the chosen one, or the system's when set to automatic. */
 function useResolvedTheme(pref: ThemePref): Theme {

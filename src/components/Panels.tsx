@@ -44,6 +44,8 @@ import { download } from '../model/csv';
 import type { UiScalePref } from '../uiScale';
 import { HistoryCard } from './History';
 import { UnitCard } from './UnitCard';
+import { OUTLINE_STYLES, type OutlineStyle } from './ActiveOutline';
+import { OutlinePreview } from './OutlinePreview';
 
 export interface ShowOptions {
   colHeads: boolean;
@@ -57,6 +59,8 @@ export interface ShowOptions {
   toolbar: boolean;
   /** Brackets around matrices (named blocks and spilled results). */
   matrices: boolean;
+  /** How the active cell's outline shows what it holds. */
+  outline?: OutlineStyle;
 }
 
 export interface PanelProps {
@@ -874,6 +878,17 @@ export function VistaPanel(p: PanelProps) {
           ))}
         </div>
         <p>{spacing.help}</p>
+      </Card>
+      <Card title="Contorno de la celda activa">
+        <div className="choice" role="group" aria-label="Contorno de la celda activa">
+          {OUTLINE_STYLES.map((o) => (
+            <button key={o.id} type="button" aria-pressed={(p.show.outline ?? 'combinada') === o.id} onClick={() => p.setShow({ ...p.show, outline: o.id })}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+        <OutlinePreview style={p.show.outline ?? 'combinada'} />
+        <p>{(OUTLINE_STYLES.find((o) => o.id === (p.show.outline ?? 'combinada')) ?? OUTLINE_STYLES[0]).help}</p>
       </Card>
       <Card title="Fuente de las celdas">
         <FontSelect id="view-font" title="La letra con que se ven todas las celdas en esta pantalla (no cambia el libro)" value={p.show.cellFont} emptyLabel="La del archivo" onChange={(v) => p.setShow({ ...p.show, cellFont: v })} />
