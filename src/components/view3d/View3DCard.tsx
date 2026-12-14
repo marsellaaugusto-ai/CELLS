@@ -135,6 +135,12 @@ function ViewEditor({ spec, index, change }: { spec: View3DSpec; index: number; 
       {(spec.kind === 'table' || spec.kind === 'bars') && (
         <>
           {row('Bloque', 'range', 'D11:W24')}
+          {spec.kind === 'table' && row('Comparar con', 'compare', 'otro bloque del mismo tamaño')}
+          {spec.kind === 'table' && spec.compare && (
+            <Toggle on={spec.compareMode === 'diff'} onChange={(diff) => set({ compareMode: diff ? 'diff' : undefined })}>
+              Ver la diferencia (bloque − comparado); si no, las dos superficies (la comparada en azul, transparente)
+            </Toggle>
+          )}
           {spec.kind === 'bars' && (
             <Toggle on={spec.heat !== false} onChange={(heat) => set({ heat })}>
               Mapa de calor (color por altura)

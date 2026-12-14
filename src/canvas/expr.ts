@@ -8,6 +8,7 @@
 //   • an "=" makes an equation F = G, compiled as F − G (for implicit curves).
 
 import { gamma, hardyZ, zeta } from '../engine/zeta';
+import { psiH, radialH, realYlm } from '../engine/hydrogen';
 
 export type Env = Record<string, number>;
 export type Compiled = (env: Env) => number;
@@ -28,6 +29,8 @@ const FUNCS: Record<string, (...a: number[]) => number> = {
   zeta: (x) => realOf(zeta, x), gamma: (x) => realOf(gamma, x),
   // Hardy's Z(t): real, |Z(t)| = |ζ(½ + it)|, and it changes sign at each zero of the critical line.
   hardy: hardyZ,
+  // The hydrogen atom: ψ(n, l, m, x, y, z), the real harmonic Y(l, m, θ, φ) and Rₙₗ(r).
+  psi: psiH, ylm: realYlm, radial: radialH,
 };
 
 function realOf(f: (z: { re: number; im: number }) => { re: number; im: number }, x: number): number {
@@ -40,6 +43,7 @@ function realOf(f: (z: { re: number; im: number }) => { re: number; im: number }
 
 /** Spanish (and Excel) spellings of the same functions. */
 const ALIASES: Record<string, string> = {
+  orbital: 'psi', armonico: 'ylm', 'armónico': 'ylm',
   sen: 'sin', seno: 'sin', asen: 'asin', aseno: 'asin', arcsen: 'asin', arcsin: 'asin', arccos: 'acos', arctan: 'atan',
   tg: 'tan', senh: 'sinh', senoh: 'sinh', raiz: 'sqrt', 'raíz': 'sqrt', rcuad: 'sqrt', potencia: 'pow', power: 'pow',
   signo: 'sign', residuo: 'mod', entero: 'floor', redondear: 'round', cosec: 'csc', cotg: 'cot', cotan: 'cot',

@@ -61,7 +61,7 @@ test('a relief of a block chosen by dragging over it', async ({ page }) => {
   await page.mouse.up();
   await rail(page, 'Gráficos');
   await page.getByRole('button', { name: '+ Barras 3D' }).click();
-  const view = page.getByRole('figure', { name: /Barras 3D 1/ });
+  const view = page.getByRole('figure', { name: /^Barras 3D \d/ });
   await expect(view.locator('.v3-legend')).toContainText('5 columnas × 5 filas');
   expect(problems).toEqual([]);
 });

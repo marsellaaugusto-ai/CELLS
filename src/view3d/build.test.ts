@@ -22,6 +22,19 @@ describe('3D views from the sheet', () => {
     expect(b.bounds.z[0]).toBeCloseTo(-0.7, 1);
   });
 
+  it('two blocks compared: both surfaces, or their difference around 0', () => {
+    const v = vals({ A1: 1, B1: 2, A2: 3, B2: 4, D1: 0, E1: 2, D2: 5, E2: 4, G1: 1 });
+    const over = buildView({ ...starterView('table', 'v', 'A1:B2'), compare: 'D1:E2' }, v);
+    if (over.kind !== 'grid') throw new Error(over.kind);
+    expect([...over.second!]).toEqual([0, 2, 5, 4]);
+    expect(over.bounds.z).toEqual([0, 5]);
+    const diff = buildView({ ...starterView('table', 'v', 'A1:B2'), compare: 'D1:E2', compareMode: 'diff' }, v);
+    if (diff.kind !== 'grid') throw new Error(diff.kind);
+    expect([...diff.z]).toEqual([1, 0, -2, 0]);
+    expect(diff.tones).toEqual([-2, 2]);
+    expect(buildView({ ...starterView('table', 'v', 'A1:B2'), compare: 'G1:G2' }, v).kind).toBe('error');
+  });
+
   it('says what is wrong with an expression', () => {
     const b = buildView({ ...starterView('surface', 'v'), expr: 'x +* 2' }, {});
     expect(b.kind).toBe('error');

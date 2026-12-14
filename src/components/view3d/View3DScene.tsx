@@ -24,7 +24,14 @@ function scaler(b: Bounds, equal: boolean) {
   };
 }
 
-function gridMesh(shape: Extract<Shape, { kind: 'grid' }>, map: ReturnType<typeof scaler>) {
+/** A grid with its second surface (a block compared), that one see-through and in one color. */
+function gridMeshes(shape: Extract<Shape, { kind: 'grid' }>, map: ReturnType<typeof scaler>) {
+  const group = gridMesh(shape, map);
+  if (shape.second) group.add(gridMesh({ ...shape, z: shape.second, tone: shape.second, second: undefined }, map, 0x4b9ff0));
+  return group;
+}
+
+function gridMesh(shape: Extract<Shape, { kind: 'grid' }>, map: ReturnType<typeof scaler>, solid?: number) {
   const { nu, nv } = shape;
   const pos = new Float32Array(nu * nv * 3), col = new Float32Array(nu * nv * 3);
   for (let k = 0; k < nu * nv; k++) {
@@ -47,7 +54,14 @@ function gridMesh(shape: Extract<Shape, { kind: 'grid' }>, map: ReturnType<typeo
   geo.setIndex(index);
   geo.computeVertexNormals();
   const group = new THREE.Group();
-  group.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 })));
+  group.add(
+    new THREE.Mesh(
+      geo,
+      solid === undefined
+        ? new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 })
+        : new THREE.MeshStandardMaterial({ color: solid, side: THREE.DoubleSide, roughness: 0.6, metalness: 0, transparent: true, opacity: 0.45, depthWrite: false }),
+    ),
+  );
   // A light wire every few lines, so the shape reads when it is turned.
   const step = Math.max(1, Math.round(Math.max(nu, nv) / 16));
   const lines: number[] = [];
@@ -182,7 +196,7 @@ export default function View3DScene({ shape, equal, dark, resetKey }: { shape: S
     dispose(t.content);
     t.content.clear();
     const map = scaler(shape.bounds, equal);
-    t.content.add(shape.kind === 'grid' ? gridMesh(shape, map) : shape.kind === 'points' ? pointsMesh(shape, map) : barsMesh(shape, map));
+    t.content.add(shape.kind === 'grid' ? gridMeshes(shape, map) : shape.kind === 'points' ? pointsMesh(shape, map) : barsMesh(shape, map));
     // The box around it, and its floor.
     const [hx, hy, hz] = map.half;
     const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2 * hx, 2 * hy, 2 * hz)), new THREE.LineBasicMaterial({ color: dark ? 0x6b7684 : 0x9aa5b1 }));

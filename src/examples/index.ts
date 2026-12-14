@@ -114,6 +114,20 @@ export const EXAMPLES: Example[] = [
     build: () => import('./zeta').then((m) => m.riemannZeta()),
   },
   {
+    id: 'espacio-tiempo',
+    title: 'Espacio-tiempo curvo',
+    subject: 'Física · relatividad',
+    about: 'La superficie de Flamm de una masa M y radio R: comprimí el cuerpo con el deslizador hasta que se vuelve un agujero negro.',
+    build: () => import('./physics').then((m) => m.spacetime()),
+  },
+  {
+    id: 'hidrogeno',
+    title: 'Átomo de hidrógeno',
+    subject: 'Física · cuántica',
+    about: 'Los orbitales ψₙₗₘ de Schrödinger en 3D, con n, l y m en deslizadores, y la probabilidad radial.',
+    build: () => import('./physics').then((m) => m.hydrogenAtom()),
+  },
+  {
     id: 'calculo',
     title: 'Cálculo',
     subject: 'Cálculo',

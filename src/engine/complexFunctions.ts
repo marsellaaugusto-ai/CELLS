@@ -1,6 +1,7 @@
 import FormulaParser from 'fast-formula-parser';
 import * as C from './complex';
 import { dirichletL, gamma, hardyZ, kroneckerCharacter, zeta } from './zeta';
+import { energyH, psiH, radialH, validQuantum } from './hydrogen';
 
 // The sheet's complex-number functions (Excel's IM family, in Spanish IM.*), on top of
 // complex.ts, plus CCR and the ones the Argand plane needs: roots, polar form, from polar.
@@ -69,6 +70,12 @@ function out(f: () => C.Complex): number | string {
   }
 }
 
+/** A number, or #NUM! when the quantum numbers don't go together. */
+const quantum = (v: number) => {
+  if (!Number.isFinite(v)) throw new FormulaError('#NUM!');
+  return v;
+};
+
 export const COMPLEX_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   /** COMPLEJO(a; b; ["j"]) → a+bi */
   COMPLEX: (a, b, suffix) => {
@@ -117,6 +124,13 @@ export const COMPLEX_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   IMGAMMA: (a) => pole(() => gamma(z(a))),
   /** Hardy's Z(t): real, with |Z(t)| = |ζ(½ + it)|; it changes sign at each zero of the critical line. */
   ZHARDY: (t) => hardyZ(real(t)),
+  // The hydrogen atom (hydrogen.ts), in Bohr radii: wrong quantum numbers are #NUM!.
+  HRADIAL: (n, l, r) => quantum(radialH(real(n), real(l), real(r))),
+  HPSI: (n, l, m, x, y, zz) => {
+    if (!validQuantum(real(n), real(l), real(m))) throw new FormulaError('#NUM!');
+    return psiH(real(n), real(l), real(m), real(x), real(y), real(zz));
+  },
+  HENERGY: (n) => quantum(energyH(real(n))),
   /** Riemann's ζ(s) for any complex s ≠ 1 (zeta.ts). */
   ZETA: (s) => pole(() => zeta(z(s))),
   /**

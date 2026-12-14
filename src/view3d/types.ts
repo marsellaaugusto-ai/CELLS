@@ -34,6 +34,10 @@ export interface View3DSpec {
   n?: number;
   /** table and bars: a block of values; a first row and column of numbers with an empty corner are its x and y. */
   range?: string;
+  /** table: a second block of the same size, to compare with the first (two temperature plates). */
+  compare?: string;
+  /** table with compare: both surfaces, one over the other (over), or one surface with A − B (diff). */
+  compareMode?: 'over' | 'diff';
   /** scatter: one column (range) per variable. */
   cols?: ScatterColumns;
   /** scatter: the cell with the time shown (a slider plays it): points up to that time are drawn. */

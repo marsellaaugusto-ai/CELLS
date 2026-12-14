@@ -1,4 +1,5 @@
 import type { Workbook } from '../model/types';
+import type { View3DSpec } from '../view3d/types';
 import { FIELD, HEAT_SCALE, SheetDraft, at, col, workbook } from './draft';
 
 // Steady heat conduction: Laplace's equation ∂²T/∂x² + ∂²T/∂y² = 0, solved with finite
@@ -13,7 +14,8 @@ export function heatPlate(): Workbook {
   const s = new SheetDraft('Placa');
   s.title('A1', 'Placa con calor · ecuación de Laplace');
   s.note('A2', 'Régimen permanente: ∂²T/∂x² + ∂²T/∂y² = 0. Con diferencias finitas, cada temperatura interior es el promedio de sus cuatro vecinas.');
-  s.note('A3', 'Consigna: el borde superior (B5) es un deslizador: reproducilo (Explorar → Deslizadores, o clic derecho) y mirá cómo la placa sigue al borde. Cambiá los otros bordes (B6 a B8): ¿dónde está el punto más caliente? ¿Cuánto vale el centro?');
+  s.note('A3', 'Consigna: el borde superior (B5) es un deslizador: reproducilo (Explorar → Deslizadores, o clic derecho) y mirá cómo la placa sigue al borde. Cambiá los otros bordes (B6 a B8): ¿dónde está el punto más caliente? ¿Cuánto vale el centro? Abajo hay una placa B con sus propios bordes (D5 a D8): en el panel 3D se ven las dos juntas (la B en azul, transparente) o su diferencia.');
+  s.set('B4', 'Placa A', { bold: true }).set('D4', 'B', { bold: true });
 
   const edges: [string, string, number][] = [
     ['Borde superior (°C)', 'T_sup', 100],
@@ -46,6 +48,26 @@ export function heatPlate(): Workbook {
   s.set(at(r1 + 2, 0), 'Temperatura media (°C)').set(at(r1 + 2, 4), `=PROMEDIO(${inside})`, { numFmtCode: '0.00', bold: true });
   s.set(at(r1 + 3, 0), 'Temperatura en el centro (°C)').set(at(r1 + 3, 4), `=${at((r0 + r1) >> 1, (c0 + c1) >> 1)}`, { numFmtCode: '0.00', bold: true });
   s.set(at(r1 + 4, 0), 'Máxima interior (°C)').set(at(r1 + 4, 4), `=MAX(${inside})`, { numFmtCode: '0.00', bold: true });
+
+  // Plate B, the same size, with its own edges (D5:D8): to compare with plate A in 3D.
+  const edgesB = [100, 100, 0, 0];
+  edgesB.forEach((v, i) => s.set(at(4 + i, 3), v, { tint: 'teal', bold: true }));
+  const b0 = r1 + 7, b1 = b0 + (r1 - r0);
+  s.set(at(b0 - 1, 0), 'Placa B (bordes en D5:D8)', { bold: true });
+  for (let r = b0; r <= b1; r++)
+    for (let c = c0; c <= c1; c++) {
+      const raw = r === b0 ? '=$D$5' : r === b1 ? '=$D$6' : c === c0 ? '=$D$7' : c === c1 ? '=$D$8' : stencil(r, c);
+      s.set(at(r, c), raw, FIELD);
+    }
+  const plateA = `${at(r0, c0)}:${at(r1, c1)}`, plateB = `${at(b0, c0)}:${at(b1, c1)}`;
+  s.conditional(plateB, HEAT_SCALE);
+  s.set(at(r1 + 2, 6), `=PROMEDIO(${at(b0 + 1, c0 + 1)}:${at(b1 - 1, c1 - 1)})`, { numFmtCode: '0.00', bold: true });
+  s.set(at(r1 + 1, 4), 'A', { bold: true }).set(at(r1 + 1, 6), 'B', { bold: true });
+  const views: View3DSpec[] = [
+    { id: `${s.id}-ab`, kind: 'table', title: 'Placa A y placa B (azul)', range: plateA, compare: plateB },
+    { id: `${s.id}-dif`, kind: 'table', title: 'Diferencia A − B', range: plateA, compare: plateB, compareMode: 'diff', closed: true },
+  ];
+  s.layout.views3d = views;
   return workbook('Placa con calor', s);
 }
 

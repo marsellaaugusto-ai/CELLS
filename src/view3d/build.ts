@@ -29,6 +29,8 @@ export interface GridShape {
   tone: Float64Array;
   /** The tone is an angle from −π to π, colored around the color wheel (the argument of f(z)). */
   phase?: boolean;
+  /** A second surface over the same points (a block compared with the first), drawn see-through. */
+  second?: Float64Array;
 }
 
 export interface PointsShape {
@@ -209,7 +211,27 @@ export function readBlock(values: Record<string, Value>, ref: string | undefined
 }
 
 function tableGrid(spec: View3DSpec, values: Record<string, Value>): Built {
-  const block = readBlock(values, spec.range);
+  const grid = blockGrid(values, spec.range);
+  if (grid.kind === 'error' || !spec.compare?.trim()) return grid;
+  // Compared with a second block: the same size, read point by point.
+  const other = blockGrid(values, spec.compare);
+  if (other.kind === 'error') return { kind: 'error', message: `Para comparar: ${other.message}` };
+  if (other.kind !== 'grid' || grid.kind !== 'grid' || other.nu !== grid.nu || other.nv !== grid.nv)
+    return { kind: 'error', message: `Los dos bloques tienen que tener el mismo tamaño (${grid.kind === 'grid' ? `${grid.nu} × ${grid.nv}` : ''}).` };
+  if (spec.compareMode === 'diff') {
+    const z = grid.z.map((a, k) => a - other.z[k]);
+    if (![...z].some(Number.isFinite)) return { kind: 'error', message: 'Los bloques no tienen números en los mismos lugares.' };
+    // Symmetric around 0, so the color of «no difference» is always the middle one.
+    const big = Math.max(1e-12, ...[...z].filter(Number.isFinite).map(Math.abs));
+    const bounds = { ...grid.bounds, z: [-big, big] as Range };
+    return { ...grid, z, tone: z, bounds, tones: [-big, big], labels: ['columna', 'fila', 'A − B'] };
+  }
+  const both = range([...grid.z, ...other.z]);
+  return { ...grid, second: other.z, bounds: { ...grid.bounds, z: both }, tones: both };
+}
+
+function blockGrid(values: Record<string, Value>, ref: string | undefined): Built {
+  const block = readBlock(values, ref);
   if (!block) return { kind: 'error', message: 'Elegí un bloque de celdas con números (por ejemplo D11:W24).' };
   const nv = block.z.length, nu = block.z[0].length;
   if (nu < 2 || nv < 2) return { kind: 'error', message: 'El bloque necesita al menos 2 filas y 2 columnas.' };
