@@ -78,7 +78,12 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  // A drag keeps where it started (the pointer and the view), so each move goes from there:
+  // the plane follows the pointer exactly, however many moves arrive between two drawings.
+  const drag = useRef<{ x: number; y: number; moved: boolean; from: { x: [number, number]; y: [number, number] } } | null>(null);
+  // Two fingers on a touch screen: pinching zooms around the middle of them.
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; from: { x: [number, number]; y: [number, number] } } | null>(null);
   const complex = series.some((s) => s.trajectory.complex);
   const xys = series.map((s) => (complex ? s.trajectory.points.map((z) => [z.re, z.im] as [number, number]) : s.trajectory.points.map((z, k) => [k, z.re] as [number, number])));
   const [range, setRange] = useState<{ x: [number, number]; y: [number, number] } | null>(null);
@@ -102,7 +107,10 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
       const { v, W, H } = view.current;
       const px = ((e.clientX - r.left) * W) / r.width,
         py = ((e.clientY - r.top) * H) / r.height;
-      setRange(zoomAt(v, px, py, e.deltaY > 0 ? 1.25 : 0.8, W, H, PAD));
+      // In proportion to the turn: a mouse notch zooms about 20 %, a trackpad smoothly.
+      const step = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      const factor = Math.exp(Math.max(-1, Math.min(1, step * 0.0022)));
+      setRange(zoomAt(v, px, py, factor, W, H, PAD));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -180,28 +188,68 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
         role="img"
         aria-label={`Recorrido de ${state}: ${n} valores${complex ? ' en el plano complejo' : ''}, de ${complexLabel(main.trajectory.points[0])} a ${complexLabel(main.trajectory.points[n - 1])}${series.length > 1 ? `, y ${series.length - 1} más para comparar` : ''}`}
         style={{ height: 'auto', aspectRatio: `${W} / ${H}` }}
+        tabIndex={0}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
-          drag.current = { x: e.clientX, y: e.clientY, moved: false };
+          touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
           e.currentTarget.setPointerCapture(e.pointerId);
+          if (touches.current.size === 2) {
+            const [a, b] = [...touches.current.values()];
+            pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), from: { x: v.x, y: v.y } };
+            drag.current = null;
+            return;
+          }
+          drag.current = { x: e.clientX, y: e.clientY, moved: false, from: { x: v.x, y: v.y } };
         }}
         onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const k = W / (r.width || W);
+          if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const p = pinch.current;
+          if (p && touches.current.size === 2) {
+            const [a, b] = [...touches.current.values()];
+            const d = Math.hypot(a.x - b.x, a.y - b.y);
+            if (d > 0) {
+              const from = plotView([], W, H, PAD, complex, p.from);
+              setRange(zoomAt(from, (((a.x + b.x) / 2 - r.left) * k), (((a.y + b.y) / 2 - r.top) * k), p.d / d, W, H, PAD));
+            }
+            return;
+          }
           const d = drag.current;
           if (d && e.buttons & 1) {
-            const r = e.currentTarget.getBoundingClientRect();
-            const k = W / (r.width || W);
             const dx = (e.clientX - d.x) * k, dy = (e.clientY - d.y) * k;
             if (!d.moved && Math.hypot(dx, dy) < 4) return;
             d.moved = true;
-            d.x = e.clientX;
-            d.y = e.clientY;
             setHover(null);
-            setRange(panBy(v, dx, dy, W, H, PAD));
+            setRange(panBy(plotView([], W, H, PAD, complex, d.from), dx, dy, W, H, PAD));
             return;
           }
           setHover(nearest(e.clientX, e.clientY));
         }}
+        onPointerCancel={(e) => {
+          touches.current.delete(e.pointerId);
+          pinch.current = null;
+          drag.current = null;
+        }}
+        onDoubleClick={() => setRange(null)}
+        onKeyDown={(e) => {
+          // The keys move and zoom it too: arrows, + and −, 0 for all of it.
+          const step = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[e.key];
+          if (step) setRange(panBy(v, step[0], step[1], W, H, PAD));
+          else if (e.key === '+' || e.key === '=') setRange(zoomAt(v, W / 2, H / 2, 1 / 1.4, W, H, PAD));
+          else if (e.key === '-') setRange(zoomAt(v, W / 2, H / 2, 1.4, W, H, PAD));
+          else if (e.key === '0') setRange(null);
+          else return;
+          e.preventDefault();
+        }}
         onPointerUp={(e) => {
+          const wasPinch = touches.current.size === 2 || pinch.current !== null;
+          touches.current.delete(e.pointerId);
+          if (touches.current.size < 2) pinch.current = null;
+          if (wasPinch) {
+            drag.current = null;
+            return;
+          }
           const d = drag.current;
           drag.current = null;
           if (d?.moved) return;
@@ -214,6 +262,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
         onPointerLeave={() => setHover(null)}
         className={`pg-plot-svg${range ? ' pg-plot-moved' : ''}`}
       >
+        <title>Arrastrá para moverlo · rueda, + y − o pellizco para acercar · doble clic o 0: ver todo · flechas: mover</title>
         <defs>
           <clipPath id="pg-plot-area">
             <rect x={PAD} y={PAD} width={W - 2 * PAD} height={H - 2 * PAD} />

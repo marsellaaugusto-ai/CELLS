@@ -15,6 +15,14 @@ const MODE_ICONS: Record<string, Draw> = {
       <path d="M9.4 12h5.2L12 19z" />
     </>
   ),
+  // One cell of a grid, picked out.
+  celda: (c) => (
+    <>
+      <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+      <rect x="3" y="3" width="18" height="18" rx="1.5" />
+      <rect x="9" y="9" width="6" height="6" fill={c} stroke={c} />
+    </>
+  ),
   // Sheets of a book, one on top of the other.
   archivo: (c) => (
     <>

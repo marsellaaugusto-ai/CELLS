@@ -117,7 +117,7 @@ export function RightDock({ sheet, state, setState, programs, children }: Props)
               onClick={() => setState(on && !away ? { ...state, open: false } : { open: true, tab: t.id, focus: null })}
             >
               <DockIcon tab={t.id} />
-              {t.label}
+              <span className="rail-label">{t.label}</span>
               {counts[t.id] > 0 && <span className="rail-count">{counts[t.id]}</span>}
             </button>
           );

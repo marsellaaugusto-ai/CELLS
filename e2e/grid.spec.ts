@@ -279,7 +279,7 @@ test('goal seek: the value of a cell that makes a formula reach a target, undoab
   const card = page.locator('.card', { hasText: 'Buscar objetivo' });
   await card.getByLabel('Valor buscado').fill('50');
   await card.getByLabel('Celda que cambia').fill('A1');
-  await card.getByRole('button', { name: 'Buscar' }).click();
+  await card.getByRole('button', { name: 'Buscar', exact: true }).click();
   await expect(card.getByRole('status')).toContainText('Listo');
   await expect(cell(page, 'A2')).toHaveText('50');
   await expect(cell(page, 'A1')).toHaveText('7');

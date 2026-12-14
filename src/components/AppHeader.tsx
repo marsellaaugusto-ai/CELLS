@@ -25,11 +25,13 @@ function useNow(): Date {
 const DAY = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const TIME = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-export function AppHeader({ fileName, onRename, scale }: {
+export function AppHeader({ fileName, onRename, scale, exact }: {
   fileName: string;
   onRename(name: string): void;
   /** The size of the whole app: chosen (a size or Automático), in use now, and choosing it. */
   scale: { pref: UiScalePref; now: number; set(s: UiScalePref): void };
+  /** Exacto: results as fractions, π, √… (the switch is here, in view, next to the size). */
+  exact?: { on: boolean; toggle(): void };
 }) {
   const now = useNow();
   const [draft, setDraft] = useState<string | null>(null);
@@ -61,6 +63,17 @@ export function AppHeader({ fileName, onRename, scale }: {
             if (e.key === 'Escape') setDraft(null);
           }}
         />
+      )}
+      {exact && (
+        <button
+          type="button"
+          className="exact-toggle"
+          aria-pressed={exact.on}
+          title="Exacto: los resultados de las fórmulas como fracciones, π, √ o e cuando tienen una forma simple, también las partes de un complejo: (1/2)+(1/3)i. El cálculo no cambia; la barra de fórmulas sigue mostrando el decimal."
+          onClick={exact.toggle}
+        >
+          {exact.on ? '⅓ Exacto' : '0,33 Decimal'}
+        </button>
       )}
       <AppScale {...scale} />
       <time className="app-head-time" dateTime={now.toISOString()}>

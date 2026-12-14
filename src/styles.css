@@ -1819,8 +1819,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-plot-svg { width: 100%; height: auto; max-height: 52vh; display: block; cursor: crosshair; touch-action: none; }
 .pg-plot-grid line { stroke: var(--line); stroke-width: 1; opacity: 0.6; }
 .pg-plot-axes line { stroke: var(--muted); stroke-width: 1.2; }
-.pg-plot-ticks text { font-size: 9.5px; fill: var(--muted); font-family: var(--mono); }
-.pg-plot-ticks .pg-plot-axis-name { font-family: inherit; font-style: italic; font-size: 11px; fill: var(--text); }
+.pg-plot-ticks text { font-size: 11px; fill: var(--muted); font-family: var(--mono); }
+.pg-plot-ticks .pg-plot-axis-name { font-family: inherit; font-style: italic; font-size: 12.5px; fill: var(--text); }
 .pg-plot-unit { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
 .pg-plot-step { stroke: currentColor; stroke-width: inherit; fill: none; }
 .pg-plot-head { fill: var(--mode); }
@@ -2071,3 +2071,100 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .cf-preview-axis { stroke: var(--line); stroke-width: 1; }
 .cf-preview-tick, .cf-preview-cut text { fill: var(--muted); font-size: 8.5px; }
 .cf-preview-cut line { stroke: var(--text); stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.7; }
+
+/* ---------- v4.23: density, the bar on top, icon rails, sticky panel heads, folding sections ---------- */
+/* Densidad (Vista): Cómoda is the old size; Compacta (the default) and Densa tighten the panels,
+   buttons and menus. It's apart from the app's size (zoom), which scales everything alike. */
+:root {
+  --d-fs: 12px; --d-fs-s: 11.5px; --d-fs-h: 13px; --d-btn: 24px; --d-px: 8px; --d-field: 26px;
+  --d-pad: 8px 10px; --d-gap: 6px; --d-panel-gap: 6px; --d-menu-py: 3px;
+}
+:root[data-density='comoda'] {
+  --d-fs: 13px; --d-fs-s: 12px; --d-fs-h: 14px; --d-btn: 30px; --d-px: 12px; --d-field: 34px;
+  --d-pad: 12px 14px; --d-gap: 10px; --d-panel-gap: 8px; --d-menu-py: 6px;
+}
+:root[data-density='densa'] {
+  --d-fs: 11px; --d-fs-s: 11px; --d-fs-h: 12px; --d-btn: 20px; --d-px: 6px; --d-field: 22px;
+  --d-pad: 5px 8px; --d-gap: 4px; --d-panel-gap: 4px; --d-menu-py: 2px;
+}
+body { font-size: var(--d-fs); }
+.card { padding: var(--d-pad); gap: var(--d-gap); border-radius: 10px; }
+.card h2 { font-size: var(--d-fs-h); }
+.card p { font-size: var(--d-fs-s); line-height: 1.45; }
+.pill { min-height: var(--d-btn); padding: 0 var(--d-px); font-size: var(--d-fs-s); }
+.btn-primary { min-height: calc(var(--d-btn) + 6px); padding: 0 calc(var(--d-px) + 4px); }
+.field { min-height: var(--d-field); padding: 0 calc(var(--d-px) - 1px); border-radius: 6px; }
+.toggle { min-height: var(--d-btn); font-size: var(--d-fs); gap: 8px; }
+.icon-btn { min-width: var(--d-btn); min-height: var(--d-btn); }
+.choice button { padding: calc(var(--d-px) - 2px) 4px; font-size: var(--d-fs-s); gap: 4px; }
+.row { gap: var(--d-gap); }
+.panel { gap: var(--d-panel-gap); }
+.mode-head { padding: 6px 10px; border-radius: 10px; }
+.mode-head h1 { font-size: 16px; }
+.mode-about { font-size: var(--d-fs-s); }
+
+/* The bar on top, from side to side, over the rails and the panels. */
+.app { flex-direction: column; gap: 6px; padding: 6px; }
+.app-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 6px; }
+.app-head { min-height: 30px; border-radius: 8px; flex: none; }
+.app-head .exact-toggle { margin-left: auto; }
+.app-head .exact-toggle + .app-scale { margin-left: 8px; }
+@media (max-width: 900px) {
+  .app-body { flex-wrap: wrap; height: auto; }
+}
+
+/* Rails with icons; the name shows on hover (and under the icon in Cómoda). */
+.rail { flex-basis: 44px; padding: 6px 4px; gap: 2px; border-radius: 10px; }
+.right-rail { flex-basis: 44px; padding: 6px 4px; }
+.rail-btn, .right-rail .rail-btn { flex: 0 0 36px; min-height: 36px; gap: 2px; border-radius: 8px; }
+.rail-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:root[data-density='comoda'] .rail, :root[data-density='comoda'] .right-rail { flex-basis: 72px; }
+:root[data-density='comoda'] .rail-btn { flex-basis: 54px; }
+:root[data-density='comoda'] .rail-label { position: static; width: auto; height: auto; clip: auto; font-size: 10.5px; }
+.rail-count { top: 1px; right: 1px; }
+@media (max-width: 900px) {
+  .rail-btn, .right-rail .rail-btn { min-width: 44px; min-height: 40px; }
+}
+
+/* The panel's head stays in view while the panel scrolls. */
+.panel > .mode-head { position: sticky; top: 0; z-index: 3; box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.35); }
+
+/* Folding sections: the title folds and opens; the pin keeps one open with the others. */
+.card-head { display: flex; align-items: center; gap: 4px; }
+.card-head h2 { flex: 1 1 auto; min-width: 0; }
+.card-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.card-chev { flex: none; color: var(--muted); transition: transform 0.12s; transform: rotate(90deg); }
+.card.folded .card-chev { transform: none; }
+.card.folded { padding-top: calc(var(--d-gap) + 1px); padding-bottom: calc(var(--d-gap) + 1px); }
+.card.folded h2 { color: var(--text); font-weight: 500; }
+.card-toggle:hover .card-chev { color: var(--text); }
+.card-pin {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
+  border: 0; border-radius: 5px; background: none; color: var(--muted); opacity: 0; cursor: pointer;
+}
+.card:hover .card-pin, .card-pin:focus-visible, .card-pin[aria-pressed='true'] { opacity: 1; }
+.card-pin[aria-pressed='true'] { color: var(--mode); }
+.card-pin:hover { background: var(--hover); color: var(--text); }
+@media (hover: none) { .card-pin { opacity: 0.6; } }
+
+/* Menus drawn over everything follow the app's size (they used to stay at 100 %). */
+.ctx-menu { zoom: var(--ui-scale, 1); min-width: 180px; padding: 3px; border-radius: 8px; }
+.ctx-menu button { font-size: var(--d-fs); padding: var(--d-menu-py) 8px; border-radius: 5px; }
+.ctx-menu .ctx-title { font-size: var(--d-fs-s); padding: 2px 8px 4px; margin-bottom: 2px; }
+
+/* Celda panel: the chosen cell's facts. */
+.cell-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: var(--d-fs); }
+.cell-facts dt { color: var(--muted); }
+.cell-facts dd { margin: 0; overflow-wrap: anywhere; }
+.cell-facts dd.bad { color: var(--bad); }
+/* Narrow screens: nothing pushes the window wider than the screen (the bar on top stays whole). */
+.app, .app-body, .main, .toolbar { min-width: 0; }
+@media (max-width: 900px) {
+  /* The app is now a column (bar on top, then the rest): wrapping it would size it to its widest child. */
+  .app { width: 100%; flex-wrap: nowrap; }
+  .app-body > * { max-width: 100%; }
+  .toolbar .tool-group { flex-wrap: wrap; }
+}

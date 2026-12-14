@@ -84,6 +84,8 @@ import {
 import { MODES, ModeHead, People, Rail, type ModeId, type Theme } from './components/ui';
 import { autoScale, css, setUiScale, type UiScalePref } from './uiScale';
 import { AppHeader, VersionBadge } from './components/AppHeader';
+import { FoldScope } from './components/fold';
+import { CeldaPanel } from './components/CellPanel';
 import { useAutoVersions } from './components/History';
 import { blockedBy, groupAt, type CellGroup } from './model/groups';
 import { lockedText, makeGroup, ungroup } from './components/groupOps';
@@ -115,6 +117,7 @@ export type CollabState = 'tabs' | 'cloud' | 'shared' | 'offline';
 
 const PANELS = {
   guia: GuidePanel,
+  celda: CeldaPanel,
   archivo: ArchivoPanel,
   datos: DatosPanel,
   formato: FormatoPanel,
@@ -131,7 +134,7 @@ type ThemePref = 'dark' | 'light' | 'system';
 
 const statFmt = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 
-const PANEL_W = { min: 220, normal: 300, max: 640 };
+const PANEL_W = { min: 220, normal: 272, max: 640 };
 
 /** Larger selections draw only the active cell's diagram (scanning them would be slow). */
 const MAX_EQ_RANGE = 5000;
@@ -286,6 +289,11 @@ export default function App() {
   };
   // Sizes chosen by dragging: the left panel's width and the equation area's height.
   const [panelW, setPanelW] = useState(() => readPref('cells:panelW', PANEL_W.normal));
+  // Densidad (Vista): on the page's root, so the menus drawn over everything follow it too.
+  const density = show.density ?? 'compacta';
+  useEffect(() => {
+    document.documentElement.dataset.density = density;
+  }, [density]);
   const [eqH, setEqH] = useState<number | null>(() => readPref<number | null>('cells:eqH', null));
   const [pgH, setPgH] = useState<number | null>(() => readPref<number | null>('cells:pgH', null));
   /** The Esquema and Programa panels: under the sheet or at its right, folded, pinned, or in a window of their own. */
@@ -1456,7 +1464,14 @@ export default function App() {
 
   return (
     <PlaceImage.Provider value={placer}>
-    <div className={`app${panelOpen ? '' : ' panel-hidden'}`} data-spacing={show.spacing} style={appStyle}>
+    <div className={`app${panelOpen ? '' : ' panel-hidden'}`} data-spacing={show.spacing} data-density={show.density ?? 'compacta'} style={appStyle}>
+      <AppHeader
+        fileName={wb.name}
+        onRename={(name) => edit({ type: 'renameBook', name })}
+        scale={{ pref: uiScalePref, now: uiScaleNow, set: setUiScalePref }}
+        exact={{ on: !!show.exact, toggle: () => setShow({ ...show, exact: !show.exact }) }}
+      />
+      <div className="app-body">
       <Rail
         mode={mode}
         panelOpen={panelOpen}
@@ -1470,7 +1485,9 @@ export default function App() {
 
       <aside className="panel" aria-label={`Panel ${m.label}`}>
         <ModeHead index={modeIndex + 1} label={m.label} about={m.about} onCollapse={() => setPanelOpen(false)} />
-        <Panel {...panelProps} />
+        <FoldScope key={mode} scope={mode} accordion={show.accordion !== false}>
+          <Panel {...panelProps} />
+        </FoldScope>
       </aside>
       {panelOpen ? (
         <div
@@ -1515,11 +1532,6 @@ export default function App() {
       )}
 
       <main className="main">
-        <AppHeader
-          fileName={wb.name}
-          onRename={(name) => edit({ type: 'renameBook', name })}
-          scale={{ pref: uiScalePref, now: uiScaleNow, set: setUiScalePref }}
-        />
         {show.toolbar && (
           <Toolbar
             sheet={sheet}
@@ -1891,15 +1903,6 @@ export default function App() {
               ⚠ {activeKey}: {calcNotes[activeKey].split('\n')[0]}
             </span>
           )}
-          <button
-            type="button"
-            className="exact-toggle"
-            aria-pressed={!!show.exact}
-            title="Exacto: los resultados de las fórmulas como fracciones, π, √ o e cuando tienen una forma simple (el cálculo no cambia; la barra de fórmulas sigue mostrando el decimal)"
-            onClick={() => setShow({ ...show, exact: !show.exact })}
-          >
-            {show.exact ? '⅓ Exacto' : '0,33 Decimal'}
-          </button>
           <span className="status" role="status">
             {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : store.kind === 'shared' ? 'Guardado en la página' : 'Guardado en este navegador'}
           </span>
@@ -1914,13 +1917,18 @@ export default function App() {
         state={dock}
         setState={setDock}
         programCount={wb.programs?.length ?? 0}
-        programs={() => <ProgramsPanel {...panelProps} />}
+        programs={() => (
+          <FoldScope scope="programas" accordion={show.accordion !== false}>
+            <ProgramsPanel {...panelProps} />
+          </FoldScope>
+        )}
         editChart={(id) => {
           setChartId(id);
           setMode('graficos');
           setPanelOpen(true);
         }}
       />
+      </div>
       <Notices />
       {printing && (
         <Suspense fallback={null}>

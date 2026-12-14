@@ -40,8 +40,10 @@ export function FilterMenu({ sheet, values, filter, c, x, y, apply, sort, onClos
   useEffect(() => {
     const el = ref.current;
     if (el) {
+      // It follows the app's size (CSS zoom), so its place is in its own zoomed pixels.
+      const z = parseFloat(getComputedStyle(el).zoom) || 1;
       const r = el.getBoundingClientRect();
-      setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
+      setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)) / z, top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) / z });
     }
     search.current?.focus({ preventScroll: true });
     const down = (e: Event) => !el?.contains(e.target as Node) && onClose();

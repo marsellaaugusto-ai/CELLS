@@ -6,7 +6,7 @@ import { useRestoreFocus } from './useRestoreFocus';
 /** A small menu at the pointer; closes on a click outside, Escape, or after a choice. */
 export function ContextMenu({ x, y, onClose, children }: { x: number; y: number; onClose(): void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: x, top: y });
+  const [pos, setPos] = useState({ left: x, top: y, visibility: 'hidden' as 'hidden' | 'visible' });
   const doc = useHostDoc();
   useRestoreFocus(ref, doc);
   useEffect(() => {
@@ -14,8 +14,12 @@ export function ContextMenu({ x, y, onClose, children }: { x: number; y: number;
     // The window the menu is in: the app's, or a panel's window apart.
     const win = doc.defaultView ?? window;
     if (el) {
+      // The menu follows the app's size (CSS zoom on it): its left and top are in its own,
+      // zoomed pixels, so the place on the screen is divided by the zoom.
+      const z = parseFloat(win.getComputedStyle(el).zoom) || 1;
       const r = el.getBoundingClientRect();
-      setPos({ left: Math.max(8, Math.min(x, win.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, win.innerHeight - r.height - 8)) });
+      const w = r.width, h = r.height;
+      setPos({ left: Math.max(8, Math.min(x, win.innerWidth - w - 8)) / z, top: Math.max(8, Math.min(y, win.innerHeight - h - 8)) / z, visibility: 'visible' });
       el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     }
     const down = (e: Event) => !el?.contains(e.target as Node) && onClose();

@@ -65,7 +65,18 @@ export interface ShowOptions {
   outline?: OutlineStyle;
   /** Exacto: results of formulas as fractions, π, √… where they have a simple exact form. */
   exact?: boolean;
+  /** How tight the panels, buttons and menus are (Vista → Densidad); Compacta if not chosen. */
+  density?: Density;
+  /** The panels' sections: one open at a time (plus the pinned ones), or each on its own. */
+  accordion?: boolean;
 }
+
+export type Density = 'comoda' | 'compacta' | 'densa';
+const DENSITIES: { id: Density; label: string; help: string }[] = [
+  { id: 'comoda', label: 'Cómoda', help: 'Botones y textos más grandes, con más aire: para pantallas táctiles.' },
+  { id: 'compacta', label: 'Compacta', help: 'Lo justo alrededor de cada botón y texto: entra más en la pantalla.' },
+  { id: 'densa', label: 'Densa', help: 'Lo más chico que se lee bien, para pantallas chicas o mucha información a la vez.' },
+];
 
 export interface PanelProps {
   wb: Workbook;
@@ -879,6 +890,20 @@ export function VistaPanel(p: PanelProps) {
           ))}
         </div>
         <p>Automático sigue la configuración de tu computadora. También se cambia desde Ctrl+K («tema claro y oscuro»).</p>
+      </Card>
+      <Card title="Densidad">
+        <div className="choice" role="group" aria-label="Densidad">
+          {DENSITIES.map((d) => (
+            <button key={d.id} type="button" aria-pressed={(p.show.density ?? 'compacta') === d.id} onClick={() => p.setShow({ ...p.show, density: d.id })}>
+              {d.label}
+            </button>
+          ))}
+        </div>
+        <p>{(DENSITIES.find((d) => d.id === (p.show.density ?? 'compacta')) ?? DENSITIES[1]).help} Es aparte del tamaño de la app (el porcentaje de arriba).</p>
+        <Toggle on={p.show.accordion !== false} onChange={(v) => p.setShow({ ...p.show, accordion: v })}>
+          Una sección abierta a la vez
+        </Toggle>
+        <p>Abrir una sección de un panel pliega las demás, salvo las que fijes con el alfiler.</p>
       </Card>
       <Card title="Espacio entre celdas">
         <div className="choice" role="group" aria-label="Espacio entre celdas">

@@ -73,7 +73,7 @@ for (const v of VARIANTS) {
       await page.keyboard.type('18');
       await tap(page, seek.getByLabel('Celda que cambia'));
       await page.keyboard.type('B2');
-      await tap(page, seek.getByRole('button', { name: 'Buscar' }));
+      await tap(page, seek.getByRole('button', { name: 'Buscar', exact: true }));
       await expect(cell(page, 'B2')).toHaveText('6');
 
       // A chart of the data, chosen by dragging over it.

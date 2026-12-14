@@ -153,7 +153,7 @@ test('un nodo se crea escribiendo: doble clic en el lienzo o un cable soltado en
   await expect(editor.locator('.pg-node-value').getByLabel('Valor', { exact: true })).toHaveValue('5');
 
   // Esc closes it without making anything.
-  await page.mouse.dblclick(box.x + box.width - 150, box.y + 60);
+  await page.mouse.dblclick(box.x + 120, box.y + box.height - 40);
   await quick.press('Escape');
   await expect(quick).toHaveCount(0);
   await expect(editor.locator('.pg-node')).toHaveCount(5);

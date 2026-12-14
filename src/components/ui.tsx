@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import type { Peer } from '../collab/presence';
 import { ModeIcon } from './ModeIcon';
+import { foldKey, useFold } from './fold';
 
-export type ModeId = 'guia' | 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'ecuacion' | 'programas' | 'explorar' | 'compartir' | 'vista';
+export type ModeId = 'guia' | 'celda' | 'archivo' | 'datos' | 'formato' | 'formulas' | 'graficos' | 'ecuacion' | 'programas' | 'explorar' | 'compartir' | 'vista';
 export type Theme = 'dark' | 'light';
 
 export interface Mode {
@@ -26,6 +27,7 @@ export interface Mode {
 // the right rail, with the charts and 3D views (its editor goes beside the sheet).
 export const MODES: Mode[] = [
   { id: 'guia', label: 'Guía', about: 'Ejemplos para abrir y cómo empezar.', color: '#f26d6d', strong: '#b83b3b', tint: '#3f2222', inkLight: '#b03434', tintLight: '#fbe0e0' },
+  { id: 'celda', label: 'Celda', about: 'Todo lo de la celda elegida: su valor, su forma exacta, su deslizador y la regla de sus datos.', color: '#5fb3f5', strong: '#2c78b8', tint: '#1c3146', inkLight: '#226aa8', tintLight: '#dbeafb' },
   { id: 'archivo', label: 'Archivo', about: 'Abrir un Excel o CSV, descargar, tus libros y sus versiones.', color: '#4b9ff0', strong: '#2a6fc0', tint: '#1d3047', inkLight: '#1f62b8', tintLight: '#dce9fb' },
   { id: 'formulas', label: 'Fórmulas', about: 'Todas las funciones, por tema, y cómo escribirlas.', color: '#e8743b', strong: '#b0501e', tint: '#40261a', inkLight: '#a84b1b', tintLight: '#fde4d6' },
   { id: 'datos', label: 'Datos', about: 'Recalcular, cálculo iterativo, dólar e inflación desde internet (Fuentes), libros enlazados, ordenar, quitar duplicados, texto en columnas y fijar filas o columnas.', color: '#5cc26a', strong: '#2f8f3a', tint: '#1f3a27', inkLight: '#2b7a35', tintLight: '#dcf0de' },
@@ -49,11 +51,11 @@ export function Rail({ mode, panelOpen, onMode }: { mode: ModeId; panelOpen: boo
           type="button"
           className="rail-btn"
           aria-current={here(m.id)}
-          title={here(m.id) ? 'Clic para ocultar el panel' : undefined}
+          title={here(m.id) ? `${m.label}: clic para ocultar el panel` : `${m.label}: ${m.about}`}
           onClick={() => onMode(m.id)}
         >
           <ModeIcon mode={m.id} color={m.color} />
-          {m.label}
+          <span className="rail-label">{m.label}</span>
         </button>
       ))}
       <div className="rail-spacer" />
@@ -88,11 +90,51 @@ export function ModeHead({ index, label, about, onCollapse }: { index: number; l
   );
 }
 
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * A section of a panel. Inside a panel its title folds and opens it (see fold.tsx); `id` keeps it
+ * the same section when its title changes (by default, the title without the cell it names).
+ */
+export function Card({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
+  const fold = useFold();
+  if (!fold) {
+    return (
+      <section className="card">
+        <h2>{title}</h2>
+        {children}
+      </section>
+    );
+  }
+  const key = id ?? foldKey(title);
+  fold.register(key);
+  const open = fold.isOpen(key);
+  const pinned = fold.accordion && fold.pinned(key);
   return (
-    <section className="card">
-      <h2>{title}</h2>
-      {children}
+    <section className={`card fold${open ? '' : ' folded'}`}>
+      <div className="card-head">
+        <h2>
+          <button type="button" className="card-toggle" aria-expanded={open} onClick={() => fold.toggle(key)}>
+            <svg className="card-chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {title}
+          </button>
+        </h2>
+        {fold.accordion && (
+          <button
+            type="button"
+            className="card-pin"
+            aria-pressed={pinned}
+            aria-label={pinned ? `Soltar ${key}` : `Fijar ${key} abierta`}
+            title={pinned ? 'Fijada: queda abierta al abrir otras. Clic para soltarla.' : 'Fijar abierta: queda abierta al abrir otras secciones'}
+            onClick={() => fold.togglePin(key)}
+          >
+            <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M4 1.5h4l-.6 3.3 2.1 2.2H2.5l2.1-2.2z M6 7v4" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
+      </div>
+      {open && children}
     </section>
   );
 }
