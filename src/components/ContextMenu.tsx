@@ -14,7 +14,7 @@ export function ContextMenu({ x, y, onClose, children }: { x: number; y: number;
     if (el) {
       const r = el.getBoundingClientRect();
       setPos({ left: Math.max(8, Math.min(x, win.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, win.innerHeight - r.height - 8)) });
-      el.querySelector<HTMLElement>('button')?.focus();
+      el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     }
     const down = (e: Event) => !el?.contains(e.target as Node) && onClose();
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();

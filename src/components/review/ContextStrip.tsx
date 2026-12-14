@@ -1,4 +1,5 @@
 import type { Context, ContextLine } from '../../review/context';
+import { useOnlyGrows } from '../useOnlyGrows';
 import type { Flag } from '../../review/lineStats';
 
 // The strip under the sheet while Análisis de contexto is on: for the column and the row of the
@@ -44,8 +45,10 @@ function Line({ line, go }: { line: ContextLine; go(key: string): void }) {
 }
 
 export function ContextStrip({ ctx, go, close }: { ctx: Context; go(key: string): void; close(): void }) {
+  // It follows the active cell: it only grows while open, so the sheet below doesn't jump.
+  const box = useOnlyGrows<HTMLDivElement>();
   return (
-    <div className="ctx-strip" role="status" aria-label="Análisis de contexto">
+    <div className="ctx-strip" role="status" aria-label="Análisis de contexto" ref={box.ref} style={box.style}>
       <div className="ctx-legend" title="Del valor más bajo (azul) al más alto (rojo) de su fila o columna">
         <span>alto</span>
         <i aria-hidden="true" />

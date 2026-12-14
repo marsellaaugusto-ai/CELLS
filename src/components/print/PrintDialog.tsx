@@ -65,7 +65,7 @@ export function PrintDialog({ wb, sheet, values, rect, edit, onClose }: { wb: Wo
   const [what, setWhat] = useState<What>('sheet');
   const [customScale, setCustomScale] = useState(() => String(readSetup(sheet.layout).scale));
   const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => first.current?.focus(), []);
+  useEffect(() => first.current?.focus({ preventScroll: true }), []);
   // The thumbnails are the pages scaled to the width of the preview column.
   const preview = useRef<HTMLDivElement>(null);
   const [thumbW, setThumbW] = useState(420);

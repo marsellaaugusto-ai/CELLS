@@ -63,7 +63,8 @@ import { InsertFunction } from './components/InsertFunction';
 import { ContextStrip } from './components/review/ContextStrip';
 import { contextAt } from './review/context';
 import { useEditTools } from './components/useEditTools';
-import { Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
+import { CellSizeDialog } from './components/CellSizeDialog';
+import { DEFAULT_COL_W, Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
 import type { Pointed } from './components/CellEditor';
 import { NotationBar, type Highlight } from './components/NotationBar';
 import { CellMathTip } from './components/CellMathTip';
@@ -317,6 +318,7 @@ export default function App() {
   const onHoverCell = useCallback((key: string | null, rect: DOMRect | null) => setHoverCell(key && rect ? { key, rect } : null), []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [insertFn, setInsertFn] = useState(false);
+  const [sizing, setSizing] = useState(false);
   const [printing, setPrinting] = useState(false);
   // Análisis de contexto: the active cell's row and column on a heat scale, while it is on.
   const [contextOn, setContextOn] = useState(false);
@@ -1665,6 +1667,8 @@ export default function App() {
 
         {context && <ContextStrip ctx={context} go={(key) => goTo(sheet.id, key)} close={() => setContextOn(false)} />}
         <div className="tabs">
+          {/* The sheets scroll sideways when there are many: the bar never takes a second line (that made the sheet jump). */}
+          <div className="sheet-tabs">
           {wb.sheets.map((s) =>
             renaming === s.id ? (
               <input
@@ -1707,6 +1711,7 @@ export default function App() {
           <button type="button" className="tab" aria-label="Nueva hoja" onClick={() => edit({ type: 'addSheet' })}>
             +
           </button>
+          </div>
           {deletingSheet && (
             <span className="row" role="alert">
               <span style={{ fontSize: 13 }}>¿Borrar la hoja «{wb.sheets.find((x) => x.id === deletingSheet)?.name}»?</span>
@@ -1725,11 +1730,12 @@ export default function App() {
           )}
           {selStats && (
             <span className="sel-stats" aria-label="Totales de la selección">
+              {/* With little room the less used totals go first (Mín, Máx, then Recuento and Promedio), never to a second line. */}
               <span>Suma <b>{statFmt.format(selStats.sum)}</b></span>
-              <span>Promedio <b>{statFmt.format(selStats.avg)}</b></span>
-              <span>Mín <b>{statFmt.format(selStats.min)}</b></span>
-              <span>Máx <b>{statFmt.format(selStats.max)}</b></span>
-              <span>Recuento <b>{selStats.count}</b></span>
+              <span className="st-mid">Promedio <b>{statFmt.format(selStats.avg)}</b></span>
+              <span className="st-minor">Mín <b>{statFmt.format(selStats.min)}</b></span>
+              <span className="st-minor">Máx <b>{statFmt.format(selStats.max)}</b></span>
+              <span className="st-mid">Recuento <b>{selStats.count}</b></span>
             </span>
           )}
           {supabase && (
@@ -1791,6 +1797,10 @@ export default function App() {
           }}
         />
       )}
+      {sizing && <CellSizeDialog sheet={sheet} rect={rect} base={{ w: DEFAULT_COL_W, h: show.compact ? 22 : 28 }} edit={edit} onClose={() => {
+            setSizing(false);
+            focusGrid();
+          }} />}
       {cellMenu && (
         <CellMenu
           {...cellMenu}
@@ -1817,6 +1827,10 @@ export default function App() {
             setPanelOpen(true);
           }}
           insertFunction={() => setInsertFn(true)}
+          cellSize={() => {
+            setCellMenu(null);
+            setSizing(true);
+          }}
           addMode={selMode === 'add'}
           toggleAddMode={() => setSelMode((m) => (m === 'add' ? null : 'add'))}
           cleanData={() => {

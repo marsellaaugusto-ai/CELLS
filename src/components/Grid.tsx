@@ -33,6 +33,7 @@ import { ActiveOutline, type OutlineStyle } from './ActiveOutline';
 import { cellKind } from '../model/cellKind';
 import type { FillMode } from '../state/fill';
 import { fillBadge, moveBadge, sumBadge, type QuickSum } from './selBadges';
+import { followEdges } from './edgeScroll';
 
 export type { Selection } from './selection';
 export type SelMode = 'extend' | 'add' | null;
@@ -259,6 +260,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
   actionsRef.current = actions;
   useEffect(() => {
     const up = () => {
+      stopEdges();
       dragging.current = false;
       pointDrag.current = null;
       finishFillRef.current();
@@ -270,6 +272,52 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
     };
     window.addEventListener('mouseup', up);
     return () => window.removeEventListener('mouseup', up);
+  }, []);
+
+  /** The pointer over the cell (r, c) during a drag: grows the block, the fill or the formula's address, or moves the drop. */
+  function dragOver(r: number, c: number) {
+    if (pointDrag.current) editor.current?.point(pointDrag.current, { r, c });
+    else if (filling.current) setFillTo(fillTarget(filling.current, r, c));
+    else if (moving.current) setDropAt(moveTarget(moving.current, r, c));
+    else if (dragging.current) actions.select(moveTo({ r, c }, true));
+  }
+  const dragOverRef = useRef(dragOver);
+  dragOverRef.current = dragOver;
+  // The mouse button as last seen: a drag released outside the page (or the claude.ai frame) never gets its mouseup.
+  const pressed = useRef(false);
+  const edges = useRef<(() => void) | null>(null);
+  /** Where the cells show on screen: below the column letters and frozen rows, right of the row numbers and frozen columns. */
+  const cellsAreaRef = useRef((el: HTMLElement): { top: number; left: number; bottom: number; right: number } => el.getBoundingClientRect());
+  function stopEdges() {
+    edges.current?.();
+    edges.current = null;
+  }
+  /** From a mouse press that starts a drag: near or past an edge of the sheet, it scrolls that way. */
+  function followPointer() {
+    const el = scrollRef.current;
+    if (!el) return;
+    stopEdges();
+    pressed.current = true;
+    edges.current = followEdges(
+      el,
+      () => cellsAreaRef.current(el),
+      (x, y) => {
+        const at = document.elementsFromPoint(x, y).find((e) => e instanceof HTMLElement && e.dataset.key && el.contains(e));
+        if (at instanceof HTMLElement && at.dataset.key) {
+          const p = parseKey(at.dataset.key);
+          dragOverRef.current(p.r, p.c);
+        }
+      },
+      () => pressed.current,
+    );
+  }
+  useEffect(() => {
+    const track = (e: MouseEvent) => (pressed.current = (e.buttons & 1) === 1);
+    window.addEventListener('mousemove', track, true);
+    return () => {
+      window.removeEventListener('mousemove', track, true);
+      stopEdges();
+    };
   }, []);
 
   /** The active cell's outline, which says what the cell holds (see ActiveOutline.tsx). */
@@ -408,6 +456,11 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
     () => offsets(sheet.cols, colW, gap, show.rowHeads ? HEAD_W + gap : 0),
     [sheet.cols, layout.colWidths, layout.hiddenCols, gap, show.rowHeads, resizing], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  cellsAreaRef.current = (el: HTMLElement) => {
+    const b = el.getBoundingClientRect();
+    const fr = Math.min(layout.frozen?.rows ?? 0, sheet.rows), fc = Math.min(layout.frozen?.cols ?? 0, sheet.cols);
+    return { top: b.top + rowTops[fr] * zoom, left: b.left + colLefts[fc] * zoom, bottom: b.top + el.clientHeight, right: b.left + el.clientWidth };
+  };
   const [win, setWin] = useState({ from: 0, to: 63 });
   // The columns in view too: a wide sheet draws only those (and a few around them).
   const [colWin, setColWin] = useState({ from: 0, to: 47 });
@@ -435,7 +488,9 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
   useEffect(() => reveal({ r: ar, c: ac }), [ar, ac]); // eslint-disable-line react-hooks/exhaustive-deps
   function reveal({ r: ar, c: ac }: Pos = activeOf(sel)) {
     const el = scrollRef.current;
-    if (!el) return;
+    // Not while the mouse is choosing cells: the edges scroll then (see edgeScroll.ts). Bringing a
+    // half-hidden cell into view under a still pointer made the view jump and the block grow by itself.
+    if (!el || dragging.current || headerDrag.current) return;
     const fr = Math.min(layout.frozen?.rows ?? 0, sheet.rows), fc = Math.min(layout.frozen?.cols ?? 0, sheet.cols);
     if (ar >= fr) {
       const y = scrollToShow(el.scrollTop, el.clientHeight, rowTops[ar] * zoom, (rowTops[ar + 1] - gap) * zoom, rowTops[fr] * zoom);
@@ -979,11 +1034,13 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                           const from = e.shiftKey ? editor.current.pointAnchor() : null;
                           editor.current.point(from ?? { r, c }, { r, c });
                           pointDrag.current = from ?? { r, c };
+                          followPointer();
                           return;
                         }
                         editor.current?.commit('none');
                       }
                       dragging.current = true;
+                      followPointer();
                       // Ctrl (⌘ on a Mac) + click keeps what was selected and starts another block;
                       // on a cell already selected it takes that cell out (as in Excel 365).
                       const ctrl = (e.ctrlKey || e.metaKey) && !editing;
@@ -996,10 +1053,19 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                     }}
                     onMouseEnter={(e) => {
                       onHoverCell?.(key, e.currentTarget.getBoundingClientRect());
-                      if (pointDrag.current) editor.current?.point(pointDrag.current, { r, c });
-                      else if (filling.current) setFillTo(fillTarget(filling.current, r, c));
-                      else if (moving.current) setDropAt(moveTarget(moving.current, r, c));
-                      else if (dragging.current) actions.select(moveTo({ r, c }, true));
+                      // The button was let go where the page couldn't hear it: that drag is over, not still growing.
+                      if ((e.buttons & 1) === 0 && (dragging.current || pointDrag.current || moving.current)) {
+                        stopEdges();
+                        dragging.current = false;
+                        pointDrag.current = null;
+                        if (moving.current) {
+                          moving.current = null;
+                          setDropAt(null);
+                          document.body.classList.remove('moving');
+                        }
+                        return;
+                      }
+                      dragOver(r, c);
                     }}
                     onDoubleClick={(e) => {
                       const g = groupAt(layout.groups, r, c);
@@ -1133,6 +1199,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                   const at = under instanceof HTMLElement && under.dataset.key ? parseKey(under.dataset.key) : { r: rect.r0, c: rect.c0 };
                   e.preventDefault();
                   e.stopPropagation();
+                  followPointer();
                   moving.current = { src: rect, grab: { r: Math.min(rect.r1, Math.max(rect.r0, at.r)), c: Math.min(rect.c1, Math.max(rect.c0, at.c)) } };
                   document.body.classList.add('moving');
                   setDropAt(rect);
@@ -1182,6 +1249,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
               filling.current = rect;
               document.body.classList.add('filling');
               setFillTo(rect);
+              if (e.pointerType === 'mouse') followPointer();
             }}
             onPointerMove={(e) => {
               if (!filling.current) return;
@@ -1191,8 +1259,12 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 setFillTo(fillTarget(filling.current, p.r, p.c));
               }
             }}
-            onPointerUp={() => finishFill()}
+            onPointerUp={() => {
+              stopEdges();
+              finishFill();
+            }}
             onPointerCancel={() => {
+              stopEdges();
               filling.current = null;
               setFillTo(null);
               document.body.classList.remove('filling');

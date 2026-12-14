@@ -43,7 +43,7 @@ export function FilterMenu({ sheet, values, filter, c, x, y, apply, sort, onClos
       const r = el.getBoundingClientRect();
       setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
     }
-    search.current?.focus();
+    search.current?.focus({ preventScroll: true });
     const down = (e: Event) => !el?.contains(e.target as Node) && onClose();
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('resize', onClose);

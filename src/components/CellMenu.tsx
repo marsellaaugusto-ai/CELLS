@@ -35,6 +35,8 @@ export interface CellMenuProps {
   /** The active cell as a slider: none (it can become one), stopped, or playing. */
   slider: 'none' | 'stopped' | 'playing' | null;
   onSlider(action: 'make' | 'remove' | 'toggle'): void;
+  /** Opens Tamaño de las celdas (square cells, presets or a size of one's own). */
+  cellSize(): void;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -55,7 +57,7 @@ export function structureEdit(sheet: Sheet, rect: Rect, axis: 'row' | 'col', kin
   return { type: 'structure', sheetId: sheet.id, axis, kind, at: kind === 'insert' && where === 'after' ? b + 1 : a, count: b - a + 1 };
 }
 
-export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, pasteSpecial, group, format, cleanData, insertFunction, addMode, toggleAddMode, slider, onSlider }: CellMenuProps) {
+export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, clear, pasteSpecial, group, format, cleanData, insertFunction, addMode, toggleAddMode, slider, onSlider, cellSize }: CellMenuProps) {
   const hidden = (axis: 'row' | 'col') => (sheet.layout?.[axis === 'row' ? 'hiddenRows' : 'hiddenCols'] ?? []).length > 0;
   const rows = rect.r1 - rect.r0 + 1, cols = rect.c1 - rect.c0 + 1;
   const rowWords = rows === 1 ? `la fila ${rect.r0 + 1}` : `las filas ${rect.r0 + 1} a ${rect.r1 + 1}`;
@@ -121,6 +123,7 @@ export function CellMenu({ x, y, on, sheet, rect, edit, onClose, copy, paste, cl
           Volver al alto normal
         </button>
       )}
+      <button type="button" onClick={cellSize}>Tamaño de las celdas…</button>
       <button type="button" onClick={format}>Formato…</button>
     </ContextMenu>
   );

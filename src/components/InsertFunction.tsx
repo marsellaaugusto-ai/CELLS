@@ -42,7 +42,7 @@ export function InsertFunction({ wb, sheet, activeKey, selection, onInsert, onCl
   const [picked, setPicked] = useState<FunctionInfo | null>(null);
   const [args, setArgs] = useState<string[]>([]);
   const search = useRef<HTMLInputElement>(null);
-  useEffect(() => search.current?.focus(), []);
+  useEffect(() => search.current?.focus({ preventScroll: true }), []);
 
   const list = useMemo(() => {
     const q = plain(query.trim());
