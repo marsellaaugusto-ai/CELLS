@@ -140,12 +140,12 @@ export function exactComplexText(z: Complex): string | null {
   if (re === null && im === null) return null;
   const part = (v: number, t: string | null) => t ?? String(Math.round(v * 1e10) / 1e10).replace('.', ',');
   if (z.im === 0) return re;
-  const imText = Math.abs(z.im) === 1 ? (z.im < 0 ? '-' : '') : part(z.im, im);
-  const head = z.re === 0 ? '' : part(z.re, re);
-  const sign = z.re !== 0 && !imText.startsWith('-') ? '+' : '';
-  // An imaginary part with a fraction or root is written before the i in brackets: (√3/2)i.
-  const wrap = /[/√π]/.test(imText) && imText !== '' ? `(${imText})` : imText;
-  return `${head}${sign}${wrap}i`;
+  // Each part with a fraction or a root goes in brackets, the sign outside: (3/2)-(5/7)i, as
+  // a = q/v and b = p/m.
+  const wrap = (t: string) => (/[/√π]/.test(t) ? `(${t})` : t);
+  const imAbs = Math.abs(z.im) === 1 ? '' : wrap(part(Math.abs(z.im), im === null ? null : im.replace(/^-/, '')));
+  if (z.re === 0) return `${z.im < 0 ? '-' : ''}${imAbs}i`;
+  return `${wrap(part(z.re, re))}${z.im < 0 ? '-' : '+'}${imAbs}i`;
 }
 
 /** A cell's value in exact form (a number, or a complex number written as text), or null. */

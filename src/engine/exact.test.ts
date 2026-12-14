@@ -30,8 +30,11 @@ describe('exact forms of computed numbers', () => {
   });
 
   it('complex numbers part by part', () => {
-    expect(exactComplexText({ re: 0.5, im: Math.sqrt(3) / 2 })).toBe('1/2+(√3/2)i');
-    expect(exactComplexText({ re: 0, im: -1 / 3 })).toBe('(-1/3)i');
+    expect(exactComplexText({ re: 0.5, im: Math.sqrt(3) / 2 })).toBe('(1/2)+(√3/2)i');
+    expect(exactComplexText({ re: 0, im: -1 / 3 })).toBe('-(1/3)i');
     expect(exactComplexText({ re: 2, im: 3 })).toBeNull();
+    expect(exactComplexText({ re: 1.5, im: -5 / 7 })).toBe('(3/2)-(5/7)i');
+    expect(exactComplexText({ re: -2 / 3, im: 1 })).toBe('(-2/3)+i');
+    expect(exactComplexText({ re: 2, im: -1 / 3 })).toBe('2-(1/3)i');
   });
 });
