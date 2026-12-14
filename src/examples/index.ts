@@ -163,6 +163,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./condFormatExample').then((m) => m.condFormatExample()),
   },
   {
+    id: 'calculo-exacto',
+    title: 'Cálculo exacto',
+    subject: 'Matemática',
+    about: 'Fracciones sin redondear: por qué 0,1 + 0,2 no da 0,3 con decimales y con EXACTO sí, el método de Herón con todas las cifras, la matriz de Hilbert cuya inversa con decimales sale mal y con MINVERSA.EXACTA da enteros, factoriales enormes y decimales periódicos.',
+    build: () => import('./exactCalc').then((m) => m.exactCalc()),
+  },
+  {
     id: 'tres-d',
     title: 'Vistas en 3D',
     subject: 'Visualización',
