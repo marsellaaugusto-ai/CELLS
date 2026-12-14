@@ -22,7 +22,8 @@ export interface Mode {
 }
 
 // In the order of the work: start, load, calculate, review, explore, present, and share (or teach).
-// Vista isn't on the rail with the others: the gear at the rail's foot opens it.
+// Vista isn't on the rail with the others: the gear at the rail's foot opens it. Programas is on
+// the right rail, with the charts and 3D views (its editor goes beside the sheet).
 export const MODES: Mode[] = [
   { id: 'guia', label: 'Guía', about: 'Ejemplos para abrir y cómo empezar.', color: '#f26d6d', strong: '#b83b3b', tint: '#3f2222', inkLight: '#b03434', tintLight: '#fbe0e0' },
   { id: 'archivo', label: 'Archivo', about: 'Abrir un Excel o CSV, descargar, tus libros y sus versiones.', color: '#4b9ff0', strong: '#2a6fc0', tint: '#1d3047', inkLight: '#1f62b8', tintLight: '#dce9fb' },
@@ -42,7 +43,7 @@ export function Rail({ mode, panelOpen, onMode }: { mode: ModeId; panelOpen: boo
   const vista = MODES.find((m) => m.id === 'vista')!;
   return (
     <nav className="rail" aria-label="Modos">
-      {MODES.filter((m) => m.id !== 'vista').map((m) => (
+      {MODES.filter((m) => m.id !== 'vista' && m.id !== 'programas').map((m) => (
         <button
           key={m.id}
           type="button"

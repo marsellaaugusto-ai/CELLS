@@ -8,8 +8,8 @@ import { fillCells, type FillMode } from './state/fill';
 import { coveredCells } from './model/moveBlock';
 import { sampleWorkbook } from './model/sample';
 import type { Sheet, Workbook, WorkbookSummary } from './model/types';
-import { isError, newWorkbook } from './model/types';
-import { evaluateWorkbook, type Computed } from './engine/evaluate';
+import { isError, newId, newWorkbook } from './model/types';
+import { evaluateWorkbook, type Computed, type Evaluation } from './engine/evaluate';
 import { spillRect, spillTargets } from './engine/spill';
 import { matrixMarks } from './model/matrixMarks';
 import { IterationStatus } from './components/IterationStatus';
@@ -64,6 +64,7 @@ import { ContextStrip } from './components/review/ContextStrip';
 import { contextAt } from './review/context';
 import { useEditTools } from './components/useEditTools';
 import { CellSizeDialog } from './components/CellSizeDialog';
+import { starterView } from './view3d/types';
 import { DEFAULT_COL_W, Grid, SHEET_ZOOM, type GridActions, type Selection } from './components/Grid';
 import type { Pointed } from './components/CellEditor';
 import { NotationBar, type Highlight } from './components/NotationBar';
@@ -344,12 +345,29 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen(true);
+        return;
+      }
+      // F9: calculate now (one more round, or one sweep when iterating step by step).
+      // Ctrl+Alt+F9: everything again from zero, as Excel's full recalculation.
+      if (e.key === 'F9') {
+        e.preventDefault();
+        if (e.ctrlKey && e.altKey) restartCalc.current();
+        setRecalcTick((t) => t + 1);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const [recalcTick, setRecalcTick] = useState(0);
+  const restartCalc = useRef(() => {});
+  // Paso a paso: each recalculation does a single sweep of the loops, and F9 does the next one.
+  const [stepIter, setStepIterState] = useState(() => readPref('cells:stepIter', false));
+  const setStepIter = (on: boolean) => {
+    // Turned on, the loops start again from zero, to watch the solution form pass by pass.
+    if (on) restartCalc.current();
+    setStepIterState(on);
+    writePref('cells:stepIter', on);
+  };
   const [renaming, setRenaming] = useState<string | null>(null);
   // The last fill, while its cells are still as it left them: its options button can redo it another way.
   const [lastFill, setLastFill] = useState<{ sheetId: string; src: Rect; dest: Rect; before: Sheet['cells']; mode: FillMode; after?: Workbook } | null>(null);
@@ -399,7 +417,15 @@ export default function App() {
     const tab = readPref<string>('cells:dockTab', 'graficos');
     return { open: readPref('cells:dockOpen', false), tab: isDockTab(tab) ? tab : 'graficos' };
   });
+  const dockRef = useRef(dock);
   const setDock = useCallback((next: DockState) => {
+    // Programas opening on the right: the left panel folds, to leave room for the editor beside the sheet.
+    const prev = dockRef.current;
+    if (next.open && next.tab === 'programas' && !(prev.open && prev.tab === 'programas')) {
+      setPanelOpenState(false);
+      writePref('cells:panelOpen', false);
+    }
+    dockRef.current = next;
     setDockState(next);
     writePref('cells:dockOpen', next.open);
     writePref('cells:dockTab', next.tab);
@@ -547,11 +573,25 @@ export default function App() {
   });
   const calcWb = useMemo(() => withOverrides(wb, sliders.overrides), [wb, sliders.overrides]);
   const lastValues = useRef<Computed | undefined>(undefined);
+  // The last calculation, so asking again for the same one (React may) doesn't iterate twice, and
+  // the sweeps done since starting from zero (Paso a paso counts them).
+  const lastCalc = useRef<{ wb: Workbook; tick: number; step: boolean; ev: Evaluation; sweeps: number } | null>(null);
+  restartCalc.current = () => {
+    lastValues.current = undefined;
+    if (lastCalc.current) lastCalc.current = { ...lastCalc.current, wb: newWorkbook(), tick: -1, sweeps: 0 };
+  };
   const evaluation = useMemo(() => {
-    const ev = evaluateWorkbook(calcWb, lastValues.current);
+    const prev = lastCalc.current;
+    if (prev && prev.wb === calcWb && prev.tick === recalcTick && prev.step === stepIter) return prev.ev;
+    const stepWb = stepIter ? { ...calcWb, calc: { ...calcWb.calc, maxIterations: 1 } } : calcWb;
+    const ev = evaluateWorkbook(stepWb, lastValues.current);
     lastValues.current = ev.values;
+    // Counted until «Empezar de cero» (an edit goes on from the values there are, as in Excel).
+    const sweeps = (prev?.sweeps ?? 0) + (ev.iteration?.iterations ?? 0);
+    lastCalc.current = { wb: calcWb, tick: recalcTick, step: stepIter, ev, sweeps };
     return ev;
-  }, [calcWb, recalcTick]);
+  }, [calcWb, recalcTick, stepIter]);
+  const sweepCount = lastCalc.current?.sweeps ?? 0;
   sliders.watch(evaluation);
   // COTIZACION: brings the dollar, inflation… the formulas ask for (see quotes/).
   const quotes = useQuotes(book, wb, evaluation.quotes, ready);
@@ -567,7 +607,7 @@ export default function App() {
     lastWb.current = calcWb;
     autoRounds.current = 0;
   }
-  const iterating = !!evaluation.iteration && !evaluation.iteration.converged && autoRounds.current < MAX_AUTO_ROUNDS;
+  const iterating = !stepIter && !!evaluation.iteration && !evaluation.iteration.converged && autoRounds.current < MAX_AUTO_ROUNDS;
   useEffect(() => {
     if (!iterating) return;
     const t = window.setTimeout(() => {
@@ -781,10 +821,17 @@ export default function App() {
       setEditing({ initial: initial ?? activeRaw, ...(point ? { point } : {}) });
     },
     commitEdit: (raw, move) => {
-      if (raw !== activeRaw) edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw });
       setEditing(null);
+      // Ctrl+Enter: the same entry in every cell of the block (references move as when filling).
+      if (move === 'all' && (rect.r1 > rect.r0 || rect.c1 > rect.c0)) {
+        const a = activeOf(sel);
+        const src = { r0: a.r, c0: a.c, r1: a.r, c1: a.c };
+        const cells = { ...sheet.cells, [activeKey]: { ...sheet.cells[activeKey], raw } };
+        return edit({ type: 'replaceRect', sheetId: sheet.id, rect, cells: fillCells(cells, src, rect, 'copy') });
+      }
+      if (raw !== activeRaw) edit({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw });
       // In a selected block, Enter and Tab walk through it (data entry), keeping it selected.
-      if (move !== 'none') {
+      if (move !== 'none' && move !== 'all') {
         const walked = stepInBlock(sel, move);
         if (walked) return setSel(walked);
       }
@@ -804,6 +851,15 @@ export default function App() {
     toggleBold: () => {
       const bold = !sheet.cells[activeKey]?.fmt?.bold;
       editSel({ type: 'format', sheetId: sheet.id, rect, patch: { bold } });
+    },
+    shortcut: (name) => {
+      const fmt = sheet.cells[activeKey]?.fmt;
+      if (name === 'italic') return editSel({ type: 'format', sheetId: sheet.id, rect, patch: { italic: !fmt?.italic } });
+      if (name === 'underline') return editSel({ type: 'format', sheetId: sheet.id, rect, patch: { underline: !fmt?.underline } });
+      if (name === 'formulas') return setShow({ ...show, formulas: !show.formulas });
+      const now = new Date(), two = (n: number) => String(n).padStart(2, '0');
+      const raw = name === 'date' ? `${two(now.getDate())}/${two(now.getMonth() + 1)}/${now.getFullYear()}` : `${two(now.getHours())}:${two(now.getMinutes())}`;
+      editSel({ type: 'setCell', sheetId: sheet.id, key: activeKey, raw });
     },
     addRows: () => edit({ type: 'addRows', sheetId: sheet.id, count: 50 }),
     addCols: () => edit({ type: 'addCols', sheetId: sheet.id, count: 10 }),
@@ -954,6 +1010,13 @@ export default function App() {
     theme,
     showDock,
     recalc: () => setRecalcTick((t) => t + 1),
+    restartCalc: () => {
+      restartCalc.current();
+      setRecalcTick((t) => t + 1);
+    },
+    stepIter,
+    setStepIter,
+    sweeps: sweepCount,
     insertFunction: (name) => setEditing({ initial: `=${name}(` }),
     books,
     openBook: async (id) => {
@@ -1027,7 +1090,15 @@ export default function App() {
     },
   };
 
+  /** A 3D view of the selected block (right click, Ctrl+K): its relief or one bar per cell. */
+  const viewIn3d = (kind: 'table' | 'bars') => {
+    const id = newId();
+    const spec = starterView(kind, id, rectLabel(rect));
+    edit({ type: 'view3d', sheetId: sheet.id, id, update: () => spec });
+    showDock('vistas3d', id);
+  };
   const openPanel = (id: ModeId) => {
+    if (id === 'programas') return showDock('programas');
     setMode(id);
     setPanelOpen(true);
   };
@@ -1073,6 +1144,15 @@ export default function App() {
           edit({ type: 'slider', sheetId: sheet.id, key: activeKey, spec: s });
         },
         playSliders: sliders.playAll,
+        cellSize: () => setSizing(true),
+        recalc: () => setRecalcTick((t) => t + 1),
+        toggleStep: () => {
+          setStepIter(!stepIter);
+          openPanel('datos');
+        },
+        view3d:
+          rect.r1 > rect.r0 && rect.c1 > rect.c0
+? viewIn3d : undefined,
         activeKey,
       })
     : [];
@@ -1093,8 +1173,8 @@ export default function App() {
     p.at && p.at.sheetId === sheet.id ? [{ key: toKey(p.at.r, p.at.c), name: p.name, color: p.color }] : [],
   );
 
-  const modeIndex = MODES.findIndex((m) => m.id === mode);
-  const m = MODES[modeIndex];
+  const m = MODES.find((x) => x.id === mode)!;
+  const modeIndex = MODES.filter((x) => x.id !== 'programas').indexOf(m);
   const Panel = PANELS[mode];
   const appStyle = {
     '--mode': theme === 'light' ? m.inkLight : m.color,
@@ -1255,7 +1335,7 @@ export default function App() {
               const prog = programFrom(PROGRAM_TEMPLATES.find((t) => t.id === 'collatz')!, wb.programs ?? []);
               edit({ type: 'program', id: prog.id, update: () => prog });
               setProgramId(prog.id);
-              setPanelOpen(true);
+              showDock('programas');
             }}
           />
         </Suspense>
@@ -1335,7 +1415,9 @@ export default function App() {
       );
     return <Fragment key={id}>{displayBody(id, false)}</Fragment>;
   };
-  const shownDisplays = DISPLAYS.filter((d) => displays.shown(d.id, mode)).map((d) => d.id);
+  // The program editor shows while the right dock is on Programas (or when pinned).
+  const programsOn = dock.open && dock.tab === 'programas';
+  const shownDisplays = DISPLAYS.filter((d) => displays.shown(d.id, d.id === 'programa' ? (programsOn ? 'programas' : '') : mode)).map((d) => d.id);
   const bottomDisplays = shownDisplays.filter((id) => displays.prefs[id].place === 'bottom');
   const sideDisplays = shownDisplays.filter((id) => displays.prefs[id].place === 'right');
   const sideOpen = sideDisplays.some((id) => !displays.prefs[id].collapsed || displays.away[id]);
@@ -1419,6 +1501,16 @@ export default function App() {
             onAutoSum={tools.runAutoSum}
             contextOn={contextOn}
             onContext={() => setContextOn(!contextOn)}
+            sliderOn={!!sheet.cells[activeKey]?.slider}
+            onSlider={() => {
+              if (!sheet.cells[activeKey]?.slider) {
+                const s = sliderFor(sheet, activeKey);
+                if (typeof s === 'string') return notify(s);
+                edit({ type: 'slider', sheetId: sheet.id, key: activeKey, spec: s });
+              }
+              openPanel('explorar');
+            }}
+            onCellSize={() => setSizing(true)}
           />
         )}
         {tools.find && (
@@ -1759,7 +1851,7 @@ export default function App() {
               )}
             </button>
           )}
-          {evaluation.iteration && <IterationStatus report={evaluation.iteration} running={iterating} recalc={() => setRecalcTick((t) => t + 1)} />}
+          {evaluation.iteration && <IterationStatus report={evaluation.iteration} running={iterating} step={stepIter ? sweepCount : null} recalc={() => setRecalcTick((t) => t + 1)} />}
           <span className="status" role="status">
             {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : store.kind === 'shared' ? 'Guardado en la página' : 'Guardado en este navegador'}
           </span>
@@ -1772,6 +1864,8 @@ export default function App() {
         dark={theme === 'dark'}
         state={dock}
         setState={setDock}
+        programCount={wb.programs?.length ?? 0}
+        programs={() => <ProgramsPanel {...panelProps} />}
         editChart={(id) => {
           setChartId(id);
           setMode('graficos');
@@ -1831,6 +1925,7 @@ export default function App() {
             setCellMenu(null);
             setSizing(true);
           }}
+          view3d={viewIn3d}
           addMode={selMode === 'add'}
           toggleAddMode={() => setSelMode((m) => (m === 'add' ? null : 'add'))}
           cleanData={() => {

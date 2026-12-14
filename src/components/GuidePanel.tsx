@@ -1,5 +1,6 @@
 import { EXAMPLES } from '../examples';
 import type { PanelProps } from './Panels';
+import { ShortcutsCard } from './ShortcutsCard';
 import { Card } from './ui';
 
 /**
@@ -78,6 +79,8 @@ export function GuidePanel(p: PanelProps) {
           <li>Para pintar un campo como mapa de calor: <i>Formato → Escala de color</i>.</li>
         </ul>
       </Card>
+
+      <ShortcutsCard />
 
       <Card title="Para docentes">
         <p>

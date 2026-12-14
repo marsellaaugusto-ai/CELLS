@@ -29,7 +29,8 @@ export const SIDE_W = { min: 320, normal: 620, max: 1600 };
 export function useDisplays() {
   const [prefs, setPrefs] = useState<Record<DisplayId, DisplayPrefs>>(() => {
     const saved = readPref<Partial<Record<DisplayId, Partial<DisplayPrefs>>>>('cells:displays', {});
-    return { esquema: { ...DEFAULT, ...saved.esquema }, programa: { ...DEFAULT, ...saved.programa } };
+    // The program editor goes at the sheet's right, beside the Programas list of the right dock.
+    return { esquema: { ...DEFAULT, ...saved.esquema }, programa: { ...DEFAULT, place: 'right', ...saved.programa } };
   });
   /** Panels in a window of their own (not saved: a window doesn't outlive the page). */
   const [away, setAway] = useState<Record<DisplayId, boolean>>({ esquema: false, programa: false });

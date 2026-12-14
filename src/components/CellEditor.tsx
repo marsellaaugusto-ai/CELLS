@@ -2,13 +2,15 @@
 // clicking, dragging or pressing the arrows writes the address of the cells pointed at, as in
 // Excel; pointing again replaces that address until something else is typed. An opening
 // parenthesis brings its closing one, and the address pointed goes inside them.
+import { cycleRef } from '../model/cycleRef';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { rectOf, type Pos } from '../model/address';
 import { afterRelease } from './afterRelease';
 import { useFormulaAssist } from './FormulaAssist';
 import { refText } from './formulaRefs';
 
-export type Move = 'down' | 'up' | 'right' | 'left' | 'none';
+/** Where the selection goes after saving; 'all': Ctrl+Enter writes it in every selected cell. */
+export type Move = 'down' | 'up' | 'right' | 'left' | 'none' | 'all';
 
 /** What the cell editor lets the grid do while a formula is being typed. */
 export interface EditorApi {
@@ -158,7 +160,13 @@ export function CellEditor({ initial, options, at, size, commitEdit, cancelEdit,
           } else if (formula && e.key === 'Backspace' && s === f && t[s - 1] === '(' && t[s] === ')') {
             e.preventDefault();
             put(t.slice(0, s - 1) + t.slice(s + 1), s - 1);
-          } else if (e.key === 'Enter') { e.preventDefault(); finish(e.shiftKey ? 'up' : 'down'); }
+          } else if (e.key === 'F4' && t.startsWith('=')) {
+            // $ on the reference at the caret: A1 → $A$1 → A$1 → $A1.
+            e.preventDefault();
+            const next = cycleRef(t, s);
+            if (next) put(next.text, next.caret);
+          } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); finish('all'); }
+          else if (e.key === 'Enter') { e.preventDefault(); finish(e.shiftKey ? 'up' : 'down'); }
           else if (e.key === 'Tab') { e.preventDefault(); finish(e.shiftKey ? 'left' : 'right'); }
           else if (e.key === 'Escape') { e.preventDefault(); done.current = true; cancelEdit(); }
           // A formula waiting for an operand: the arrows point at cells (Shift stretches the block).

@@ -47,6 +47,8 @@ export interface GridActions {
   undo(): void;
   redo(): void;
   toggleBold(): void;
+  /** The usual spreadsheet keys: Ctrl+I, Ctrl+U, Ctrl+; (today), Ctrl+Shift+; (now), Ctrl+` (formulas). */
+  shortcut(name: 'italic' | 'underline' | 'date' | 'time' | 'formulas'): void;
   addRows(): void;
   addCols(): void;
   /** The next sheet (+1) or the previous one (−1): Ctrl+Page Down / Page Up. */
@@ -672,6 +674,10 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
         e.preventDefault();
         actions.insertOrDelete(e.key === '-' ? 'delete' : 'insert');
       }
+      else if (k === 'i' || k === 'u') { e.preventDefault(); actions.shortcut(k === 'i' ? 'italic' : 'underline'); }
+      // Ctrl + ; today, Ctrl + : (Shift) the time now, written as values, as in Excel and Sheets.
+      else if (e.key === ';' || e.key === ':' || e.code === 'Semicolon') { e.preventDefault(); actions.shortcut(e.key === ':' || e.shiftKey ? 'time' : 'date'); }
+      else if (e.key === '`' || e.code === 'Backquote') { e.preventDefault(); actions.shortcut('formulas'); }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) actions.redo(); else actions.undo(); }
       else if (k === 'y') { e.preventDefault(); actions.redo(); }
       else if (k === 'b' || k === 'n') { e.preventDefault(); actions.toggleBold(); }
@@ -735,7 +741,13 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
       case 'PageUp': e.preventDefault(); return page(-1, false, e.shiftKey);
       case 'Escape':
         if (selMode) { e.preventDefault(); setSelMode(null); return; }
-        if (openGroup) { e.preventDefault(); actions.closeGroup(); }
+        if (openGroup) { e.preventDefault(); actions.closeGroup(); return; }
+        // A block or several: back to the active cell alone.
+        if (extra.length || sel.anchor.r !== sel.focus.r || sel.anchor.c !== sel.focus.c) {
+          e.preventDefault();
+          const a = activeOf(sel);
+          actions.select({ anchor: a, focus: a });
+        }
         return;
       case 'Enter':
       case 'F2': e.preventDefault(); typed.current = false; return actions.startEdit();

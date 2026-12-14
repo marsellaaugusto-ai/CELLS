@@ -9,6 +9,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
  */
 export async function openApp(page: Page, { welcome = false } = {}): Promise<string[]> {
   if (!welcome) await page.addInitScript(() => localStorage.setItem('cells:welcomed', 'true'));
+  // The tests measure in pixels at the app's full size (the default, Automático, is 80 %).
+  await page.addInitScript(() => localStorage.getItem('cells:uiScale') ?? localStorage.setItem('cells:uiScale', '1'));
   const problems: string[] = [];
   page.on('pageerror', (e) => problems.push(`error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text().slice(0, 200)}`));
@@ -25,6 +27,12 @@ export async function openApp(page: Page, { welcome = false } = {}): Promise<str
 export async function rail(page: Page, name: string) {
   // Vista is the gear at the rail's foot: a button named by its label, with no text.
   const named = page.locator(`button.rail-btn[aria-label="${name}"]`);
+  // Programas is a tab of the right rail: clicking it again would close it, so an open one stays.
+  if (name === 'Programas') {
+    const tab = page.locator('nav.right-rail button.rail-btn', { hasText: 'Programas' });
+    if ((await tab.getAttribute('aria-current')) !== 'page') await tab.click();
+    return;
+  }
   await (name === 'Vista' ? named : page.locator('button.rail-btn', { hasText: name })).first().click();
 }
 

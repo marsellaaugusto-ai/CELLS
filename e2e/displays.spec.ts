@@ -13,8 +13,7 @@ test('el panel Programa va a la derecha, queda fijado, se contrae y se abre en o
   const program = page.getByRole('region', { name: 'Programa' });
   await expect(program.locator('.pg-editor')).toBeVisible();
 
-  // To the right of the sheet, side by side.
-  await program.getByRole('button', { name: 'Pasar Programa a la derecha de la hoja' }).click();
+  // To the right of the sheet, side by side (where it starts).
   await expect(page.locator('.work-side').getByRole('region', { name: 'Programa' })).toBeVisible();
   const sheetBox = (await page.getByRole('region', { name: 'Hoja' }).boundingBox())!;
   const progBox = (await program.boundingBox())!;
@@ -44,7 +43,8 @@ test('el panel Programa va a la derecha, queda fijado, se contrae y se abre en o
   await program.getByRole('button', { name: 'Mantener Programa en todos los modos' }).click();
   await program.getByRole('button', { name: 'Pasar Programa abajo de la hoja' }).click();
   await expect(page.locator('.work-main').getByRole('region', { name: 'Programa' })).toBeVisible();
-  await rail(page, 'Datos');
+  // Not pinned: it goes away with the Programas tab of the right rail.
+  await page.locator('nav.right-rail button.rail-btn', { hasText: 'Programas' }).click();
   await expect(page.locator('.pg-editor')).toHaveCount(0);
   expect(problems).toEqual([]);
 });

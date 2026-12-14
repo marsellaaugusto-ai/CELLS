@@ -10,7 +10,7 @@ import { DOCK_TABS, type DockState, type DockTab } from './dockState';
  */
 export function useDockAutoOpen(wb: Workbook, sheet: Sheet, dock: DockState, setDock: (s: DockState) => void) {
   const last = useRef<{ wb: string; sheet: string; counts: Record<DockTab, number> } | null>(null);
-  const counts = dockCounts(sheet);
+  const counts = dockCounts(sheet, wb.programs?.length ?? 0);
   const sig = DOCK_TABS.map((t) => counts[t.id]).join(',');
   useEffect(() => {
     const prev = last.current;
@@ -31,6 +31,7 @@ export function useDockAutoOpen(wb: Workbook, sheet: Sheet, dock: DockState, set
 }
 
 function newest(sheet: Sheet, tab: DockTab): string | null {
+  if (tab === 'programas') return null;
   const list = tab === 'graficos' ? sheet.layout?.charts : tab === 'lienzos' ? sheet.layout?.canvases : sheet.layout?.views3d;
   return list?.[list.length - 1]?.id ?? null;
 }

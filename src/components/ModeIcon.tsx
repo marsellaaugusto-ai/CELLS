@@ -103,6 +103,7 @@ const MODE_ICONS: Record<string, Draw> = {
 };
 
 const DOCK_ICONS: Record<DockTab, Draw> = {
+  programas: () => null,
   // Axes and a curve, with a point on it.
   graficos: (c) => (
     <>
@@ -128,8 +129,10 @@ const DOCK_ICONS: Record<DockTab, Draw> = {
   ),
 };
 
+DOCK_ICONS.programas = MODE_ICONS.programas;
+
 /** Each right-rail tab's color. */
-export const DOCK_COLORS: Record<DockTab, string> = { graficos: '#e9b326', lienzos: '#ef7fb0', vistas3d: '#a77de0' };
+export const DOCK_COLORS: Record<DockTab, string> = { graficos: '#e9b326', lienzos: '#ef7fb0', vistas3d: '#a77de0', programas: '#7c8cf8' };
 
 const Svg = ({ children }: { children: ReactNode }) => (
   <svg className="rail-icon" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">

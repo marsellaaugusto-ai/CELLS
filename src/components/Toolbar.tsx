@@ -23,6 +23,11 @@ interface Props {
   /** Análisis de contexto (Alt+C). */
   contextOn: boolean;
   onContext(): void;
+  /** The active cell as a slider (or, when it is one already, its card in Explorar). */
+  sliderOn: boolean;
+  onSlider(): void;
+  /** Tamaño de las celdas: square cells, presets or one's own. */
+  onCellSize(): void;
 }
 
 // Each kind of border with a small picture of what it draws (a 3×3 block of cells).
@@ -72,7 +77,7 @@ const Icon = ({ d }: { d: string }) => (
   </svg>
 );
 
-export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPaint, onAutoSum, contextOn, onContext }: Props) {
+export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPaint, onAutoSum, contextOn, onContext, sliderOn, onSlider, onCellSize }: Props) {
   const [line, setLine] = useState<BorderStyle>('thin');
   const [lineColor, setLineColor] = useState('');
   const first: CellFormat = sheet.cells[rectKeys(rect).next().value as string]?.fmt ?? {};
@@ -231,6 +236,14 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
             ))}
           </div>
         </details>
+      </div>
+      <div className="tool-group">
+        <Tool label={sliderOn ? 'Deslizador de esta celda (Explorar → Deslizadores)' : 'Convertir en deslizador: mueve el número entre un mínimo y un máximo'} pressed={sliderOn} onClick={onSlider}>
+          <Icon d="M2 8h12M5.5 5.5v5" />
+        </Tool>
+        <Tool label="Tamaño de las celdas (cuadradas, rectangulares o personalizado)" onClick={onCellSize}>
+          <Icon d="M2.5 2.5h11v11h-11zM2.5 8h11M8 2.5v11" />
+        </Tool>
       </div>
       <button type="button" className="tool tool-hide" aria-label="Ocultar la barra de herramientas" title="Ocultar la barra (se vuelve a activar en Vista)" onClick={onHide}>
         <Icon d="m4 4 8 8M12 4l-8 8" />

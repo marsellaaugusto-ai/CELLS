@@ -17,21 +17,25 @@ interface Props {
   sheet: Sheet;
   state: DockState;
   setState(s: DockState): void;
+  /** The book's programs (the Programas tab counts them). */
+  programs: number;
   /** What each tab shows. */
   children: Record<DockTab, () => ReactNode>;
 }
 
-export const dockCounts = (sheet: Sheet): Record<DockTab, number> => ({
+/** How many of each the rail shows: the sheet's charts, canvases and views, and the book's programs. */
+export const dockCounts = (sheet: Sheet, programs = 0): Record<DockTab, number> => ({
   graficos: sheet.layout?.charts?.length ?? 0,
   lienzos: panelCanvases(sheet).length,
   vistas3d: views3dOf(sheet).length,
+  programas: programs,
 });
 
-export function RightDock({ sheet, state, setState, children }: Props) {
+export function RightDock({ sheet, state, setState, programs, children }: Props) {
   const [w, setW] = useState(() => readNumber('cells:dockW', W.normal));
   /** The panel in a window of its own (the rail stays here and changes what it shows). */
   const [away, setAway] = useState(false);
-  const counts = dockCounts(sheet);
+  const counts = dockCounts(sheet, programs);
   const tab = DOCK_TABS.find((t) => t.id === state.tab) ?? DOCK_TABS[0];
   const save = (next: number) => {
     setW(next);
@@ -99,7 +103,7 @@ export function RightDock({ sheet, state, setState, children }: Props) {
           </section>
         </PopoutWindow>
       )}
-      <nav className="rail right-rail" aria-label="Gráficos, lienzos y vistas 3D">
+      <nav className="rail right-rail" aria-label="Gráficos, lienzos, vistas 3D y programas">
         {DOCK_TABS.map((t) => {
           const on = state.open && t.id === tab.id;
           return (

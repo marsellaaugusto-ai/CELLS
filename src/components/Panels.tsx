@@ -92,6 +92,13 @@ export interface PanelProps {
   /** Opens the right dock on a tab (and brings a chart, canvas or view into view). */
   showDock(tab: DockTab, focus?: string | null): void;
   recalc(): void;
+  /** Ctrl+Alt+F9: forgets the last values and calculates from zero. */
+  restartCalc(): void;
+  /** Paso a paso: one sweep of the loops per recalculation (F9). */
+  stepIter: boolean;
+  setStepIter(on: boolean): void;
+  /** Sweeps done since starting from zero. */
+  sweeps: number;
   insertFunction(name: string): void;
   books: WorkbookSummary[];
   openBook(id: string): void;
@@ -297,12 +304,28 @@ function IterationCard(p: PanelProps) {
           </label>
         </div>
       )}
+      {calc.on && (
+        <Toggle on={p.stepIter} onChange={p.setStepIter}>
+          <span>
+            Paso a paso: cada <kbd>F9</kbd> hace una sola pasada
+          </span>
+        </Toggle>
+      )}
+      {calc.on && p.stepIter && (
+        <p className="hint">
+          Para ver cómo avanza la solución: cada <kbd>F9</kbd> (o «Un paso más») recalcula los bucles una vez desde los valores actuales.
+          {report ? ` Van ${p.sweeps} ${p.sweeps === 1 ? 'pasada' : 'pasadas'}.` : ''}{' '}
+          <button type="button" className="pill" onClick={p.restartCalc} title="Ctrl+Alt+F9">
+            Empezar de cero
+          </button>
+        </p>
+      )}
       {report && (
         <p className={report.converged ? 'ok' : 'bad'}>
           {report.cells} celdas en bucle.{' '}
           {report.converged
             ? `Convergió: ningún valor cambia más de ${calc.maxChange} (el último recálculo hizo ${report.iterations} ${report.iterations === 1 ? 'pasada' : 'pasadas'}).`
-            : `Todavía cambian (hasta ${report.change.toPrecision(2)}). «Recalcular hoja» sigue iterando desde acá.`}
+            : `Todavía cambian (hasta ${report.change.toPrecision(2)}). ${p.stepIter ? 'F9 hace la pasada siguiente.' : '«Recalcular hoja» (F9) sigue iterando desde acá.'}`}
         </p>
       )}
     </Card>
@@ -315,9 +338,9 @@ export function DatosPanel(p: PanelProps) {
   return (
     <>
       <Card title="Calcular">
-        <button type="button" className="btn-primary" onClick={p.recalc}>
+        <button type="button" className="btn-primary" onClick={p.recalc} title="F9">
           <PlayIcon />
-          Recalcular hoja
+          {p.stepIter && p.evaluation.iteration ? 'Un paso más' : 'Recalcular hoja'} <kbd>F9</kbd>
         </button>
         {errors === 0 ? (
           <p className="ok">Todas las fórmulas están al día.</p>
