@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Sheet, Value, Workbook } from '../../model/types';
 import { defaultDist, distProblem, rng, runChunk, summarize } from '../../whatif/montecarlo';
+import { latinHypercube } from '../../stats/random';
 import { DEFAULT_RUNS, type Dist, type SimSettings } from '../../whatif/model';
 import { asNumber } from '../../whatif/recalc';
 import { Card } from '../ui';
@@ -82,12 +83,16 @@ export function MonteCarloCard({ api, wb, sheet, values }: { api: WhatIfApi; wb:
     const next = rng(seed);
     const book = wb, sheetId = setup.sheetId, total = sim.runs;
     const results: (number | null)[] = [];
+    const strata = sim.sampling === 'lhs' ? latinHypercube(total, Object.keys(active).length, next) : undefined;
     let timer = 0, cancelled = false;
     setRun({ total, results: [], seed, output, running: true });
     const step = () => {
       if (cancelled) return;
       const t0 = performance.now();
-      while (results.length < total && performance.now() - t0 < BUDGET_MS) results.push(...runChunk(book, sheetId, active, output, Math.min(5, total - results.length), next));
+      while (results.length < total && performance.now() - t0 < BUDGET_MS) {
+        const k = Math.min(5, total - results.length);
+        results.push(...runChunk(book, sheetId, active, output, k, next, strata?.slice(results.length, results.length + k)));
+      }
       const done = results.length >= total;
       setRun({ total, results: results.slice(), seed, output, running: !done });
       if (!done) timer = window.setTimeout(step, 0);
@@ -171,6 +176,10 @@ export function MonteCarloCard({ api, wb, sheet, values }: { api: WhatIfApi; wb:
             ))}
           </select>
         )}
+        <select className="field" aria-label="Muestreo" title="El hipercubo latino reparte las corridas parejo por todo el rango de cada dato: con menos corridas se llega al mismo resultado." value={sim.sampling ?? 'random'} onChange={(e) => set({ sampling: e.target.value as SimSettings['sampling'] })}>
+          <option value="random">Al azar</option>
+          <option value="lhs">Hipercubo latino</option>
+        </select>
         <select className="field" aria-label="Corridas" value={sim.runs} onChange={(e) => set({ runs: Number(e.target.value) })}>
           {[...new Set([...RUNS, sim.runs])].sort((a, b) => a - b).map((n) => (
             <option key={n} value={n}>

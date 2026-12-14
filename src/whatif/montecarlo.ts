@@ -4,6 +4,7 @@
 import type { Workbook } from '../model/types';
 import type { Dist } from './model';
 import { asNumber, resultsWith } from './recalc';
+import { normInv } from '../stats/special';
 
 /** A small, fast generator (mulberry32): numbers in [0, 1). */
 export function rng(seed: number): () => number {
@@ -35,6 +36,22 @@ export function draw(d: Dist, next: () => number): number {
   }
 }
 
+/** The value at cumulative probability u (inverse CDF): how a Latin hypercube's strata become data. */
+export function drawAt(d: Dist, u: number): number {
+  switch (d.kind) {
+    case 'uniform':
+      return d.min + (d.max - d.min) * u;
+    case 'triangular': {
+      const { min, mode, max } = d;
+      if (max <= min) return min;
+      const f = (mode - min) / (max - min);
+      return u < f ? min + Math.sqrt(u * (max - min) * (mode - min)) : max - Math.sqrt((1 - u) * (max - min) * (max - mode));
+    }
+    case 'normal':
+      return d.mean + d.sd * normInv(Math.min(Math.max(u, 1e-12), 1 - 1e-12));
+  }
+}
+
 /** What's wrong with a distribution, in words (null when it's fine). */
 export function distProblem(d: Dist): string | null {
   const bad = (n: number) => !Number.isFinite(n);
@@ -52,11 +69,13 @@ export function defaultDist(value: number): Dist {
 }
 
 /** `n` runs: the result of each (null when it gave an error). */
-export function runChunk(wb: Workbook, sheetId: string, dists: Record<string, Dist>, output: string, n: number, next: () => number): (number | null)[] {
+export function runChunk(wb: Workbook, sheetId: string, dists: Record<string, Dist>, output: string, n: number, next: () => number, strata?: number[][]): (number | null)[] {
   const out: (number | null)[] = [];
   const keys = Object.keys(dists);
   for (let i = 0; i < n; i++) {
-    const values = Object.fromEntries(keys.map((k) => [k, draw(dists[k], next)]));
+    // With a Latin hypercube, run i takes row i of the strata (one u per datum).
+    const row = strata?.[i];
+    const values = Object.fromEntries(keys.map((k, j) => [k, row ? drawAt(dists[k], row[j]) : draw(dists[k], next)]));
     out.push(asNumber(resultsWith(wb, sheetId, values, [output])[0]));
   }
   return out;

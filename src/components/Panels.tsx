@@ -1,6 +1,7 @@
 import { SparklinesCard } from './SparklinesCard';
 import { ConstantPricesCard } from './ConstantPricesCard';
 import { CleanDataCard } from './CleanDataCard';
+import { StatsCard } from './stats/StatsCard';
 import { FiltersCard } from './FiltersCard';
 import { PivotCard } from './pivot/PivotCard';
 import { ValidationCard } from './review/ValidationCard';
@@ -381,6 +382,7 @@ export function DatosPanel(p: PanelProps) {
       <ConstantPricesCard wb={p.wb} sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <ValidationCard key={`${p.sheet.id}!${rectLabel(p.rect)}`} sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <CleanDataCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
+      <StatsCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <Card title="Fijar al desplazarse">
         <Toggle
           on={(p.sheet.layout?.frozen?.rows ?? 0) > 0}

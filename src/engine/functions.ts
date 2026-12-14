@@ -15,6 +15,7 @@ import { MATRIX_FUNCTIONS } from './matrixFunctions';
 import { COMPLEX_FUNCTIONS } from './complexFunctions';
 import { CALC_FUNCTIONS } from './calcFunctions';
 import { GRID_FUNCTIONS } from './gridFunctions';
+import { STAT_FUNCTIONS } from './statFunctions';
 import { maxOf, minOf } from '../model/extremes';
 import { convert, parseUnit } from '../units/units';
 
@@ -494,6 +495,7 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   ...COMPLEX_FUNCTIONS,
   ...CALC_FUNCTIONS,
   ...GRID_FUNCTIONS,
+  ...STAT_FUNCTIONS,
   ...QUOTE_FUNCTIONS,
   ...LINK_FUNCTIONS,
 };

@@ -21,6 +21,8 @@ export interface SimSettings {
   threshold: number;
   /** Which result is simulated (one of the outputs). */
   output?: string;
+  /** Plain random draws, or a Latin hypercube (every stratum of each datum used once). */
+  sampling?: 'random' | 'lhs';
 }
 
 export interface WhatIf {

@@ -1,6 +1,7 @@
 import FormulaParser from 'fast-formula-parser';
 import * as g from './gridCalculus';
 import { calcNote } from './calcContext';
+import { block, given, number, series, word, type Arg } from './fnArgs';
 
 // The sheet's functions for calculus on data (gridCalculus.ts). Results spill with the shape of
 // the data: a column for a column, a row for a row, a block for a block.
@@ -14,54 +15,6 @@ import { calcNote } from './calcContext';
 // Spanish names are in translate.ts.
 
 const { FormulaError } = FormulaParser;
-
-interface Arg {
-  value: unknown;
-  omitted?: boolean;
-}
-
-const given = (a: Arg | undefined) => !!a && !a.omitted && a.value !== null && a.value !== undefined && a.value !== '';
-
-/** A block of numbers; an empty or text cell is #VALUE! with a note saying which. */
-function block(arg: Arg | undefined): number[][] {
-  if (!arg) throw new FormulaError('#VALUE!');
-  const v = arg.value;
-  const rows = Array.isArray(v) ? (v as unknown[][]) : [[v]];
-  return rows.map((row, i) =>
-    row.map((x, j) => {
-      if (x instanceof FormulaError) throw x;
-      if (typeof x !== 'number') {
-        calcNote(`Hay una celda ${x === null || x === undefined || x === '' ? 'vacía' : 'con texto'} en el bloque (fila ${i + 1}, columna ${j + 1}): todas tienen que ser números.`);
-        throw new FormulaError('#VALUE!');
-      }
-      return x;
-    }),
-  );
-}
-
-/** A row or a column of numbers, and how to give a result back in the same shape. */
-function series(arg: Arg | undefined): { v: number[]; shape: (out: number[]) => number[][] } {
-  const b = block(arg);
-  if (b.length === 1) return { v: b[0], shape: (out) => [out] };
-  if (b[0].length === 1) return { v: b.map((r) => r[0]), shape: (out) => out.map((x) => [x]) };
-  calcNote('Los datos tienen que ser una sola fila o una sola columna. Para un bloque usá DERIVADA.PARCIAL.');
-  throw new FormulaError('#VALUE!');
-}
-
-function number(arg: Arg | undefined, fallback: number): number {
-  if (!given(arg)) return fallback;
-  const v = Array.isArray(arg!.value) ? (arg!.value as unknown[][])[0]?.[0] : arg!.value;
-  if (v instanceof FormulaError) throw v;
-  const n = typeof v === 'string' ? Number(v.replace(',', '.')) : Number(v);
-  if (!Number.isFinite(n)) throw new FormulaError('#VALUE!');
-  return n;
-}
-
-function word(arg: Arg | undefined): string {
-  if (!given(arg)) return '';
-  const v = Array.isArray(arg!.value) ? (arg!.value as unknown[][])[0]?.[0] : arg!.value;
-  return String(v).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-}
 
 /** Runs the math, turning its errors into the sheet's with the message as a note. */
 function run<T>(f: () => T): T {

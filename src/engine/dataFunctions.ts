@@ -5,6 +5,7 @@
 import { FormulaError, grid, isErr, num, scalar, type Arg } from './args';
 import { inverse, multiply, type Matrix } from './linalg';
 import { constantNamed } from '../units/constants';
+import { tTwoTail } from '../stats/special';
 
 const rows = (a: Arg) => grid(a);
 const cols = (m: unknown[][]) => m[0].map((_, j) => m.map((r) => r[j]));
@@ -19,39 +20,6 @@ function compare(a: unknown, b: unknown): number {
 const key = (r: unknown[]) => JSON.stringify(r.map((v) => (typeof v === 'string' ? v.toLowerCase() : v)));
 const truthy = (v: unknown) => (isErr(v) ? (() => { throw v; })() : typeof v === 'string' ? v.length > 0 : Boolean(v));
 
-/** Regularized incomplete beta I_x(a, b), for the t distribution (continued fraction, Numerical Recipes style). */
-function betaInc(x: number, a: number, b: number): number {
-  if (x <= 0) return 0;
-  if (x >= 1) return 1;
-  const lnBeta = lgamma(a) + lgamma(b) - lgamma(a + b);
-  const front = Math.exp(Math.log(x) * a + Math.log(1 - x) * b - lnBeta);
-  if (x > (a + 1) / (a + b + 2)) return 1 - betaInc(1 - x, b, a);
-  let f = 1, c = 1, d = 0;
-  for (let i = 0; i <= 300; i++) {
-    const m = Math.floor(i / 2);
-    const num = i === 0 ? 1 : i % 2 === 0 ? (m * (b - m) * x) / ((a + 2 * m - 1) * (a + 2 * m)) : -((a + m) * (a + b + m) * x) / ((a + 2 * m) * (a + 2 * m + 1));
-    d = 1 + num * d;
-    if (Math.abs(d) < 1e-300) d = 1e-300;
-    d = 1 / d;
-    c = 1 + num / c;
-    if (Math.abs(c) < 1e-300) c = 1e-300;
-    const cd = c * d;
-    f *= cd;
-    if (Math.abs(1 - cd) < 1e-14) break;
-  }
-  return (front * (f - 1)) / a;
-}
-function lgamma(z: number): number {
-  const g = 7, p = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
-  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lgamma(1 - z);
-  z -= 1;
-  let x = p[0];
-  for (let i = 1; i < g + 2; i++) x += p[i] / (z + i);
-  const t = z + g + 0.5;
-  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
-}
-/** Two-tailed probability of |T| ≥ t with `df` degrees of freedom. */
-export const tTwoTail = (t: number, df: number) => betaInc(df / (df + t * t), df / 2, 0.5);
 
 const numbersOf = (a: Arg) => {
   const out: number[] = [];

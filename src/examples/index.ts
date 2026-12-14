@@ -149,6 +149,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./derivatives').then((m) => m.derivatives()),
   },
   {
+    id: 'probetas',
+    title: 'Probetas de hormigón',
+    subject: 'Estadística',
+    about: 'Datos de laboratorio para el panel Datos → Estadística: resumen, histograma con la distribución ajustada, normalidad, ANOVA entre plantas, la curva del curado y χ² en una tabla de fallas. Con ALEATORIO.SEMILLA y el hipercubo latino.',
+    build: () => import('./concreteStats').then((m) => m.concreteStats()),
+  },
+  {
     id: 'tres-d',
     title: 'Vistas en 3D',
     subject: 'Visualización',

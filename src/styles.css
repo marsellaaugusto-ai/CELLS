@@ -1996,3 +1996,43 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
   min-width: 0; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 12px; color: var(--amber, #e0a030); margin-right: 8px;
 }
+
+/* Datos → Estadística: tables and small charts. One hue for the data, the fit in the text color. */
+.st-scroll { overflow-x: auto; margin: 4px 0 8px; }
+.st-table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; }
+.st-table th, .st-table td { padding: 3px 6px; text-align: right; border-bottom: 1px solid var(--gridline); white-space: nowrap; }
+.st-table th[scope="row"], .st-table thead th:first-child { text-align: left; color: var(--muted); font-weight: 500; }
+.st-table thead th { color: var(--text); font-weight: 600; }
+.st-table caption { caption-side: top; text-align: left; font-size: 11px; color: var(--muted); padding-bottom: 3px; }
+.st-fits td:nth-child(2) { text-align: left; white-space: normal; }
+.st-fits tr.best th, .st-fits tr.best td { color: var(--text); font-weight: 600; }
+.st-fits tr.close th, .st-fits tr.close td { color: var(--muted); }
+.st-corr td { background: color-mix(in srgb, var(--series-1) calc(var(--r, 0) * 35%), transparent); }
+.st-corr td.sig { font-weight: 700; }
+.st-section { margin-top: 10px; }
+.st-pick { display: flex; gap: 6px; align-items: center; margin: 8px 0 4px; font-size: 12px; }
+.st-pick select { max-width: 100%; }
+.st-note { font-size: 12px !important; line-height: 1.45; }
+.st-warn { color: var(--amber); }
+.st-chart { margin: 4px 0; }
+.st-chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.st-chart .st-baseline, .st-chart .st-frame { stroke: var(--line); stroke-width: 1; fill: none; }
+.st-chart .st-hit { fill: transparent; }
+.st-chart .st-bin:hover .hit { fill: color-mix(in srgb, var(--text) 8%, transparent); }
+.st-chart .st-bar { fill: var(--series-1); }
+.st-chart .st-fit { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+.st-chart .st-pt { fill: var(--series-1); stroke: var(--card); stroke-width: 1.5; }
+.st-chart .st-pt:hover { r: 5; }
+.st-chart .st-boxrect { fill: color-mix(in srgb, var(--series-1) 30%, transparent); stroke: var(--series-1); stroke-width: 1.5; }
+.st-chart .st-whisker { stroke: var(--muted); stroke-width: 1.5; }
+.st-chart .st-median { stroke: var(--text); stroke-width: 2.5; }
+.st-chart .st-outlier { fill: var(--card); stroke: var(--amber); stroke-width: 2; }
+.st-axis { display: flex; justify-content: space-between; gap: 6px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.st-axis-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-ylabel { font-size: 10px; color: var(--muted); }
+.st-legend { display: flex; gap: 6px; align-items: center; font-size: 11px !important; color: var(--muted); }
+.st-legend .sw { display: inline-block; width: 12px; height: 8px; border-radius: 2px; }
+.st-legend .sw.st-bar { background: var(--series-1); }
+.st-legend .sw.st-fit { height: 2px; background: var(--text); }
+.st-corr { table-layout: fixed; width: 100%; }
+.st-corr th, .st-corr td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 4px; padding-right: 4px; }

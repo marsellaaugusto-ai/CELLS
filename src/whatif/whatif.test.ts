@@ -76,3 +76,12 @@ describe('what-if', () => {
     expect(s.bins.reduce((n, b) => n + b.count, 0)).toBe(400);
   });
 });
+
+it('a Latin hypercube covers a uniform datum evenly', async () => {
+  const { drawAt } = await import('./montecarlo');
+  const { latinHypercube, rng: gen } = await import('../stats/random');
+  const n = 50;
+  const xs = latinHypercube(n, 1, gen(4)).map((r) => drawAt({ kind: 'uniform', min: 0, max: 10 }, r[0]));
+  expect(xs.map((x) => Math.floor(x / (10 / n))).sort((a, b) => a - b)).toEqual(Array.from({ length: n }, (_, i) => i));
+  expect(drawAt({ kind: 'normal', mean: 5, sd: 2 }, 0.5)).toBeCloseTo(5, 9);
+});
