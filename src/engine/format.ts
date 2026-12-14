@@ -1,6 +1,7 @@
 import SSF from 'ssf';
 import type { CellFormat, Value } from '../model/types';
 import { isError } from '../model/types';
+import { exactText, nearestFraction } from './exact';
 
 const LOCALE = 'es-AR';
 
@@ -21,6 +22,12 @@ export function formatValue(v: Value, fmt?: CellFormat): string {
       return '$ ' + fixed2.format(v);
     case 'percent':
       return percent.format(v);
+    case 'fraction': {
+      const [p, q] = nearestFraction(v);
+      return q === 1 ? String(p) : `${p}/${q}`;
+    }
+    case 'exact':
+      return exactText(v) ?? general.format(Math.abs(v) < 5e-11 ? 0 : v);
     default:
       // Rounding noise (−1,7·10⁻¹⁶ from a product of matrices) shows as 0, not as "-0".
       return general.format(Math.abs(v) < 5e-11 ? 0 : v);

@@ -204,6 +204,8 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
           <option value="number2">0,00</option>
           <option value="currency">$ Moneda</option>
           <option value="percent">% Porcentaje</option>
+          <option value="fraction">½ Fracción</option>
+          <option value="exact">π Exacto</option>
         </select>
         <Tool label="Autosuma (Alt+=)" onClick={onAutoSum}>
           <b aria-hidden="true">Σ</b>

@@ -61,6 +61,8 @@ export interface ShowOptions {
   matrices: boolean;
   /** How the active cell's outline shows what it holds. */
   outline?: OutlineStyle;
+  /** Exacto: results of formulas as fractions, π, √… where they have a simple exact form. */
+  exact?: boolean;
 }
 
 export interface PanelProps {
@@ -421,6 +423,8 @@ const NUM_FMTS: { id: NumFmt; label: string }[] = [
   { id: 'number2', label: '0,00' },
   { id: 'currency', label: '$ Moneda' },
   { id: 'percent', label: '% Porcentaje' },
+  { id: 'fraction', label: '½ Fracción' },
+  { id: 'exact', label: 'π Exacto' },
 ];
 
 export function FormatoPanel(p: PanelProps) {
@@ -926,6 +930,9 @@ export function VistaPanel(p: PanelProps) {
         <Toggle on={p.show.formulas} onChange={(v) => p.setShow({ ...p.show, formulas: v })}>Fórmulas en celdas</Toggle>
         <Toggle on={p.show.compact} onChange={(v) => p.setShow({ ...p.show, compact: v })}>Filas más bajas</Toggle>
         <Toggle on={p.show.matrices} onChange={(v) => p.setShow({ ...p.show, matrices: v })}>Corchetes en las matrices</Toggle>
+        <Toggle on={!!p.show.exact} onChange={(v) => p.setShow({ ...p.show, exact: v })}>
+          Resultados exactos (1/3, π/4, √2) en vez de decimales
+        </Toggle>
       </Card>
       <Card title="Más espacio para la hoja">
         <p>Hacé clic otra vez en el modo abierto del menú de la izquierda para ocultar este panel.</p>

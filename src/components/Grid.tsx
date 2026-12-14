@@ -11,6 +11,7 @@ import { groupAt, type CellGroup } from '../model/groups';
 import { plainer, type Unit } from '../units/units';
 import { isError } from '../model/types';
 import { fitGeneral, formatValue } from '../engine/format';
+import { exactValueText } from '../engine/exact';
 import { CellEditor, type EditorApi, type Pointed } from './CellEditor';
 import { GridFrames, type GridFrame } from './GridFrames';
 import { openLink } from '../model/csv';
@@ -90,7 +91,7 @@ interface Props {
   outside?: Map<string, string>;
   sel: Selection;
   editing: { initial: string; point?: Pointed } | null;
-  show: { colHeads: boolean; rowHeads: boolean; formulas: boolean; compact: boolean; spacing: Spacing; outline?: OutlineStyle };
+  show: { colHeads: boolean; rowHeads: boolean; formulas: boolean; compact: boolean; spacing: Spacing; outline?: OutlineStyle; exact?: boolean };
   theme: ThemeName;
   actions: GridActions;
   /** Cells where other people have their cursor. */
@@ -246,12 +247,17 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
     return w;
   };
   /** What a cell shows: a number in the General format is rounded to fit its width, as in Excel. */
-  const cellText = (v: Value, fmt: CellFormat | undefined, width: number) => {
-    if (typeof v !== 'number' || fmt?.numFmt || fmt?.numFmtCode) return formatValue(v, fmt);
+  const cellText = (v: Value, fmt: CellFormat | undefined, width: number, computed = false) => {
     const size = fmt?.fontSize ?? baseFont?.size ?? 11;
     // Numbers are set in a monospaced font: each character is 0.6 em wide.
-    const charW = 0.6 * Math.round((size * 13) / 11);
-    return fitGeneral(v, Math.max(1, Math.floor((width - 2 * PAD[show.spacing] - 2) / charW)));
+    const chars = Math.max(1, Math.floor((width - 2 * PAD[show.spacing] - 2) / (0.6 * Math.round((size * 13) / 11))));
+    // Exacto (Vista, or the bar below): a formula's result in its exact form, if it fits.
+    if (show.exact && computed && !fmt?.numFmtCode && (!fmt?.numFmt || fmt.numFmt === 'general')) {
+      const t = exactValueText(v);
+      if (t && t.length <= chars) return t;
+    }
+    if (typeof v !== 'number' || fmt?.numFmt || fmt?.numFmtCode) return formatValue(v, fmt);
+    return fitGeneral(v, chars);
   };
 
   // Merged blocks: the top-left cell spans the block, the others aren't drawn.
@@ -943,7 +949,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 const unit = unitOf && !unitOf.fromHeader ? unitOf.label : undefined;
                 const unitIssue = units?.issues[key];
                 const width = (merge ? spanWidth(merge) : colW(c)) - (unit ? unit.length * 7 + 6 : 0);
-                const text = show.formulas && cell?.raw.startsWith('=') ? cell.raw : cellText(v, fmt, width);
+                const text = show.formulas && cell?.raw.startsWith('=') ? cell.raw : cellText(v, fmt, width, cell?.raw ? cell.raw.startsWith('=') : v != null);
                 const cls = ['cell'];
                 if (fmt?.tint && fmt.tint !== 'none' && !fmt.fill) cls.push(`tint-${fmt.tint}`);
                 if (typeof v === 'number') cls.push('num');

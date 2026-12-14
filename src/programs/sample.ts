@@ -2,6 +2,7 @@ import { parseLiteral } from '../engine/evaluate';
 import { FormulaRunner } from './formula';
 import { isMatrix } from './formula';
 import type { PValue } from './types';
+import { exactDisplay, exactValueText } from '../engine/exact';
 
 // The values the editor tries a program with: what is written in each input node's «prueba»
 // field, read like a cell (7, 2,5, 1+2i, VERDADERO) or as a formula ({1;2;3}, =PI()/4).
@@ -32,6 +33,7 @@ export function shortValue(v: PValue | undefined, max = 18): string {
   if (v === null) return 'vacío';
   if (typeof v === 'object') return v.error;
   if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO';
-  const s = typeof v === 'number' ? (Math.abs(v) >= 1e15 || (v !== 0 && Math.abs(v) < 1e-6) ? v.toExponential(4).replace('.', ',') : num.format(v)) : v;
+  const exact = exactDisplay() ? exactValueText(v) : null;
+  const s = exact ? exact : typeof v === 'number' ? (Math.abs(v) >= 1e15 || (v !== 0 && Math.abs(v) < 1e-6) ? v.toExponential(4).replace('.', ',') : num.format(v)) : v;
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }

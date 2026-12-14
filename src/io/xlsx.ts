@@ -632,7 +632,7 @@ function richRunFrom(t: { text: string; font?: Partial<ExcelJSNs.Font> }, theme:
 const TINT_EXPORT: Record<Exclude<Tint, 'none'>, string> = {
   blue: 'DDEBF7', green: 'E2EFDA', teal: 'DDF3F5', orange: 'FCE4D6', yellow: 'FFF2CC', red: 'F8D7DA', purple: 'EADCF2',
 };
-const PRESET_CODES = { number2: '#,##0.00', currency: '"$ "#,##0.00', percent: '0.00%' } as const;
+const PRESET_CODES = { number2: '#,##0.00', currency: '"$ "#,##0.00', percent: '0.00%', fraction: '?????/?????', exact: 'General' } as const;
 
 const argb = (hex: string) => 'FF' + hex.replace('#', '').toUpperCase();
 

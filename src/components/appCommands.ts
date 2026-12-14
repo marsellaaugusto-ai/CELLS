@@ -41,6 +41,8 @@ export interface CommandContext {
   cellSize(): void;
   recalc(): void;
   toggleStep(): void;
+  toggleExact(): void;
+  exact: boolean;
   /** A 3D view of the selection, when it is a block. */
   view3d?(kind: 'table' | 'bars'): void;
 }
@@ -65,6 +67,7 @@ export function buildCommands(x: CommandContext): Command[] {
   out.push({ id: 'slider', group: 'Acción', title: `Convertir ${x.activeKey} en deslizador`, hint: 'Mueve el número entre un mínimo y un máximo, a mano o reproduciéndolo', keywords: 'slider animar animación parámetro', run: x.makeSlider });
   out.push({ id: 'size', group: 'Acción', title: `Tamaño de las celdas de ${x.selection}`, hint: 'Cuadradas, rectangulares o un ancho y alto propios', keywords: 'ancho alto columna fila cuadrado simulacion', run: x.cellSize });
   out.push({ id: 'recalc', group: 'Acción', title: 'Recalcular (F9)', hint: 'Con el cálculo iterativo, sigue iterando desde los valores actuales', keywords: 'calcular iteracion', run: x.recalc });
+  out.push({ id: 'exact', group: 'Acción', title: x.exact ? 'Resultados en decimales' : 'Resultados exactos: fracciones, π, √', hint: '1/3 en vez de 0,333…; también en Programas y en la barra de abajo', keywords: 'fraccion exacto racional pi raiz decimal cas simbolico', run: x.toggleExact });
   out.push({ id: 'step', group: 'Acción', title: 'Cálculo paso a paso: una pasada por F9', hint: 'Para ver cómo converge un cálculo iterativo', keywords: 'iteracion iterativo f9 paso', run: x.toggleStep });
   if (x.view3d) {
     out.push({ id: 'v3table', group: 'Acción', title: `Ver ${x.selection} en 3D: relieve`, hint: 'Cada celda es una altura (superficie continua)', keywords: 'superficie tres dimensiones grafico', run: () => x.view3d!('table') });

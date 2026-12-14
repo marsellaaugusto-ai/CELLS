@@ -1979,3 +1979,8 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-legend-show { margin: 0; accent-color: var(--accent); }
 .pg-plot-export { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0 10px 8px; }
 .pg-plot-link { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; }
+
+/* Exacto / Decimal: how formula results are written (fractions, π, √ or decimals). */
+.exact-toggle { margin-left: auto; border: 1px solid var(--line); background: var(--input); color: var(--muted); border-radius: 12px; font-size: 11px; padding: 1px 9px; cursor: pointer; white-space: nowrap; font-family: var(--mono); }
+.exact-toggle[aria-pressed='true'] { color: var(--text); border-color: var(--accent); background: var(--hover); }
+.exact-toggle + .status { margin-left: 8px; }

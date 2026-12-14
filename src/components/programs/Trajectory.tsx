@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { complexLabel } from '../../engine/complex';
+import { complexLabel as decimalLabel, type Complex } from '../../engine/complex';
+import { shownComplex } from '../../engine/exact';
+
+/** A value of the path as the Exacto switch says. */
+const complexLabel = (z: Complex, digits?: number) => shownComplex(z, (w) => decimalLabel(w, digits));
 import { markScale, niceTicks, panBy, plotView, zoomAt, type Trajectory } from '../../programs/trajectory';
 import { varTex } from '../../programs/tex';
 import { MathTex } from '../MathTex';

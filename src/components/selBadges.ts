@@ -8,6 +8,7 @@ import { rectLabel, toKey, type Rect } from '../model/address';
 import { coveredCells } from '../model/moveBlock';
 import type { Sheet } from '../model/types';
 import { seriesOf } from '../state/fill';
+import { shownNumber } from '../engine/exact';
 
 const fmt = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 
@@ -22,7 +23,8 @@ export interface QuickSum {
 
 /** «Σ 22.948 · x̄ 5.737 · 4 de 5»: the last part only when some of the cells aren't numbers. */
 export function sumBadge(s: QuickSum): string {
-  const parts = [`Σ ${fmt.format(s.sum)}`, `x̄ ${fmt.format(s.avg)}`];
+  const f = (x: number) => shownNumber(x, (y) => fmt.format(y));
+  const parts = [`Σ ${f(s.sum)}`, `x̄ ${f(s.avg)}`];
   if (s.count > s.nums) parts.push(`${s.nums} de ${s.count}`);
   return parts.join(' · ');
 }

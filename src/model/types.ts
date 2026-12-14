@@ -1,6 +1,6 @@
 import type { LinkValue } from '../links/catalog';
 import type { QuoteValue } from '../quotes/catalog';
-export type NumFmt = 'general' | 'number2' | 'currency' | 'percent';
+export type NumFmt = 'general' | 'number2' | 'currency' | 'percent' | 'fraction' | 'exact';
 export type Align = 'left' | 'center' | 'right' | 'justify' | 'distributed' | 'fill' | 'centerContinuous';
 export type Tint = 'none' | 'blue' | 'green' | 'teal' | 'orange' | 'yellow' | 'red' | 'purple';
 

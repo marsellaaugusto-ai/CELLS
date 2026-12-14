@@ -106,6 +106,7 @@ import { outsideCells } from './quotes/describe';
 import { readPref, writePref } from './storage/prefs';
 import { ProgramsPanel } from './components/programs/ProgramsPanel';
 import type { ToSheet } from './components/programs/TrajectoryPanel';
+import { setExactDisplay, shownNumber } from './engine/exact';
 import { PROGRAM_TEMPLATES, programFrom } from './programs/templates';
 
 type SaveState = 'saved' | 'saving' | 'error';
@@ -247,6 +248,8 @@ export default function App() {
   // The first time in this browser: how to start (empty, a file, an example).
   const [welcome, setWelcome] = useState(() => !authNotice && !readPref('cells:welcomed', false));
   const [show, setShowState] = useState<ShowOptions>(() => ({ ...DEFAULT_SHOW, ...readPref('cells:show', {}) }));
+  // Programas, the totals and the program's Gráfico read the Exacto switch from here.
+  setExactDisplay(!!show.exact);
   const setShow = (next: ShowOptions) => {
     setShowState(next);
     writePref('cells:show', next);
@@ -1164,6 +1167,8 @@ export default function App() {
         playSliders: sliders.playAll,
         cellSize: () => setSizing(true),
         recalc: () => setRecalcTick((t) => t + 1),
+        toggleExact: () => setShow({ ...show, exact: !show.exact }),
+        exact: !!show.exact,
         toggleStep: () => {
           setStepIter(!stepIter);
           openPanel('datos');
@@ -1842,10 +1847,10 @@ export default function App() {
           {selStats && (
             <span className="sel-stats" aria-label="Totales de la selección">
               {/* With little room the less used totals go first (Mín, Máx, then Recuento and Promedio), never to a second line. */}
-              <span>Suma <b>{statFmt.format(selStats.sum)}</b></span>
-              <span className="st-mid">Promedio <b>{statFmt.format(selStats.avg)}</b></span>
-              <span className="st-minor">Mín <b>{statFmt.format(selStats.min)}</b></span>
-              <span className="st-minor">Máx <b>{statFmt.format(selStats.max)}</b></span>
+              <span>Suma <b>{shownNumber(selStats.sum, (x) => statFmt.format(x))}</b></span>
+              <span className="st-mid">Promedio <b>{shownNumber(selStats.avg, (x) => statFmt.format(x))}</b></span>
+              <span className="st-minor">Mín <b>{shownNumber(selStats.min, (x) => statFmt.format(x))}</b></span>
+              <span className="st-minor">Máx <b>{shownNumber(selStats.max, (x) => statFmt.format(x))}</b></span>
               <span className="st-mid">Recuento <b>{selStats.count}</b></span>
             </span>
           )}
@@ -1871,6 +1876,15 @@ export default function App() {
             </button>
           )}
           {evaluation.iteration && <IterationStatus report={evaluation.iteration} running={iterating} step={stepIter ? sweepCount : null} recalc={() => setRecalcTick((t) => t + 1)} />}
+          <button
+            type="button"
+            className="exact-toggle"
+            aria-pressed={!!show.exact}
+            title="Exacto: los resultados de las fórmulas como fracciones, π, √ o e cuando tienen una forma simple (el cálculo no cambia; la barra de fórmulas sigue mostrando el decimal)"
+            onClick={() => setShow({ ...show, exact: !show.exact })}
+          >
+            {show.exact ? '⅓ Exacto' : '0,33 Decimal'}
+          </button>
           <span className="status" role="status">
             {saveState === 'saving' ? 'Guardando…' : saveState === 'error' ? 'No se pudo guardar' : store.kind === 'cloud' ? 'Guardado en la nube' : store.kind === 'shared' ? 'Guardado en la página' : 'Guardado en este navegador'}
           </span>
