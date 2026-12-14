@@ -628,6 +628,12 @@ export default function App() {
     const prefix = `${sheet.id}!`;
     return new Set([...evaluation.approx].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)));
   }, [evaluation, sheet.id]);
+  const calcNotes = useMemo(() => {
+    const prefix = `${sheet.id}!`;
+    const out: Record<string, string> = {};
+    for (const [k, n] of evaluation.notes ?? []) if (k.startsWith(prefix)) out[k.slice(prefix.length)] = n;
+    return out;
+  }, [evaluation, sheet.id]);
   const [report, setReport] = useState<ImportReport | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -1698,6 +1704,7 @@ export default function App() {
                 theme={theme}
                 actions={actions}
                 approx={approx}
+                calcNotes={calcNotes}
                 outside={outside}
                 selMode={selMode}
                 setSelMode={setSelMode}
@@ -1876,6 +1883,11 @@ export default function App() {
             </button>
           )}
           {evaluation.iteration && <IterationStatus report={evaluation.iteration} running={iterating} step={stepIter ? sweepCount : null} recalc={() => setRecalcTick((t) => t + 1)} />}
+          {calcNotes[activeKey] && (
+            <span className="calc-note-bar" role="note" title={calcNotes[activeKey]}>
+              ⚠ {activeKey}: {calcNotes[activeKey].split('\n')[0]}
+            </span>
+          )}
           <button
             type="button"
             className="exact-toggle"

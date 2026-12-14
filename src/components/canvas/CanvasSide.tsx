@@ -209,8 +209,8 @@ export function CanvasSide({ spec, ready, facts, change, selection, activeKey, m
             {r?.kind === 'error' && <p className="cv-error" role="alert">{r.message}</p>}
             {lf && lf.facts.length > 0 && (
               <dl className="cv-facts">
-                {lf.facts.map((f) => (
-                  <div key={f.label}>
+                {lf.facts.map((f, i) => (
+                  <div key={`${i}-${f.label}`}>
                     <dt>{f.label}</dt>
                     <dd>{f.value}</dd>
                   </div>
@@ -222,8 +222,8 @@ export function CanvasSide({ spec, ready, facts, change, selection, activeKey, m
       })}
       {facts.shared.length > 0 && (
         <dl className="cv-facts shared">
-          {facts.shared.map((f) => (
-            <div key={f.label}>
+          {facts.shared.map((f, i) => (
+            <div key={`${i}-${f.label}`}>
               <dt>{f.label}</dt>
               <dd>{f.value}</dd>
             </div>

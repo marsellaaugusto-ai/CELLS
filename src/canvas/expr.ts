@@ -15,7 +15,7 @@ export type Compiled = (env: Env) => number;
 
 export class ExprError extends Error {}
 
-const FUNCS: Record<string, (...a: number[]) => number> = {
+export const FUNCS: Record<string, (...a: number[]) => number> = {
   sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
   sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
   exp: Math.exp, ln: Math.log, log: (x, b = 10) => Math.log(x) / Math.log(b),

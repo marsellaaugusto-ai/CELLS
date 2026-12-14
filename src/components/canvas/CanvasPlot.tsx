@@ -289,6 +289,9 @@ function CalcLayer({ r, view, box }: { r: Extract<Ready, { kind: 'calc' }>; view
       ))}
       {d.graph && <path d={pathOf(functionLines(({ x }) => d.graph!(x), view, box))} stroke={d.approx ? 'var(--muted)' : color} strokeDasharray={d.graphDashed ? '6 4' : undefined} className="cv-curve" />}
       {d.approx && <path d={pathOf(functionLines(({ x }) => d.approx!(x), view, box))} stroke={color} className="cv-curve" />}
+      {d.more?.map((m, i) => (
+        <path key={`more${i}`} d={pathOf(functionLines(({ x }) => m.f(x), view, box))} stroke={m.tone === 'other' ? other : 'var(--muted)'} strokeDasharray={m.dash ? '7 4' : undefined} className="cv-curve" />
+      ))}
       {d.curve && <path d={pathOf(curveLines(d.curve.fx, d.curve.fy, d.curve.t0, d.curve.t1, view, box))} stroke={color} className="cv-curve" />}
       {d.lines.map((l, i) => (
         <path key={i} d={linePath(l.a, l.b, l.c, view, box)} stroke={l.dash ? other : color} strokeDasharray={l.dash ? '7 4' : undefined} className="cv-curve thin" />

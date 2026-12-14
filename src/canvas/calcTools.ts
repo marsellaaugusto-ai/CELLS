@@ -5,7 +5,7 @@
 import { RULES } from './calculus';
 import { LINALG_TOOLS, type LinalgKind } from './linalgTools';
 
-export type CalcKind = 'secant' | 'riemann' | 'taylor' | 'slope' | 'polarArea' | LinalgKind;
+export type CalcKind = 'derivInt' | 'secant' | 'riemann' | 'taylor' | 'slope' | 'polarArea' | LinalgKind;
 
 export interface ParamSpec {
   key: string;
@@ -32,6 +32,16 @@ export interface CalcTool {
 }
 
 export const CALC_TOOLS: Record<CalcKind, CalcTool> = {
+  derivInt: {
+    exprLabel: 'f(x) =',
+    expr: 'x sen(x)',
+    vars: ['x'],
+    params: [
+      { key: 'a', label: '∫ desde a', def: '0', slider: { min: -5, max: 5 }, title: 'Donde empieza la primitiva F(x) = ∫ₐˣ f' },
+      { key: 'x0', label: 'x₀', def: '2', slider: { min: -5, max: 5 }, title: 'El punto donde se miden f, f′ y el área' },
+    ],
+    sweep: { key: 'x0', from: -5, to: 5, label: 'Recorrer x₀' },
+  },
   secant: {
     exprLabel: 'y =',
     expr: 'sen(x) + x/2',

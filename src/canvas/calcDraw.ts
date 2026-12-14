@@ -20,6 +20,8 @@ export interface CalcDraw {
   graphDashed?: boolean;
   /** Taylor's polynomial, sampled over the view. */
   approx?: Fn;
+  /** More functions beside f: its derivative (in the second color) and an antiderivative (muted). */
+  more?: { f: Fn; tone: 'other' | 'muted'; dash?: boolean }[];
   curve?: { fx: Fn; fy: Fn; t0: number; t1: number };
   field?: Slope;
   fills: Pt[][];

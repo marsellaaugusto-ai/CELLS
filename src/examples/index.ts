@@ -135,6 +135,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./calculus').then((m) => m.calculus()),
   },
   {
+    id: 'derivadas',
+    title: 'Derivadas e integrales',
+    subject: 'Cálculo',
+    about: 'DERIVAR, DERIVADA, INTEGRAR y EVALUAR: derivadas con números y con símbolos, integrales impropias, y avisos donde no hay derivada o la integral diverge. Un lienzo con f, f′ y ∫f.',
+    build: () => import('./derivatives').then((m) => m.derivatives()),
+  },
+  {
     id: 'tres-d',
     title: 'Vistas en 3D',
     subject: 'Visualización',

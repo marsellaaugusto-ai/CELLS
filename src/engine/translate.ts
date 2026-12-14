@@ -158,6 +158,11 @@ export const SPANISH_FUNCTIONS: Record<string, string> = {
   'L.DIRICHLET': 'LDIRICHLET',
   'Z.HARDY': 'ZHARDY',
   'H.RADIAL': 'HRADIAL',
+  // Calculus (calcFunctions.ts).
+  DERIVAR: 'NDERIV',
+  DERIVADA: 'DERIVATIVE',
+  INTEGRAR: 'INTEGRATE',
+  EVALUAR: 'EVALEXPR',
   'H.PSI': 'HPSI',
   'H.ENERGIA': 'HENERGY',
   'H.ENERGÍA': 'HENERGY',

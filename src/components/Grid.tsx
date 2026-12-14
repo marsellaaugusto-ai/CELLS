@@ -84,6 +84,8 @@ interface Props {
   values: Record<string, Value>;
   /** A1 keys showing a value Excel calculated because Cells can't run the formula yet. */
   approx: Set<string>;
+  /** What DERIVAR, INTEGRAR… noticed about a cell (a corner, a divergent integral), by A1 key. */
+  calcNotes?: Record<string, string>;
   /** F8 (grow the block) / Shift + F8 (add blocks): kept by the app, which shows it in the status bar. */
   selMode?: SelMode;
   setSelMode?: Dispatch<SetStateAction<SelMode>>;
@@ -156,7 +158,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, lights, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText, fillMenu, quickSum }: Props) {
+export function Grid({ sheet, values, approx, calcNotes, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, lights, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText, fillMenu, quickSum }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -957,6 +959,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 if ((inRect(rect, r, c) && !(rect.r0 === rect.r1 && rect.c0 === rect.c1 && !extra.length)) || inExtra(r, c)) cls.push('in-sel');
                 if (active) cls.push(editing ? 'active editing' : 'active');
                 if (approx.has(key)) cls.push('approx');
+                if (calcNotes?.[key]) cls.push('calc-note');
                 const from = outside?.get(key);
                 if (from) cls.push('outside');
                 if (unitIssue) cls.push('unit-issue');
@@ -998,6 +1001,7 @@ export function Grid({ sheet, values, approx, outside, selMode: modeProp, setSel
                 const title = [
                   isError(v) ? errorHelp(v.error) : '',
                   approx.has(key) ? 'Cells todavía no calcula esta fórmula: muestra el último resultado guardado por Excel o Google Sheets.' : '',
+                  calcNotes?.[key] ? `⚠ ${calcNotes[key]}` : '',
                   from ?? '',
                   cell?.note ?? '',
                   cell?.link ? `${cell.link} (Ctrl+clic para abrir)` : '',

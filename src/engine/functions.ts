@@ -13,6 +13,7 @@ import { QUOTE_FUNCTIONS } from '../quotes/quoteFunction';
 import { LINK_FUNCTIONS } from '../links/linkFunction';
 import { MATRIX_FUNCTIONS } from './matrixFunctions';
 import { COMPLEX_FUNCTIONS } from './complexFunctions';
+import { CALC_FUNCTIONS } from './calcFunctions';
 import { maxOf, minOf } from '../model/extremes';
 import { convert, parseUnit } from '../units/units';
 
@@ -490,6 +491,7 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   ...NUMBER_THEORY_FUNCTIONS,
   ...MATRIX_FUNCTIONS,
   ...COMPLEX_FUNCTIONS,
+  ...CALC_FUNCTIONS,
   ...QUOTE_FUNCTIONS,
   ...LINK_FUNCTIONS,
 };

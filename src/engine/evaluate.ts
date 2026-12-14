@@ -8,6 +8,8 @@ import { fromEngine, toEngine } from './values';
 import { EXTRA_FUNCTIONS } from './functions';
 import { programFunctions } from '../programs/functions';
 import { outsideCell, withOutside } from '../quotes/scope';
+import { calcCell, withCalcNotes } from './calcContext';
+import { cellsIn } from '../canvas/expr';
 import { compileCell, DEFAULT_ITERATION, iterate, splitLoops, type IterationReport, type LoopCell } from './iterate';
 import { blankCriteriaAsZero, enableArrayOperators, keepReferencedErrors } from './arrayOps';
 import { asMatrix, MAX_SPILL_CELLS, sameSpills, spillKeys, spillTargets, spillTouches, type SpillArea, type Spills } from './spill';
@@ -47,6 +49,8 @@ export interface Evaluation {
   quotes?: Map<string, Set<string>>;
   /** Values of other books that ENLACE asked for (key → the cells asking; see links/). */
   links?: Map<string, Set<string>>;
+  /** What DERIVAR, INTEGRAR… noticed, by cell ("sheetId!A1"): a corner, a divergent integral. */
+  notes?: Map<string, string>;
 }
 
 export function parseLiteral(raw: string): Value {
@@ -111,15 +115,15 @@ export function parseRef(text: string): Ref | null {
  * them (in practice: never, or once more).
  */
 export function evaluateWorkbook(wb: Workbook, previous?: Computed): Evaluation {
-  const { result, quotes, links } = withOutside(wb, () => {
+  const { result: { result, quotes, links }, notes } = withCalcNotes(() => withOutside(wb, () => {
     let known: Spills = {};
     for (let pass = 0; ; pass++) {
       const ev = evaluateOnce(wb, previous, known);
       if (pass === 2 || sameSpills(ev.spills, known)) return ev;
       known = ev.spills;
     }
-  });
-  return { ...result, ...(quotes.size ? { quotes } : {}), ...(links.size ? { links } : {}) };
+  }));
+  return { ...result, ...(quotes.size ? { quotes } : {}), ...(links.size ? { links } : {}), ...(notes.size ? { notes } : {}) };
 }
 
 function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spills): Evaluation {
@@ -160,6 +164,10 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
       refs = depParser.parse(translateFormula(raw.slice(1)), { sheet: sheet.name, row: r + 1, col: c + 1 });
     } catch {
       return [];
+    }
+    // The calculus functions take their function as text ("A1·x²"): the cells it names count too.
+    if (/DERIVA|INTEGRA|EVALUA|NDERIV|EVALEXPR/i.test(raw)) {
+      for (const [, lit] of raw.matchAll(/"([^"]*)"/g)) for (const k of cellsIn(lit)) refs.push({ sheet: sheet.name, row: parseKey(k).r + 1, col: parseKey(k).c + 1 } as Ref);
     }
     const out: [Sheet, string][] = [];
     for (const ref of refs) {
@@ -212,6 +220,7 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
     const cell = sheet.cells[key];
     const id = nodeId(sheet, key);
     outsideCell(id);
+    calcCell(id, (ref) => valueOf(sheet, ref));
     // References to other files ("[1]Hoja!A1") can't be followed: use Excel's last value.
     if (/\[\d+\]/.test(cell.raw) && cell.cached !== undefined) {
       approx.add(id);

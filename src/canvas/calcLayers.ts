@@ -7,12 +7,15 @@ import { parseComplex } from '../engine/complex';
 import { constant, tryCompile } from './expr';
 import { tryCompileComplex } from './complexExpr';
 import { CALC_TOOLS, type CalcKind } from './calcTools';
-import { convergenceRadius, derivative, euler, integral, polarArea, polarSectors, polyAt, riemann, rk4, RULES, taylorCauchy, taylorFit, type Fn, type Rule, type Slope } from './calculus';
+import { antiderivative, convergenceRadius, derivative, euler, integral, polarArea, polarSectors, polyAt, riemann, rk4, RULES, taylorCauchy, taylorFit, type Fn, type Rule, type Slope } from './calculus';
 import { show } from './format';
 import type { Pt } from './maps';
 import type { Layer } from './types';
 import { boxOf, empty, err, polyText, pt, samples, type CalcDraw, type CalcFact, type CalcReady } from './calcDraw';
 import { isLinalg, prepareLinalg } from './linalgLayers';
+import { derivativeAt, integrate } from '../engine/calculus';
+import { derivativeText } from '../engine/symbolic';
+import { troubleSpots } from './trouble';
 
 export type { CalcDraw, CalcFact, CalcReady };
 export { polyText };
@@ -32,6 +35,43 @@ export function prepareCalc(layer: Layer & { kind: CalcKind }, cell: Cell, value
   const ready = (draw: CalcDraw, facts: CalcFact[], box: [number, number, number, number]): CalcReady => ({ kind: 'calc', layer, tool: layer.kind, draw, facts, box });
 
   switch (layer.kind) {
+    case 'derivInt': {
+      const f: Fn = (x) => compiled.f({ x });
+      const a = param('a'), x0 = param('x0');
+      const src = layer.expr ?? tool.expr ?? '';
+      // f′ written out when it can be derived with symbols; drawn from that, or from numbers.
+      let dText: string | null = null;
+      let df: Fn = (x) => derivative(f, x);
+      try {
+        dText = derivativeText(src, 'x');
+        const g = tryCompile(dText, ['x'], cell);
+        if ('f' in g) df = (x) => g.f({ x });
+      } catch {
+        dText = null;
+      }
+      const F = antiderivative(f, a);
+      const y0 = f(x0), d0 = derivativeAt(f, x0), I = integrate(f, a, x0);
+      const draw = empty();
+      draw.graph = f;
+      draw.more = [{ f: df, tone: 'other', dash: true }, { f: F, tone: 'muted' }];
+      const under = samples(f, Math.min(a, x0), Math.max(a, x0), 120).filter(([, y]) => Number.isFinite(y));
+      if (under.length > 1 && !I.error) draw.fills.push([[Math.min(a, x0), 0], ...under, [Math.max(a, x0), 0]]);
+      if (Number.isFinite(y0)) {
+        draw.dots.push({ p: [x0, y0], label: 'f' });
+        if (!d0.error) draw.lines.push({ a: d0.value, b: -1, c: d0.value * x0 - y0, dash: true });
+      }
+      if (!d0.error) draw.dots.push({ p: [x0, d0.value], label: 'f′', hollow: true });
+      if (!I.error) draw.dots.push({ p: [x0, I.value], label: 'F', hollow: true });
+      const facts: CalcFact[] = [
+        { label: 'Derivada', value: dText ? `f′(x) = ${dText}` : 'f′ con números (esta f no se deriva con símbolos)' },
+        { label: `En x₀ = ${show(x0)}`, value: `f = ${Number.isFinite(y0) ? show(y0) : 'no tiene valor'} · f′ = ${d0.error ? 'no existe' : show(d0.value)}` },
+        { label: `∫ de ${show(a)} a ${show(x0)} (el área sombreada; F en x₀)`, value: I.error ? 'no existe' : show(I.value) },
+        ...[...d0.notes, ...I.notes].map((n) => ({ label: 'Ojo', value: n })),
+      ];
+      const lo = Math.min(a, x0) - 3, hi = Math.max(a, x0) + 3;
+      for (const t of troubleSpots(f, lo, hi)) facts.push({ label: 'Ojo', value: t });
+      return ready(draw, facts, boxOf([...samples(f, lo, hi), [a, 0], [x0, 0]]));
+    }
     case 'secant': {
       const f: Fn = (x) => compiled.f({ x });
       const x0 = param('x0'), h = param('h');

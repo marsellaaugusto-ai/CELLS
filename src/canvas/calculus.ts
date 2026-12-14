@@ -38,6 +38,41 @@ export function integral(f: Fn, a: number, b: number, tol = 1e-10): number {
   return total;
 }
 
+/**
+ * F(x) = ∫ₐˣ f for drawing: Gauss–Legendre (4 points) on steps of `step`, the running sums kept,
+ * so sampling F across the view costs a few evaluations of f per point.
+ */
+export function antiderivative(f: Fn, a: number, step = 0.02): Fn {
+  const G = [-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526];
+  const W = [0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538];
+  const piece = (x0: number, x1: number) => {
+    const c = (x0 + x1) / 2, h = (x1 - x0) / 2;
+    let s = 0;
+    for (let i = 0; i < 4; i++) s += W[i] * f(c + h * G[i]);
+    return s * h;
+  };
+  const knots = new Map<number, number>([[0, 0]]);
+  const at = (k: number): number => {
+    const known = knots.get(k);
+    if (known !== undefined) return known;
+    const dir = k > 0 ? 1 : -1;
+    let j = k - dir;
+    while (!knots.has(j)) j -= dir;
+    let v = knots.get(j)!;
+    for (let i = j + dir; dir > 0 ? i <= k : i >= k; i += dir) {
+      v += dir > 0 ? piece(a + (i - 1) * step, a + i * step) : -piece(a + i * step, a + (i + 1) * step);
+      knots.set(i, v);
+    }
+    return v;
+  };
+  return (x) => {
+    if (!Number.isFinite(x) || Math.abs(x - a) / step > 2e5) return NaN;
+    const k = Math.trunc((x - a) / step);
+    const base = a + k * step;
+    return at(k) + (x === base ? 0 : x > base ? piece(base, x) : -piece(x, base));
+  };
+}
+
 export type Rule = 'left' | 'right' | 'mid' | 'trap';
 
 export const RULES: { id: Rule; label: string }[] = [

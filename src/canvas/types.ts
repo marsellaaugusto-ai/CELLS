@@ -80,6 +80,7 @@ export const LAYER_KINDS: { id: LayerKind; label: string; hint: string }[] = [
   { id: 'points', label: 'Puntos', hint: 'un rango de dos columnas (x, y)' },
   { id: 'vectors', label: 'Vectores', hint: 'las columnas de una matriz de dos filas' },
   { id: 'sheet', label: 'De la hoja', hint: 'una celda es x y otra da y' },
+  { id: 'derivInt', label: 'Cálculo · f, f′ y ∫f', hint: 'la derivada y la primitiva de f, con avisos de picos, saltos y asíntotas' },
   { id: 'secant', label: 'Cálculo · Secante y tangente', hint: 'la pendiente de la secante cuando h → 0' },
   { id: 'riemann', label: 'Cálculo · Sumas de Riemann', hint: 'rectángulos o trapecios bajo f, y su error' },
   { id: 'taylor', label: 'Cálculo · Polinomio de Taylor', hint: 'Pₙ alrededor de a, y dónde aproxima' },

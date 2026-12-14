@@ -202,6 +202,15 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
     ],
   },
   {
+    title: 'Cálculo',
+    items: [
+      { name: 'DERIVAR', help: 'f′(x₀) con números (Richardson). La función va entre comillas: =DERIVAR("x^3"; 2) → 12. Avisa si hay un pico, un salto o una asíntota' },
+      { name: 'DERIVADA', help: 'La derivada escrita: =DERIVADA("x^2 sen(x)") → 2x·sen(x) + x²·cos(x); con orden, la n-ésima' },
+      { name: 'INTEGRAR', help: '∫ₐᵇ f (Gauss–Kronrod, tanh-sinh): =INTEGRAR("e^(-x^2)"; "-inf"; "inf") → √π. Avisa si diverge' },
+      { name: 'EVALUAR', help: 'f en un punto: =EVALUAR(DERIVADA("x^4"; 2); 2) → 48' },
+    ],
+  },
+  {
     title: 'Números complejos',
     items: [
       { name: 'CCR', help: 'Coeficiente conjunto real: CCR(a+bi) = a + b, porque a + (bi)/i = a + b' },
@@ -232,6 +241,10 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
  * Functions not listed here are still suggested, without their arguments.
  */
 export const SIGNATURES: Record<string, string> = {
+  DERIVAR: '"f(x)"; x₀; [orden]; [variable]',
+  DERIVADA: '"f(x)"; [orden]; [variable]',
+  INTEGRAR: '"f(x)"; desde; hasta; [variable]',
+  EVALUAR: '"f(x)"; x; [variable]',
   COTIZACION: 'tipo; [casa]; [lado]; [fecha]',
   ENLACE: 'libro; nombre_o_rango',
   PAGO: 'tasa; períodos; monto; [valor_final]; [tipo]',

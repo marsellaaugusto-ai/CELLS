@@ -16,7 +16,9 @@ describe('examples', () => {
       // Loops may need a few recalculations to settle, as pressing F9 in Excel.
       for (let i = 0; i < 5 && ev.iteration && !ev.iteration.converged; i++) ev = evaluateWorkbook(wb, ev.values);
       if (ev.iteration) expect(ev.iteration.converged).toBe(true);
-      const errors = Object.entries(ev.values[wb.sheets[0].id]).filter(([, v]) => isError(v));
+      // An error that comes with its explanation (DERIVAR where there's no derivative) is on purpose.
+      const sid = wb.sheets[0].id;
+      const errors = Object.entries(ev.values[sid]).filter(([k, v]) => isError(v) && !ev.notes?.has(`${sid}!${k}`));
       expect(errors).toEqual([]);
     });
 

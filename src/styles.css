@@ -17,6 +17,7 @@
   --ok: #6cc070;
   --bad: #ff8f87;
   --red: #e5534b;
+  --amber: #e3a63a;
   --hover: #1c2631;
   --track: #3a4552;
   --knob: #c9d2dc;
@@ -62,6 +63,7 @@
   --ok: #2b7a35;
   --bad: #c0362c;
   --red: #d63f35;
+  --amber: #9a6200;
   --hover: #e9edf2;
   --track: #c5ccd6;
   --knob: #ffffff;
@@ -1984,3 +1986,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .exact-toggle { margin-left: auto; border: 1px solid var(--line); background: var(--input); color: var(--muted); border-radius: 12px; font-size: 11px; padding: 1px 9px; cursor: pointer; white-space: nowrap; font-family: var(--mono); }
 .exact-toggle[aria-pressed='true'] { color: var(--text); border-color: var(--accent); background: var(--hover); }
 .exact-toggle + .status { margin-left: 8px; }
+
+/* DERIVAR, INTEGRAR…: something to know about the result (a corner, a divergent integral). */
+.cell.calc-note::after {
+  content: ''; position: absolute; top: 0; right: 0; border-style: solid; border-width: 0 7px 7px 0;
+  border-color: transparent var(--amber, #e0a030) transparent transparent; pointer-events: none;
+}
+.calc-note-bar {
+  min-width: 0; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--amber, #e0a030); margin-right: 8px;
+}
