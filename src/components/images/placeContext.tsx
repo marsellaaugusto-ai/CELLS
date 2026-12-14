@@ -14,12 +14,12 @@ export const PlaceImage = createContext<ImagePlacer | null>(null);
 export const usePlaceImage = () => useContext(PlaceImage);
 
 /** The button that places a picture in the sheet (nothing when there is no sheet to place it in). */
-export function ToSheetButton({ kind, id, title }: { kind: ImageSource; id?: string; title: string }) {
+export function ToSheetButton({ kind, id, title, label = 'A la hoja' }: { kind: ImageSource; id?: string; title: string; label?: string }) {
   const placer = usePlaceImage();
   if (!placer) return null;
   return (
     <button type="button" className="pill" title="Colocar en la hoja como imagen, en la celda activa" onClick={() => placer.place({ kind, id }, title)}>
-      A la hoja
+      {label}
     </button>
   );
 }

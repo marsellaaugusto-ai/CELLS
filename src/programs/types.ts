@@ -126,6 +126,17 @@ export interface Program {
   wires: Wire[];
   /** Other starting values drawn in the Gráfico beside the sample's, to compare (1+2i, 6+4i). */
   compare?: string[];
+  /** Where Gráfico → A la hoja wrote its live columns: written again when a starting value is added or taken away. */
+  sheetLink?: SheetLink;
+}
+
+/** A table of paths in the sheet: its top-left cell, and the frame and state it draws. */
+export interface SheetLink {
+  sheetId: string;
+  r: number;
+  c: number;
+  frame: string;
+  state: string;
 }
 
 export const isFrame = (n: ProgramNode): n is FrameNode => n.kind === 'iterate' || n.kind === 'each';

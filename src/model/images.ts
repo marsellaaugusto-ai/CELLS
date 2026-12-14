@@ -4,7 +4,7 @@ import { moveIndex, type StructureChange } from './structure';
 // turned into a PNG and anchored at a cell. The anchor is a row and a column (numbers, not an
 // address), so inserting rows moves it without reading the picture's data as a reference.
 
-export type ImageSource = 'chart' | 'canvas' | 'view3d' | 'diagram' | 'file';
+export type ImageSource = 'chart' | 'canvas' | 'view3d' | 'diagram' | 'trajectory' | 'file';
 
 export interface SheetImage {
   id: string;

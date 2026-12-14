@@ -22,7 +22,7 @@ interface Env {
 }
 
 const TAB: Record<string, DockTab> = { chart: 'graficos', canvas: 'lienzos', view3d: 'vistas3d' };
-const NAME: Record<string, string> = { chart: 'el gráfico', canvas: 'el lienzo', view3d: 'la vista 3D', diagram: 'el esquema (panel Ecuación)' };
+const NAME: Record<string, string> = { chart: 'el gráfico', canvas: 'el lienzo', view3d: 'la vista 3D', diagram: 'el esquema (panel Ecuación)', trajectory: 'el gráfico del programa' };
 
 const frames = (n: number) => new Promise<void>((done) => {
   const step = (k: number) => (k <= 0 ? done() : requestAnimationFrame(() => step(k - 1)));

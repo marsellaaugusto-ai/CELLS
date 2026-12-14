@@ -105,6 +105,7 @@ import { snapshotOf } from './links/fetchLinks';
 import { outsideCells } from './quotes/describe';
 import { readPref, writePref } from './storage/prefs';
 import { ProgramsPanel } from './components/programs/ProgramsPanel';
+import type { ToSheet } from './components/programs/TrajectoryPanel';
 import { PROGRAM_TEMPLATES, programFrom } from './programs/templates';
 
 type SaveState = 'saved' | 'saving' | 'error';
@@ -927,6 +928,23 @@ export default function App() {
     if (h > 1 || w > 1) setSel({ anchor: { r: block.r, c: block.c }, focus: { r: block.r + h - 1, c: block.c + w - 1 } });
   };
 
+  /** Programa → Gráfico → Datos a la hoja: the columns at the active cell, or over the live table at `at`. */
+  const programToSheet: ToSheet = (make, at) => {
+    const target = at && wb.sheets.some((x) => x.id === at.sheetId) ? at : at ? null : { sheetId: sheet.id, r: active.r, c: active.c };
+    if (!target) {
+      notify('La hoja de la tabla en vivo ya no está: exportá los datos de nuevo.');
+      return null;
+    }
+    const { rows, live } = make(target);
+    edit({ type: 'paste', sheetId: target.sheetId, r: target.r, c: target.c, rows });
+    if (!at) {
+      const w = Math.max(...rows.map((r) => r.length));
+      setSel({ anchor: { r: target.r, c: target.c }, focus: { r: target.r + rows.length - 1, c: target.c + w - 1 } });
+      notify(live ? `Los recorridos quedaron en ${toKey(target.r, target.c)}, con fórmulas del programa: los valores iniciales que agregues en el gráfico se suman como columnas nuevas.` : `Los recorridos quedaron en ${toKey(target.r, target.c)} (valores).`);
+    }
+    return target;
+  };
+
   const tools = useEditTools({ wb, sheet, rect, values: evaluation.values, edit, setSel, clip, notify, startEdit: (initial, point) => actions.startEdit(initial, point) });
 
   // While a formula is written (in the cell or the formula bar), the sheet frames its references.
@@ -1331,6 +1349,7 @@ export default function App() {
             edit={edit}
             theme={theme}
             lines={eqLines}
+            toSheet={programToSheet}
             onCreate={() => {
               const prog = programFrom(PROGRAM_TEMPLATES.find((t) => t.id === 'collatz')!, wb.programs ?? []);
               edit({ type: 'program', id: prog.id, update: () => prog });

@@ -95,3 +95,18 @@ export function zoomAt(v: PlotView, px: number, py: number, factor: number, w: n
     y: [dy + (v.y[0] - dy) * factor, dy + (v.y[1] - dy) * factor],
   };
 }
+
+/** The view moved by (dx, dy) pixels: what was under the pointer follows it. */
+export function panBy(v: PlotView, dx: number, dy: number, w: number, h: number, pad: number): { x: [number, number]; y: [number, number] } {
+  const ux = (v.x[1] - v.x[0]) / (w - 2 * pad), uy = (v.y[1] - v.y[0]) / (h - 2 * pad);
+  return { x: [v.x[0] - dx * ux, v.x[1] - dx * ux], y: [v.y[0] + dy * uy, v.y[1] + dy * uy] };
+}
+
+/**
+ * How much larger points, arrows and lines are drawn when the view is closer than all of it:
+ * they grow with the zoom (more slowly, so a crowded cluster still opens up), up to 3 times.
+ */
+export function markScale(all: PlotView, now: PlotView): number {
+  const k = Math.min((all.x[1] - all.x[0]) / (now.x[1] - now.x[0]), (all.y[1] - all.y[0]) / (now.y[1] - now.y[0]));
+  return Number.isFinite(k) && k > 1 ? Math.min(3, k ** 0.4) : 1;
+}

@@ -21,7 +21,7 @@ import { FrameBox, FramePorts } from './FrameBox';
 import type { WireStart } from './PortDot';
 import { Recorrer, type Scrub } from './Recorrer';
 import { QuickAdd } from './QuickAdd';
-import { plottable, TrajectoryPanel } from './TrajectoryPanel';
+import { plottable, TrajectoryPanel, type ToSheet } from './TrajectoryPanel';
 import { nameOf, quickNode, quickStep, type QuickFrom } from '../../programs/quick';
 
 /** The canvas's zoom: from far enough to see a large program to close enough to read every detail. */
@@ -44,7 +44,7 @@ type Drag =
   | { kind: 'wire'; start: WireStart; x: number; y: number };
 
 /** Programas: the program drawn as nodes and wires, tried with its sample values as it is edited. */
-export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', lines }: {
+export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', lines, toSheet }: {
   wb: Workbook;
   program: Program | undefined;
   edit(e: Edit): void;
@@ -53,6 +53,8 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   theme?: 'light' | 'dark';
   /** Line types for each color, shared with the Ecuación diagram. */
   lines?: LineOptions;
+  /** Gráfico → A la hoja: writes a table at the active cell (or at `at`), and says where. */
+  toSheet?: ToSheet;
 }) {
   const [zoom, setZoomState] = useState(() => readPref<number>('cells:pgZoom', 1));
   const setZoom = (z: number) => {
@@ -499,6 +501,8 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             onClose={() => setPlot(false)}
             runFrom={runFrom}
             setCompare={(list) => change((p) => ({ ...p, compare: list.length ? list : undefined }))}
+            setLink={(link) => change((p) => ({ ...p, sheetLink: link }))}
+            toSheet={toSheet}
             theme={theme}
           />}
       </div>

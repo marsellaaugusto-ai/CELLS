@@ -38,9 +38,9 @@ export function fromCanvas(source: HTMLCanvasElement, w: number, h: number, back
 }
 
 /** An element (HTML with SVG inside) as it looks now. */
-export async function captureElement(el: HTMLElement): Promise<Picture> {
+export async function captureElement(el: HTMLElement, hide?: string): Promise<Picture> {
   const { rasterize } = await import('../../equations/snapshot');
-  const canvas = await rasterize(el, { scale: SCALE, pad: 0 });
+  const canvas = await rasterize(el, { scale: SCALE, pad: 0, hide });
   return fromCanvas(canvas, canvas.width / SCALE, canvas.height / SCALE, backgroundOf(el));
 }
 
@@ -82,6 +82,11 @@ export async function captureSource(from: NonNullable<SheetImage['from']>, diagr
   if (from.kind === 'canvas') {
     const svg = byAttr('data-canvas-id', from.id)?.querySelector<SVGSVGElement>('.cv-plot svg');
     return svg ? captureSvg(svg) : null;
+  }
+  if (from.kind === 'trajectory') {
+    // The recorrido of a program (panel Gráfico), without its zoom buttons or the floating label.
+    const el = byAttr('data-program-plot', from.id)?.querySelector<HTMLElement>('.pg-plot');
+    return el ? captureElement(el, '.pg-plot-zoom, .pg-plot-tip') : null;
   }
   if (from.kind === 'view3d') {
     const canvas = byAttr('data-view', from.id)?.querySelector<HTMLCanvasElement>('canvas');

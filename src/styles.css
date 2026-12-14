@@ -1820,7 +1820,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .pg-plot-ticks text { font-size: 9.5px; fill: var(--muted); font-family: var(--mono); }
 .pg-plot-ticks .pg-plot-axis-name { font-family: inherit; font-style: italic; font-size: 11px; fill: var(--text); }
 .pg-plot-unit { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; }
-.pg-plot-step { stroke: currentColor; stroke-width: 1.6; fill: none; }
+.pg-plot-step { stroke: currentColor; stroke-width: inherit; fill: none; }
 .pg-plot-head { fill: var(--mode); }
 .pg-plot-now { stroke: var(--accent); stroke-width: 2.6; }
 .pg-plot-head-now { fill: var(--accent); }
@@ -1958,3 +1958,24 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .card kbd, .btn-primary kbd, .hint kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--well); color: var(--text); }
 .btn-primary kbd { background: transparent; color: inherit; border-color: currentColor; opacity: 0.8; margin-left: 4px; }
 .dock-programs { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-height: 0; }
+
+/* Programa → Gráfico: a path chosen, hidden or faded; its rounds numbered; the floating label. */
+.pg-plot { position: relative; }
+.pg-plot-svg.pg-plot-moved { cursor: grab; }
+.pg-plot-svg:active { cursor: grabbing; }
+.pg-plot-faded { opacity: 0.18; }
+.pg-plot-k { fill: var(--text); font-family: var(--mono); paint-order: stroke; stroke: var(--card); stroke-width: 3px; pointer-events: none; }
+.pg-plot-tip {
+  position: absolute; transform: translate(12px, -110%); pointer-events: none; z-index: 4; white-space: nowrap;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px;
+  font-size: 11px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+.pg-plot-tip b { font-family: var(--mono); }
+.pg-plot-tip-left { transform: translate(calc(-100% - 12px), -110%); }
+.pg-legend-pick { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; background: none; color: inherit; border-radius: 6px; padding: 1px 6px; cursor: pointer; font: inherit; }
+.pg-legend-pick:hover:not(:disabled) { background: var(--hover); }
+.pg-legend-on .pg-legend-pick { border-color: var(--accent); background: var(--hover); }
+.pg-legend-off .pg-legend-start { color: var(--muted); text-decoration: line-through; }
+.pg-legend-show { margin: 0; accent-color: var(--accent); }
+.pg-plot-export { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0 10px 8px; }
+.pg-plot-link { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; }

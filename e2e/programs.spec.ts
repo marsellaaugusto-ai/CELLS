@@ -215,3 +215,45 @@ test('Collatz 3z+1: varios valores iniciales en el mismo plano, para comparar', 
   await expect(legend).toHaveCount(4);
   expect(problems).toEqual([]);
 });
+
+test('Gráfico del programa: elegir y ocultar recorridos, nombres al pasar y los datos en vivo en la hoja', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'Collatz 3z+1');
+  const panel = page.locator('.pg-editor').getByRole('complementary', { name: 'Gráfico del recorrido' });
+  const series = panel.locator('.pg-plot-series');
+  await expect(series).toHaveCount(4);
+  // Choosing one in the legend fades the others and numbers its rounds; again, all of them.
+  await panel.getByRole('button', { name: 'Resaltar 1+2i' }).click();
+  await expect(panel.locator('.pg-plot-faded')).toHaveCount(3);
+  await expect(panel.locator('.pg-plot-k').first()).toBeVisible();
+  await panel.getByRole('button', { name: 'Resaltar 1+2i' }).click();
+  await expect(panel.locator('.pg-plot-faded')).toHaveCount(0);
+  // Hidden with its box.
+  await panel.getByLabel('Mostrar 6+4i').uncheck();
+  await expect(series).toHaveCount(3);
+  await panel.getByLabel('Mostrar 6+4i').check();
+  await expect(series).toHaveCount(4);
+  // The mouse over a point names it.
+  const box = (await panel.locator('.pg-plot-start').first().boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(panel.getByRole('tooltip')).toContainText('vuelta 0');
+
+  // The data to the sheet, at the active cell: the starting values and a formula under each.
+  await panel.getByRole('button', { name: 'Datos a la hoja' }).click();
+  await expect.poll(() => shown(page, 'A1')).toBe('3+4i');
+  await expect.poll(() => shown(page, 'B1')).toBe('1+2i');
+  await expect.poll(() => shown(page, 'A2')).toBe('3+4i');
+  await expect(panel.getByText(/en vivo en A1/)).toBeVisible();
+  // One more starting value in the chart: one more column in the sheet.
+  await panel.getByLabel('Otro valor inicial').fill('7');
+  await panel.getByRole('button', { name: 'Agregar' }).click();
+  await expect.poll(() => shown(page, 'E1')).toBe('7');
+  await expect.poll(() => shown(page, 'E2')).toBe('7');
+  await expect.poll(() => shown(page, 'E3')).toBe('22');
+  // And the picture of the chart.
+  await panel.getByRole('button', { name: 'Imagen a la hoja' }).click();
+  await expect(page.locator('[data-image-id]')).toHaveCount(1);
+  expect(problems).toEqual([]);
+});

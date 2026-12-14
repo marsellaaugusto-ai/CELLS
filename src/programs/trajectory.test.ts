@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { niceTicks, plotView, trajectoryOf, zoomAt } from './trajectory';
+import { markScale, niceTicks, panBy, plotView, trajectoryOf, zoomAt } from './trajectory';
+
+const view = plotView;
 
 describe('recorrido de un Iterar', () => {
   it('lee el historial: complejos en el plano, reales por vuelta', () => {
@@ -31,5 +33,17 @@ describe('recorrido de un Iterar', () => {
     expect(z.px(3)).toBeCloseTo(px, 6);
     expect(z.py(4)).toBeCloseTo(py, 6);
     expect(z.x[1] - z.x[0]).toBeCloseTo((v.x[1] - v.x[0]) / 2, 6);
+  });
+});
+
+describe('moving and zooming the Gráfico', () => {
+  it('pans by pixels and grows the marks with the zoom, up to 3 times', () => {
+    const all = view([[0, 0], [10, 10]], 220, 220, 10, false);
+    const moved = panBy(all, 20, 0, 220, 220, 10);
+    expect(moved.x[0]).toBeLessThan(all.x[0]);
+    expect(markScale(all, all)).toBe(1);
+    const close = view([], 220, 220, 10, false, { x: [0, 1], y: [0, 1] });
+    expect(markScale(all, close)).toBeGreaterThan(2);
+    expect(markScale(all, view([], 220, 220, 10, false, { x: [0, 0.001], y: [0, 0.001] }))).toBe(3);
   });
 });

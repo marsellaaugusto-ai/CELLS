@@ -1,12 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { complexLabel } from '../../engine/complex';
-import { niceTicks, plotView, zoomAt, type Trajectory } from '../../programs/trajectory';
+import { markScale, niceTicks, panBy, plotView, zoomAt, type Trajectory } from '../../programs/trajectory';
 import { varTex } from '../../programs/tex';
 import { MathTex } from '../MathTex';
 
-const W = 360,
-  H = 320,
-  PAD = 30;
+/** The drawing's size follows the panel's width (between these), so it is drawn sharp and large. */
+const SIZE = { min: 300, max: 1200, ratio: 0.82 };
+const PAD = 30;
+/** With a path chosen, its rounds are numbered when no more than this many points are in view. */
+const MAX_LABELS = 80;
+
+/** The rounds to number: every `every`, in view, none closer than `gap` px to one already numbered. */
+function spaced(at: [number, number][], every: number, inView: (p: [number, number]) => boolean, gap: number): number[] {
+  const kept: number[] = [];
+  at.forEach((p, i) => {
+    if (!inView(p) || (i % every !== 0 && i !== at.length - 1)) return;
+    if (kept.some((j) => Math.hypot(at[j][0] - p[0], at[j][1] - p[1]) < gap)) return;
+    kept.push(i);
+  });
+  return kept;
+}
 /** More arrows than this, in all, are drawn as plain lines (still a point per value under the pointer). */
 const MAX_ARROWS = 1500;
 
@@ -29,24 +42,48 @@ export interface Series {
  * The paths of a frame's state: each value a point and an arrow to the next one. Complex values
  * on the complex plane (with the unit circle), real ones against the round. The first series is
  * the sample's: the round looked at in Recorrer is marked on it, and a click on one of its points
- * goes to that round.
+ * goes to that round. A path can be chosen (a click on it, or on its name below): the others fade
+ * and its rounds are numbered. The wheel zooms (points and arrows grow with it), dragging moves.
  */
-export function TrajectoryPlot({ series, state, current, onPick }: {
+export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus, hidden }: {
   series: Series[];
   /** The state's name (n): points are n₀, n₁… */
   state: string;
   /** The round looked at in Recorrer (point k → k+1 of the first series), or null at the end. */
   current: number | null;
   onPick(k: number): void;
+  /** The path chosen (its index), shown above the others. */
+  focus: number | null;
+  setFocus(s: number | null): void;
+  /** Paths not drawn. */
+  hidden: Set<number>;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const [hover, setHover] = useState<{ s: number; i: number } | null>(null);
+  const figRef = useRef<HTMLElement>(null);
+  const [hover, setHover] = useState<{ s: number; i: number; x: number; y: number } | null>(null);
+  // The drawing as wide as the panel lets it be.
+  const [W, setW] = useState(360);
+  const H = Math.round(W * SIZE.ratio);
+  useEffect(() => {
+    const el = figRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const w = Math.round(Math.min(SIZE.max, Math.max(SIZE.min, el.clientWidth)));
+      setW((old) => (Math.abs(old - w) > 2 ? w : old));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const complex = series.some((s) => s.trajectory.complex);
   const xys = series.map((s) => (complex ? s.trajectory.points.map((z) => [z.re, z.im] as [number, number]) : s.trajectory.points.map((z, k) => [k, z.re] as [number, number])));
   const [range, setRange] = useState<{ x: [number, number]; y: [number, number] } | null>(null);
-  const v = plotView(xys.flat(), W, H, PAD, complex, range ?? undefined);
-  const view = useRef(v);
-  view.current = v;
+  const shownXy = xys.filter((_, s) => !hidden.has(s)).flat();
+  const all = plotView(shownXy.length ? shownXy : xys.flat(), W, H, PAD, complex);
+  const v = range ? plotView([], W, H, PAD, complex, range) : all;
+  const m = markScale(all, v);
+  const view = useRef({ v, W, H });
+  view.current = { v, W, H };
   // Other paths drawn: all of them in view again.
   const shape = series.map((s) => `${s.label}:${s.trajectory.points.length}`).join('|');
   useEffect(() => setRange(null), [shape, complex]);
@@ -58,9 +95,10 @@ export function TrajectoryPlot({ series, state, current, onPick }: {
       e.preventDefault();
       const r = el.getBoundingClientRect();
       if (!r.width) return;
+      const { v, W, H } = view.current;
       const px = ((e.clientX - r.left) * W) / r.width,
         py = ((e.clientY - r.top) * H) / r.height;
-      setRange(zoomAt(view.current, px, py, e.deltaY > 0 ? 1.25 : 0.8, W, H, PAD));
+      setRange(zoomAt(v, px, py, e.deltaY > 0 ? 1.25 : 0.8, W, H, PAD));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -79,28 +117,43 @@ export function TrajectoryPlot({ series, state, current, onPick }: {
   const nearest = (clientX: number, clientY: number) => {
     const r = svgRef.current?.getBoundingClientRect();
     if (!r?.width) return null;
+    // The floating label sits in the figure: its place is measured from there.
+    const fig = figRef.current?.getBoundingClientRect();
+    // The app may be shown scaled (80 %): screen pixels back to the figure's own.
+    const k = fig && figRef.current?.offsetWidth ? fig.width / figRef.current.offsetWidth : 1;
     const x = ((clientX - r.left) * W) / r.width,
       y = ((clientY - r.top) * H) / r.height;
-    let best: { s: number; i: number } | null = null,
-      d = 14 * 14;
-    // The sample's points win a tie: it is drawn on top.
-    ats.forEach((at, s) =>
+    let best: { s: number; i: number; x: number; y: number } | null = null,
+      d = (14 * Math.max(1, m)) ** 2;
+    // The chosen path's points (or the sample's) win a tie: it is drawn on top.
+    const top = focus ?? 0;
+    ats.forEach((at, s) => {
+      if (hidden.has(s) || (focus !== null && s !== focus && best)) return;
       at.forEach(([px, py], i) => {
         const e = (px - x) ** 2 + (py - y) ** 2;
-        if (e < d || (e === d && s === 0)) {
+        if (e < d || (e === d && s === top)) {
           d = e;
-          best = { s, i };
+          best = { s, i, x: (clientX - (fig?.left ?? r.left)) / k, y: (clientY - (fig?.top ?? r.top)) / k };
         }
-      }),
-    );
-    return best as { s: number; i: number } | null;
+      });
+    });
+    return best as { s: number; i: number; x: number; y: number } | null;
   };
 
   const shown = hover ?? (current !== null ? { s: 0, i: Math.min(current, n - 1) } : null);
-  // The sample last, so it is on top.
-  const order = series.map((_, s) => s).reverse();
+  // The sample last, so it is on top; the chosen one above all.
+  const order = series.map((_, s) => s).reverse().filter((s) => !hidden.has(s) && s !== focus);
+  if (focus !== null && !hidden.has(focus)) order.push(focus);
+  const inView = (p: [number, number]) => p[0] >= PAD && p[0] <= W - PAD && p[1] >= PAD && p[1] <= H - PAD;
+  const labelled = focus !== null && ats[focus] ? focus : null;
+  // Many rounds in view: every so many is numbered (and the last), so the labels don't pile up.
+  const labelEvery = labelled === null ? 1 : Math.max(1, Math.ceil(ats[labelled].filter(inView).length / MAX_LABELS));
+  const tipOf = (h: { s: number; i: number }) => {
+    const z = series[h.s].trajectory.points[h.i];
+    return { z, abs: Math.hypot(z.re, z.im) };
+  };
   return (
-    <figure className="pg-plot">
+    <figure className="pg-plot" ref={figRef}>
       <figcaption className="pg-plot-title">
         <MathTex tex={varTex(state, 'k')} display={false} className="pg-inline-tex" />
         {complex ? ' en el plano complejo' : ' en cada vuelta'}
@@ -119,27 +172,54 @@ export function TrajectoryPlot({ series, state, current, onPick }: {
       </figcaption>
       <svg
         ref={svgRef}
-        className="pg-plot-svg"
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label={`Recorrido de ${state}: ${n} valores${complex ? ' en el plano complejo' : ''}, de ${complexLabel(main.trajectory.points[0])} a ${complexLabel(main.trajectory.points[n - 1])}${series.length > 1 ? `, y ${series.length - 1} más para comparar` : ''}`}
-        onPointerMove={(e) => setHover(nearest(e.clientX, e.clientY))}
-        onPointerLeave={() => setHover(null)}
-        onClick={(e) => {
-          const h = nearest(e.clientX, e.clientY);
-          if (h && h.s === 0) onPick(h.i);
+        style={{ height: 'auto', aspectRatio: `${W} / ${H}` }}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          drag.current = { x: e.clientX, y: e.clientY, moved: false };
+          e.currentTarget.setPointerCapture(e.pointerId);
         }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (d && e.buttons & 1) {
+            const r = e.currentTarget.getBoundingClientRect();
+            const k = W / (r.width || W);
+            const dx = (e.clientX - d.x) * k, dy = (e.clientY - d.y) * k;
+            if (!d.moved && Math.hypot(dx, dy) < 4) return;
+            d.moved = true;
+            d.x = e.clientX;
+            d.y = e.clientY;
+            setHover(null);
+            setRange(panBy(v, dx, dy, W, H, PAD));
+            return;
+          }
+          setHover(nearest(e.clientX, e.clientY));
+        }}
+        onPointerUp={(e) => {
+          const d = drag.current;
+          drag.current = null;
+          if (d?.moved) return;
+          const h = nearest(e.clientX, e.clientY);
+          // A point: its path is chosen (the sample's also goes to that round); the empty plane: none.
+          if (!h) return setFocus(null);
+          setFocus(h.s);
+          if (h.s === 0) onPick(h.i);
+        }}
+        onPointerLeave={() => setHover(null)}
+        className={`pg-plot-svg${range ? ' pg-plot-moved' : ''}`}
       >
         <defs>
           <clipPath id="pg-plot-area">
             <rect x={PAD} y={PAD} width={W - 2 * PAD} height={H - 2 * PAD} />
           </clipPath>
           {series.map((s, i) => (
-            <marker key={s.key} id={`pg-plot-arrow-${i}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse">
+            <marker key={s.key} id={`pg-plot-arrow-${i}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth={7 * m} markerHeight={7 * m} orient="auto" markerUnits="userSpaceOnUse">
               <path d="M0 0 L10 5 L0 10 z" style={{ fill: s.color }} />
             </marker>
           ))}
-          <marker id="pg-plot-arrow-now" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto" markerUnits="userSpaceOnUse">
+          <marker id="pg-plot-arrow-now" viewBox="0 0 10 10" refX="9" refY="5" markerWidth={9 * m} markerHeight={9 * m} orient="auto" markerUnits="userSpaceOnUse">
             <path d="M0 0 L10 5 L0 10 z" className="pg-plot-head-now" />
           </marker>
         </defs>
@@ -180,11 +260,33 @@ export function TrajectoryPlot({ series, state, current, onPick }: {
             </circle>
           )}
           {order.map((s) => (
-            <Path key={series[s].key} at={ats[s]} color={series[s].color} marker={`pg-plot-arrow-${s}`} arrows={arrows} current={s === 0 ? current : null} index={s} />
+            <Path
+              key={series[s].key}
+              at={ats[s]}
+              color={series[s].color}
+              marker={`pg-plot-arrow-${s}`}
+              arrows={arrows}
+              current={s === 0 ? current : null}
+              index={s}
+              scale={m}
+              faded={focus !== null && s !== focus}
+              labels={s === labelled ? labelEvery : 0}
+              inView={inView}
+            />
           ))}
-          {shown !== null && <circle className="pg-plot-hover" cx={ats[shown.s][shown.i][0]} cy={ats[shown.s][shown.i][1]} r={7} />}
+          {shown !== null && ats[shown.s] && <circle className="pg-plot-hover" cx={ats[shown.s][shown.i][0]} cy={ats[shown.s][shown.i][1]} r={7 * m} />}
         </g>
       </svg>
+      {hover && (
+        <div className={`pg-plot-tip${hover.x > (figRef.current?.clientWidth ?? 0) / 2 ? ' pg-plot-tip-left' : ''}`} style={{ left: hover.x, top: hover.y }} role="tooltip">
+          {series.length > 1 && <i className="pg-swatch" style={{ background: series[hover.s].color }} />}
+          <MathTex tex={varTex(state, String(hover.i))} display={false} className="pg-inline-tex" /> = <b>{complexLabel(tipOf(hover).z, 6)}</b>
+          <span className="pg-muted">
+            {complex ? ` · |z| = ${num(tipOf(hover).abs)}` : ''} · vuelta {hover.i}
+            {series.length > 1 ? ` · desde ${series[hover.s].label}` : ''}
+          </span>
+        </div>
+      )}
       <div className="pg-plot-read" aria-live="polite">
         {shown !== null ? (
           <>
@@ -200,7 +302,7 @@ export function TrajectoryPlot({ series, state, current, onPick }: {
           </span>
         )}
       </div>
-      <p className="pg-plot-hint">Rueda del mouse: acercar o alejar · clic en un punto: ir a esa vuelta en Recorrer.</p>
+      <p className="pg-plot-hint">Rueda: acercar o alejar · arrastrar: mover · clic en un punto: elegir ese recorrido (y, en el de prueba, ir a esa vuelta en Recorrer) · clic en el vacío: ver todos.</p>
       {main.trajectory.skipped > 0 && <p className="pg-plot-note">{main.trajectory.skipped} valores no son números y no se dibujan.</p>}
       {!arrows && <p className="pg-plot-note">Son muchas vueltas: se dibujan las líneas sin flechas.</p>}
     </figure>
@@ -208,19 +310,34 @@ export function TrajectoryPlot({ series, state, current, onPick }: {
 }
 
 /** One series: its steps as arrows (older lighter, newer darker), its points, its start and its end. */
-function Path({ at, color, marker, arrows, current, index }: { at: [number, number][]; color: string; marker: string; arrows: boolean; current: number | null; index: number }) {
+function Path({ at, color, marker, arrows, current, index, scale, faded, labels, inView }: {
+  at: [number, number][];
+  color: string;
+  marker: string;
+  arrows: boolean;
+  current: number | null;
+  index: number;
+  /** Points, arrows and lines grow with the zoom. */
+  scale: number;
+  /** Another path is chosen: this one stays behind, faint. */
+  faded: boolean;
+  /** The rounds numbered beside the points in view, every so many (0: none). */
+  labels: number;
+  inView(p: [number, number]): boolean;
+}) {
   const n = at.length;
+  const m = scale;
   // Older steps lighter, newer darker: the order reads without numbers.
   const shade = (i: number) => 0.3 + 0.7 * (n <= 2 ? 1 : i / (n - 2));
   return (
-    <g className={`pg-plot-series pg-plot-series-${index}`} style={{ color }}>
+    <g className={`pg-plot-series pg-plot-series-${index}${faded ? ' pg-plot-faded' : ''}`} style={{ color, strokeWidth: 1.5 * m }}>
       {arrows ? (
         at.slice(1).map(([x2, y2], i) => {
           const [x1, y1] = at[i];
           const len = Math.hypot(x2 - x1, y2 - y1);
           if (len < 1) return null;
           // From the edge of one point to the edge of the next.
-          const cut = Math.min(5, len / 3),
+          const cut = Math.min(5 * m, len / 3),
             ux = (x2 - x1) / len,
             uy = (y2 - y1) / len;
           const now = current === i;
@@ -240,9 +357,18 @@ function Path({ at, color, marker, arrows, current, index }: { at: [number, numb
       ) : (
         <polyline className="pg-plot-step" points={at.map((p) => p.join(',')).join(' ')} />
       )}
-      {n <= 400 && at.map(([x, y], i) => <circle key={i} className="pg-plot-point" cx={x} cy={y} r={2.6} />)}
-      <circle className="pg-plot-start" cx={at[0][0]} cy={at[0][1]} r={5} />
-      <circle className="pg-plot-end" cx={at[n - 1][0]} cy={at[n - 1][1]} r={4.5} />
+      {n <= 400 && at.map(([x, y], i) => <circle key={i} className="pg-plot-point" cx={x} cy={y} r={2.6 * m} />)}
+      <circle className="pg-plot-start" cx={at[0][0]} cy={at[0][1]} r={5 * m} />
+      <circle className="pg-plot-end" cx={at[n - 1][0]} cy={at[n - 1][1]} r={4.5 * m} />
+      {labels > 0 &&
+        spaced(at, labels, inView, 14 * Math.max(1, m)).map((i) => {
+          const p = at[i];
+          return (
+            <text key={`k${i}`} className="pg-plot-k" x={p[0] + 4 + 2 * m} y={p[1] - 3 - m} style={{ fontSize: 9 + m }}>
+              {i}
+            </text>
+          );
+        })}
     </g>
   );
 }
