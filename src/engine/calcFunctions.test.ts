@@ -47,4 +47,18 @@ describe('DERIVAR, DERIVADA, INTEGRAR, EVALUAR in the sheet', () => {
     expect(r.note('A4')).toBeTruthy();
     expect(r.v.A5 as number).toBeCloseTo(2, 7);
   });
+
+  it('the variable may come before the number, and wrong numbers say why', () => {
+    const { v, note } = calc({
+      A1: '=EVALUAR("x^2"; "x"; 3)',
+      A2: '=DERIVADA("t^3"; "t"; 2)',
+      A3: '=INTEGRAR("x"; "a"; 1)',
+      A4: '=INTEGRAR("sen(x)/x"; 0; "inf")',
+    });
+    expect(v.A1).toBe(9);
+    expect(v.A2).toBe('6t');
+    expect(note('A3')).toMatch(/«a» no es un número/);
+    expect(note('A4')).toMatch(/si oscila/);
+  });
 });
+

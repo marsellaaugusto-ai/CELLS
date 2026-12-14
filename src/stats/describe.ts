@@ -44,8 +44,9 @@ export function summary(xs: number[]): Summary | null {
   const s = [...xs].sort((a, b) => a - b);
   const m = mean(xs), sd = Math.sqrt(variance(xs)), se = sd / Math.sqrt(n);
   const z = xs.map((x) => (x - m) / (sd || 1));
-  const skew = n > 2 ? (n / ((n - 1) * (n - 2))) * z.reduce((t, v) => t + v ** 3, 0) : NaN;
-  const kurt = n > 3 ? ((n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3))) * z.reduce((t, v) => t + v ** 4, 0) - (3 * (n - 1) ** 2) / ((n - 2) * (n - 3)) : NaN;
+  // With every value the same there is no shape to measure: no skewness, no kurtosis.
+  const skew = n > 2 && sd > 0 ? (n / ((n - 1) * (n - 2))) * z.reduce((t, v) => t + v ** 3, 0) : NaN;
+  const kurt = n > 3 && sd > 0 ? ((n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3))) * z.reduce((t, v) => t + v ** 4, 0) - (3 * (n - 1) ** 2) / ((n - 2) * (n - 3)) : NaN;
   const t = tInvTwoTail(0.05, n - 1);
   return { n, mean: m, sd, se, min: s[0], q1: quantile(s, 0.25), median: quantile(s, 0.5), q3: quantile(s, 0.75), max: s[n - 1], skew, kurt, ciLow: m - t * se, ciHigh: m + t * se };
 }

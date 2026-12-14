@@ -198,8 +198,8 @@ export function bandRules(thresholds: number[], colors: string[], id: string): O
   }).reverse();
 }
 
-/** Rules that are formulas underneath, with a name: duplicates, text, errors, blanks. */
-export function kindRule(kind: 'duplicados' | 'unicos' | 'texto' | 'errores' | 'vacias', rect: Rect, style: CfStyle, text = ''): Omit<CfRule, 'priority'> {
+/** Rules that are formulas underneath, with a name: duplicates, text, errors, blanks, outliers. */
+export function kindRule(kind: 'duplicados' | 'unicos' | 'texto' | 'errores' | 'vacias' | 'atipicos', rect: Rect, style: CfStyle, text = ''): Omit<CfRule, 'priority'> {
   const tl = toKey(rect.r0, rect.c0);
   const abs = `$${rectLabel(rect).replace(/([A-Z]+)(\d+)/g, '$1$$$2').replace(':', ':$')}`;
   const quoted = `"${text.replace(/"/g, '""')}"`;
@@ -209,8 +209,10 @@ export function kindRule(kind: 'duplicados' | 'unicos' | 'texto' | 'errores' | '
     texto: `ISNUMBER(SEARCH(${quoted},${tl}))`,
     errores: `ISERROR(${tl})`,
     vacias: `LEN(TRIM(${tl}))=0`,
+    // Farther from the mean than k standard deviations (k in `text`, 2 when not given).
+    atipicos: `AND(ISNUMBER(${tl}),ABS(${tl}-AVERAGE(${abs}))>${text || 2}*STDEV(${abs}))`,
   }[kind];
-  return { type: 'expression', formulae: [f], style, cellsKind: kind, ...(kind === 'texto' ? { cellsText: text } : {}) };
+  return { type: 'expression', formulae: [f], style, cellsKind: kind, ...(kind === 'texto' || kind === 'atipicos' ? { cellsText: text || '2' } : {}) };
 }
 
 /** Adds rules for a block, below the existing ones (or on top, with first = true). */
@@ -304,6 +306,7 @@ export function describe(rule: CfRule, group: CfRule[] = [rule]): string {
         case 'texto': return `Texto que contiene «${rule.cellsText ?? ''}»`;
         case 'errores': return 'Celdas con error';
         case 'vacias': return 'Celdas vacías';
+        case 'atipicos': return `Atípicos: a más de ${num(rule.cellsText ?? '2')} desvíos del promedio`;
         default: return `Fórmula: =${rule.cellsText ?? rule.formulae?.[0] ?? ''}`;
       }
     case 'top10':

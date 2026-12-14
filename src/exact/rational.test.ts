@@ -61,4 +61,14 @@ describe('racionales exactos', () => {
     expect(() => evalExact('y+1')).toThrow('no tiene valor');
     expect(() => evalExact('(1+2')).toThrow('Falta');
   });
+
+  it('lee los periódicos que escribe y los signos × ÷ ·', () => {
+    for (const t of ['1/7', '1/6', '-22/7', '5/12', '1/81']) {
+      const a = parseRat(t)!;
+      expect(fracText(parseRat(periodicText(a))!)).toBe(fracText(a));
+    }
+    expect(fracText(parseRat('0,1(6)')!)).toBe('1/6');
+    expect(fracText(evalExact('2÷4·3'))).toBe('3/2');
+    expect(fracText(evalExact('2×0,(3)'))).toBe('2/3');
+  });
 });

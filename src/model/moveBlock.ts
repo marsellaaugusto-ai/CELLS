@@ -6,6 +6,7 @@
 import { parseKey, toKey, type Rect } from './address';
 import { rewriteDeep, rewriteRefs, type Ref, type RefMap } from './structure';
 import { SHEET_LIMITS, type Sheet, type Workbook } from './types';
+import { rewriteConditional } from './condStructure';
 
 export interface BlockMove {
   sheetId: string;
@@ -70,6 +71,8 @@ export function moveBlock(wb: Workbook, mv: BlockMove): Workbook {
       ...(s.layout.canvases ? { canvases: rewriteDeep(s.layout.canvases, own) } : {}),
       ...(s.layout.views3d ? { views3d: rewriteDeep(s.layout.views3d, own) } : {}),
       ...(s.layout.sparklines ? { sparklines: rewriteDeep(s.layout.sparklines, own) } : {}),
+      // Conditional formatting: its formulas follow, and the rules of the block go with it.
+      ...(s.layout.conditional ? { conditional: rewriteConditional(s.layout.conditional, own, s.id === mv.sheetId ? { from: src, dr, dc } : undefined) } : {}),
     };
     if (s.id !== mv.sheetId) return { ...s, cells: rewritten, ...(layout ? { layout } : {}) };
 

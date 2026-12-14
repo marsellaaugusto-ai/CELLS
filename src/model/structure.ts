@@ -8,6 +8,7 @@ import { colName, parseKey, toKey, type Rect } from './address';
 import { SHEET_LIMITS, type Sheet, type Workbook } from './types';
 import { moveImages } from './images';
 import { moveFilter } from './autoFilter';
+import { moveConditional } from './condStructure';
 
 export interface StructureChange {
   sheetId: string;
@@ -217,7 +218,8 @@ export function applyStructure(wb: Workbook, ch: StructureChange): Workbook {
     }
     if (s.id !== ch.sheetId) {
       // Charts and canvases on other sheets may read the changed one.
-      const layout = s.layout && (s.layout.charts || s.layout.canvases || s.layout.views3d) ? { ...s.layout, charts: adjustDeep(s.layout.charts, own, name, ch), canvases: adjustDeep(s.layout.canvases, own, name, ch), views3d: adjustDeep(s.layout.views3d, own, name, ch) } : s.layout;
+      const layout = s.layout && (s.layout.charts || s.layout.canvases || s.layout.views3d || s.layout.conditional) ? { ...s.layout, charts: adjustDeep(s.layout.charts, own, name, ch), canvases: adjustDeep(s.layout.canvases, own, name, ch), views3d: adjustDeep(s.layout.views3d, own, name, ch), conditional: moveConditional(s.layout.conditional, ch, own, name, false) } : s.layout;
+      if (layout) for (const k of Object.keys(layout) as (keyof typeof layout)[]) if (layout[k] === undefined) delete layout[k];
       return { ...s, cells, layout };
     }
     const size = ch.axis === 'row' ? s.rows : s.cols;
@@ -245,6 +247,7 @@ export function applyStructure(wb: Workbook, ch: StructureChange): Workbook {
       sparklines: adjustDeep(L.sparklines, own, name, ch),
       autoFilter: moveFilter(L.autoFilter, ch),
       images: moveImages(L.images, ch),
+      conditional: moveConditional(L.conditional, ch, own, name, true),
       ...(frozen ? { frozen } : {}),
     };
     for (const k of Object.keys(layout) as (keyof typeof layout)[]) if (layout[k] === undefined) delete layout[k];

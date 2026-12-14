@@ -80,6 +80,14 @@ export function parseRat(text: string): Rat | null {
   const t = text.trim().replace(/\s/g, '');
   const frac = /^([+-]?\d+)\/(\d+)$/.exec(t);
   if (frac) return frac[2] === '0' ? null : rat(BigInt(frac[1]), BigInt(frac[2]));
+  // A repeating decimal as DECIMAL.EXACTO writes it: 0,1(6) = 1/6.
+  const rep = /^([+-]?)(\d+)[.,](\d*)\((\d+)\)$/.exec(t);
+  if (rep) {
+    const [, sign, int, head, cycle] = rep;
+    const n = BigInt(int + head + cycle) - BigInt(int + head);
+    const d = (10n ** BigInt(cycle.length) - 1n) * 10n ** BigInt(head.length);
+    return rat(sign === '-' ? -n : n, d);
+  }
   const m = /^([+-]?)(\d*)(?:[.,](\d*))?(?:[eE]([+-]?\d+))?$/.exec(t);
   if (!m || (!m[2] && !m[3])) return null;
   const [, sign, int = '', fracPart = '', exp = '0'] = m;

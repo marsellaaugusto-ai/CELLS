@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useRestoreFocus } from './useRestoreFocus';
 import { createPortal } from 'react-dom';
 import { cellQuery, searchCommands, type Command } from './commands';
 
@@ -8,6 +9,8 @@ import { cellQuery, searchCommands, type Command } from './commands';
 export function CommandPalette({ commands, goToCell, onClose }: { commands: Command[]; goToCell(key: string, sheet?: string): Command | null; onClose(): void }) {
   const [query, setQuery] = useState('');
   const [pick, setPick] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  useRestoreFocus(box);
   const found = useMemo(() => {
     const cellAt = cellQuery(query);
     const go = cellAt ? goToCell(cellAt.key, cellAt.sheet) : null;
@@ -20,7 +23,7 @@ export function CommandPalette({ commands, goToCell, onClose }: { commands: Comm
   };
   return createPortal(
     <div className="cmdk-back" onMouseDown={onClose}>
-      <div className="cmdk" role="dialog" aria-label="Buscar" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={box} className="cmdk" role="dialog" aria-label="Buscar" onMouseDown={(e) => e.stopPropagation()}>
         <input
           autoFocus
           className="cmdk-input"

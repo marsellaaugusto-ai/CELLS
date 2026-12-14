@@ -74,6 +74,8 @@ export function anova(groups: number[][]): Anova | null {
   const ssb = g.reduce((s, x, i) => s + x.length * (means[i] - all) ** 2, 0);
   const ssw = g.reduce((s, x, i) => s + x.reduce((t, v) => t + (v - means[i]) ** 2, 0), 0);
   const df1 = k - 1, df2 = N - k;
+  // Every value the same: nothing to compare (0/0), not a significant difference.
+  if (ssw === 0 && ssb === 0) return null;
   const f = ssw === 0 ? Infinity : ssb / df1 / (ssw / df2);
   return { f, df1, df2, p: f === Infinity ? 0 : fSf(f, df1, df2), ssb, ssw, means };
 }

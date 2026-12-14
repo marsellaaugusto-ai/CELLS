@@ -41,6 +41,8 @@ export function fitAll(xs: number[]): DistFit[] {
   const n = xs.length;
   if (n < 3) return [];
   const s = [...xs].sort((a, b) => a - b);
+  // All the same: no distribution with a spread describes it.
+  if (s[0] === s[n - 1]) return [];
   const out: DistFit[] = [];
   const m = mean(xs);
   const sd = Math.sqrt(xs.reduce((t, x) => t + (x - m) ** 2, 0) / n);

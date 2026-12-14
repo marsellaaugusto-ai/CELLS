@@ -87,7 +87,17 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
   const numFmt = first.numFmtCode ? 'code' : (first.numFmt ?? 'general');
 
   return (
-    <div className="toolbar" role="toolbar" aria-label="Formato">
+    <div
+      className="toolbar"
+      role="toolbar"
+      aria-label="Formato"
+      // A click on a button keeps the keyboard on the sheet, as in Excel: after Negrita the arrows
+      // still move and typing still writes. Lists and fields take the focus as usual.
+      onMouseDown={(e) => {
+        const button = (e.target as HTMLElement).closest('button');
+        if (button && document.activeElement?.classList.contains('grid-scroll')) e.preventDefault();
+      }}
+    >
       <div className="tool-group">
         <Tool label="Deshacer (Ctrl+Z)" onClick={undo}>
           <Icon d="M5 4 2 7l3 3M2 7h7.5a4 4 0 0 1 0 8H7" />

@@ -2065,3 +2065,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .cf-legend-ticks span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
 .v3-own { display: block; width: 200px; }
 .v3-own .cf-legend { width: 100%; margin: 0; padding: 0 8px 12px; }
+
+/* Conditional formatting: the histogram under a scale or bands, with the cuts on top. */
+.cf-preview { display: block; width: 100%; max-width: 280px; height: auto; margin: 6px 0 2px; }
+.cf-preview-axis { stroke: var(--line); stroke-width: 1; }
+.cf-preview-tick, .cf-preview-cut text { fill: var(--muted); font-size: 8.5px; }
+.cf-preview-cut line { stroke: var(--text); stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.7; }

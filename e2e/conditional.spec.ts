@@ -77,3 +77,53 @@ test('el ejemplo: escala divergente con centro, bandas y la misma paleta en 3D',
   await expect(page.locator('.v3-own')).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+test('las reglas siguen a sus celdas al insertar una fila, y deshacer las vuelve', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  for (const [k, v] of [['A1', '1'], ['A2', '5'], ['A3', '7']]) await type(page, k, v);
+  await select(page, 'A1:A3');
+  await rail(page, 'Formato');
+  const card = page.locator('section.card', { hasText: 'Formato condicional · A1:A3' });
+  await card.getByRole('combobox', { name: 'Tipo de regla' }).selectOption('formula');
+  await card.getByRole('textbox', { name: 'Fórmula de la regla' }).fill('=A1>A$1');
+  await card.getByRole('button', { name: 'Agregar' }).click();
+  const red = 'rgb(255, 199, 206)';
+  await expect(cell(page, 'A2')).toHaveCSS('background-color', red);
+  // A row above everything: the values and their colors move down together.
+  await cell(page, 'A1').click();
+  const box = (await cell(page, 'A1').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+  await page.getByRole('menu').getByRole('button', { name: 'Insertar 1 fila arriba' }).click();
+  await expect(cell(page, 'A3')).toHaveCSS('background-color', red);
+  await expect(cell(page, 'A4')).toHaveCSS('background-color', red);
+  await expect(cell(page, 'A2')).not.toHaveCSS('background-color', red);
+  await expect(cell(page, 'A1')).not.toHaveCSS('background-color', red);
+  await page.keyboard.press('Control+z');
+  await expect(cell(page, 'A2')).toHaveCSS('background-color', red);
+  await expect(cell(page, 'A4')).not.toHaveCSS('background-color', red);
+  expect(problems).toEqual([]);
+});
+
+test('vista previa de bandas y la regla de atípicos', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  const xs = ['10', '11', '9', '10', '12', '10', '40', '11'];
+  for (let i = 0; i < xs.length; i++) await type(page, `A${i + 1}`, xs[i]);
+  await select(page, 'A1:A8');
+  await rail(page, 'Formato');
+  const card = page.locator('section.card', { hasText: 'Formato condicional · A1:A8' });
+  // The scale shows its histogram before it is added; bands add their cuts on top.
+  await expect(card.getByRole('img', { name: /Vista previa: histograma de 8 números/ })).toBeVisible();
+  await card.getByRole('combobox', { name: 'Tipo de regla' }).selectOption('bandas');
+  await card.getByRole('textbox', { name: 'Cortes' }).fill('10; 20');
+  await expect(card.locator('.cf-preview-cut')).toHaveCount(2);
+  // Outliers: only the 40.
+  await card.getByRole('combobox', { name: 'Tipo de regla' }).selectOption('atipicos');
+  await expect(card.locator('.cf-preview')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Agregar' }).click();
+  await expect(card.getByRole('list', { name: 'Reglas de la selección' })).toContainText('Atípicos: a más de 2 desvíos del promedio');
+  await expect(cell(page, 'A7')).toHaveCSS('background-color', 'rgb(255, 199, 206)');
+  await expect(cell(page, 'A5')).not.toHaveCSS('background-color', 'rgb(255, 199, 206)');
+  expect(problems).toEqual([]);
+});

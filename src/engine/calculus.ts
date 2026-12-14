@@ -306,8 +306,11 @@ export function integrate(f: Fn, a: number, b: number, tol = 1e-10): Outcome {
   }
   const infinite = !Number.isFinite(a) || !Number.isFinite(b);
   if (!Number.isFinite(gk.value) || ts.tailHeavy || (growing(gk.history) && growing(ts.levels))) {
-    const near = infinite && Math.abs(where) > 1e6 ? 'f no decae lo bastante rápido hacia el infinito' : `f crece sin límite cerca de x = ${fmt(where)}`;
-    return { value: NaN, error: '#NUM!', notes: [`La integral diverge: ${near}.`] };
+    // A tail that decays too slowly may still converge when it oscillates (sen(x)/x): say what is known.
+    const note = infinite && Math.abs(where) > 1e6
+      ? 'No se pudo integrar hasta el infinito: f no decae lo bastante rápido. Si f no oscila, la integral diverge; si oscila (como sen(x)/x), puede converger igual: probá con un límite finito grande.'
+      : `La integral diverge: f crece sin límite cerca de x = ${fmt(where)}.`;
+    return { value: NaN, error: '#NUM!', notes: [note] };
   }
   const best = ts.err < gk.err && Number.isFinite(ts.value) ? ts : gk;
   notes.push(`La integral no convergió del todo (error ≈ ${fmt(best.err)}); el problema está cerca de x = ${fmt(where)}${smallest.bad ? ', donde f no tiene valor' : ''}.`);

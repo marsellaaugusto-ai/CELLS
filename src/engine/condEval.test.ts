@@ -39,3 +39,12 @@ it('una regla «Valor» con fórmula en español y una escala con centro por fó
   // B4 = 3 is the center: neutral gray.
   expect(looks.get('B4')!.background).toBe('rgb(247,247,247)');
 });
+
+it('atípicos: lejos del promedio en desvíos estándar, solo números', () => {
+  const B2B9 = { r0: 1, c0: 1, r1: 8, c1: 1 };
+  const cells = { B2: '10', B3: '11', B4: '9', B5: '10', B6: '12', B7: '10', B8: '40', B9: 'n/d' };
+  const cond = addRules([], B2B9, [kindRule('atipicos', B2B9, red, '2')]);
+  const ev = evaluateWorkbook(book(cells, cond));
+  const looks = conditionalLooks(cond, ev.values.s, ev.cond!.s);
+  expect([...looks.keys()]).toEqual(['B8']);
+});

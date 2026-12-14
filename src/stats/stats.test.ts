@@ -99,3 +99,13 @@ group('random', () => {
     expect(new Set(xs)).toEqual(new Set([1, 2, 3, 4, 5, 6]));
   });
 });
+
+group('datos constantes', () => {
+  it('sin forma, sin ajuste y sin diferencia entre grupos', () => {
+    const s = summary([5, 5, 5, 5, 5])!;
+    expect(s.sd).toBe(0);
+    expect(Number.isNaN(s.skew) && Number.isNaN(s.kurt)).toBe(true);
+    expect(fitAll([5, 5, 5, 5])).toEqual([]);
+    expect(anova([[1, 1], [1, 1]])).toBeNull();
+  });
+});

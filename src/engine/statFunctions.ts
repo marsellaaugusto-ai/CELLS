@@ -60,7 +60,7 @@ export const STAT_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   },
   ANOVAONEWAY: (...groups) => {
     const list = groups.length === 1 ? columnsIn(groups[0]) : groups.map(numbersIn);
-    const out = anova(list) ?? fail('Hacen falta al menos dos grupos con datos, y algún grupo con más de un dato.', '#DIV/0!');
+    const out = anova(list) ?? fail('Hacen falta al menos dos grupos con datos, algún grupo con más de un dato, y que no sean todos iguales.', '#DIV/0!');
     if (list.some((g) => g.length < 2)) calcNote('Hay un grupo con un solo dato: su variación no cuenta.');
     return out.p;
   },

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useHostDoc } from './displays/hostDoc';
+import { useRestoreFocus } from './useRestoreFocus';
 
 /** A small menu at the pointer; closes on a click outside, Escape, or after a choice. */
 export function ContextMenu({ x, y, onClose, children }: { x: number; y: number; onClose(): void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   const doc = useHostDoc();
+  useRestoreFocus(ref, doc);
   useEffect(() => {
     const el = ref.current;
     // The window the menu is in: the app's, or a panel's window apart.

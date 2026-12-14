@@ -105,3 +105,11 @@ describe('formato condicional', () => {
     expect(PALETTES.every((p) => p.colors.length >= 2 && p.colors.every((c) => /^[0-9A-F]{6}$/.test(c)))).toBe(true);
   });
 });
+
+describe('atípicos', () => {
+  it('se describe con su cantidad de desvíos', () => {
+    const r = kindRule('atipicos', { r0: 0, c0: 0, r1: 4, c1: 0 }, STYLES[0].style, '3');
+    expect(r.formulae![0]).toBe('AND(ISNUMBER(A1),ABS(A1-AVERAGE($A$1:$A$5))>3*STDEV($A$1:$A$5))');
+    expect(say({ ...r, priority: 1 })).toBe('Atípicos: a más de 3 desvíos del promedio');
+  });
+});

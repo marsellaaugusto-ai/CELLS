@@ -109,7 +109,7 @@ export const EXACT_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
         vars.set(String(first(pairs[i])).trim().toLowerCase(), toRat(first(pairs[i + 1])));
       }
       // A plain number (EXACTO(A1)) is that number as a fraction.
-      const direct = typeof first(expr) === 'number' ? fromNumber(first(expr) as number) : null;
+      const direct = typeof first(expr) === 'number' ? fromNumber(first(expr) as number) : typeof first(expr) === 'boolean' ? toRat(first(expr)) : null;
       return out(direct ?? evalExact(src, vars));
     }),
   EXACTSUM: (...args) => guarded(() => out(ratsIn(args).reduce(add, ZERO))),

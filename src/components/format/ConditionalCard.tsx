@@ -8,11 +8,12 @@ import { translateFormula } from '../../engine/translate';
 import type { Edit } from '../../state/workbook';
 import type { Sheet, Value } from '../../model/types';
 import { Card } from '../ui';
+import { CfPreview } from './CfPreview';
 
 // Formato → Formato condicional: the rules that touch the selection, in the order they apply,
 // and a small editor to add one. See model/condFormat.ts for what each kind of rule does.
 
-type Kind = 'escala' | 'bandas' | 'valor' | 'extremos' | 'promedio' | 'duplicados' | 'unicos' | 'texto' | 'errores' | 'vacias' | 'formula';
+type Kind = 'escala' | 'bandas' | 'valor' | 'extremos' | 'promedio' | 'atipicos' | 'duplicados' | 'unicos' | 'texto' | 'errores' | 'vacias' | 'formula';
 
 const KINDS: { id: Kind; label: string }[] = [
   { id: 'escala', label: 'Escala de color' },
@@ -20,6 +21,7 @@ const KINDS: { id: Kind; label: string }[] = [
   { id: 'valor', label: 'Valor de la celda' },
   { id: 'extremos', label: 'Los mayores o menores' },
   { id: 'promedio', label: 'Sobre o debajo del promedio' },
+  { id: 'atipicos', label: 'Atípicos (lejos del promedio)' },
   { id: 'duplicados', label: 'Valores repetidos' },
   { id: 'unicos', label: 'Valores que no se repiten' },
   { id: 'texto', label: 'Texto que contiene' },
@@ -211,6 +213,7 @@ function RuleEditor({ rect, values, onAdd }: { rect: Rect; values: Record<string
   const [bottom, setBottom] = useState(false);
   const [below, setBelow] = useState(false);
   const [text, setText] = useState('');
+  const [sigmas, setSigmas] = useState('2');
   const [formula, setFormula] = useState('');
   const [styleIx, setStyleIx] = useState(0);
   const [first, setFirst] = useState(false);
@@ -255,6 +258,11 @@ function RuleEditor({ rect, values, onAdd }: { rect: Rect; values: Record<string
       }
       case 'promedio':
         return [{ type: 'aboveAverage', ...(below ? { aboveAverage: false } : {}), style }];
+      case 'atipicos': {
+        const k = numberIn(sigmas);
+        if (k === null || k <= 0) return 'La cantidad de desvíos tiene que ser mayor que 0 (2 es lo usual; 3 para ser más estricto).';
+        return [kindRule('atipicos', rect, style, String(k))];
+      }
       case 'texto':
         if (!text) return 'Escribí el texto a buscar.';
         return [kindRule('texto', rect, style, text)];
@@ -267,6 +275,10 @@ function RuleEditor({ rect, values, onAdd }: { rect: Rect; values: Record<string
         return [kindRule(kind, rect, style)];
     }
   };
+
+  // The histogram under a scale or bands, with the colors they would give.
+  const built = kind === 'escala' || kind === 'bandas' ? build() : null;
+  const preview = built && typeof built !== 'string' ? { rules: built, cuts: kind === 'bandas' ? [...new Set(built.flatMap((r) => (r.formulae ?? []).map(Number)))].filter(Number.isFinite) : [] } : null;
 
   const add = () => {
     const out = build();
@@ -368,6 +380,16 @@ function RuleEditor({ rect, values, onAdd }: { rect: Rect; values: Record<string
         </select>
       )}
 
+      {kind === 'atipicos' && (
+        <>
+          <label className="cf-line">
+            <span>Desvíos</span>
+            <input className="field cf-short" aria-label="Cantidad de desvíos" value={sigmas} onChange={(e) => setSigmas(e.target.value)} />
+          </label>
+          <p>Marca los números a más de esa cantidad de desvíos estándar del promedio de la selección: 2 deja afuera cerca de 1 de cada 20 si los datos son normales; 3, cerca de 1 de cada 400.</p>
+        </>
+      )}
+
       {kind === 'texto' && (
         <label className="cf-line"><span>Texto</span><input className="field" aria-label="Texto que contiene" value={text} onChange={(e) => setText(e.target.value)} /></label>
       )}
@@ -381,6 +403,8 @@ function RuleEditor({ rect, values, onAdd }: { rect: Rect; values: Record<string
           <p>Escrita para la primera celda ({rectLabel({ ...rect, r1: rect.r0, c1: rect.c0 })}); en las demás se corre como al copiarla. Usá $ para lo que no se mueve.</p>
         </>
       )}
+
+      {preview && <CfPreview rect={rect} values={values} rules={preview.rules} cuts={preview.cuts} />}
 
       {needsStyle && (
         <label className="cf-line">

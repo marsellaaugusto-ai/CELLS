@@ -11,13 +11,13 @@ function lex(src: string): Tok[] {
   while (i < src.length) {
     const ch = src[i];
     if (/\s/.test(ch)) { i++; continue; }
-    const num = /^\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?/.exec(src.slice(i));
+    const num = /^\d+(?:[.,]\d*\(\d+\)|(?:[.,]\d+)?(?:[eE][-+]?\d+)?)/.exec(src.slice(i));
     if (num) {
       out.push({ k: 'num', v: parseRat(num[0])! });
       i += num[0].length;
       continue;
     }
-    const name = /^[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ_0-9]*/.exec(src.slice(i));
+    const name = /^[A-Za-zÀ-ÖØ-öø-ÿ_][A-Za-zÀ-ÖØ-öø-ÿ_0-9]*/.exec(src.slice(i));
     if (name) {
       out.push({ k: 'name', v: name[0].toLowerCase() });
       i += name[0].length;

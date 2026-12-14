@@ -45,9 +45,18 @@ function number(arg: Arg | undefined, fallback?: number): number {
     return fallback;
   }
   const n = typeof v === 'string' ? limitOf(v) : Number(v);
-  if (Number.isNaN(n)) throw new FormulaError('#VALUE!');
+  if (Number.isNaN(n)) {
+    calcNote(`«${String(v)}» no es un número.`);
+    throw new FormulaError('#VALUE!');
+  }
   return n;
 }
+
+/** A name where a number goes, then a number: the variable came first (EVALUAR(f; "x"; 3)). */
+const nameFirst = (a: Arg | undefined, b: Arg | undefined) => {
+  const x = single(a), y = single(b);
+  return typeof x === 'string' && /^[a-zA-Zα-ω]\w*$/.test(x.trim()) && Number.isNaN(limitOf(x)) && y !== undefined && y !== '';
+};
 
 /** The variable: the one given, or the first of x, t, y, z the expression reads. */
 function variable(src: string, arg: Arg | undefined): string {
@@ -89,6 +98,7 @@ export const CALC_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     return result(derivativeAt(fn(src, name), number(x0), number(order, 1)));
   },
   DERIVATIVE: (f, order, v) => {
+    if (nameFirst(order, v)) [order, v] = [v, order];
     const src = text(f);
     const n = number(order, 1);
     if (!Number.isInteger(n) || n < 0 || n > 20) {
@@ -108,6 +118,7 @@ export const CALC_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
     return result(integrate(fn(src, name), number(a), number(b)));
   },
   EVALEXPR: (f, x, v) => {
+    if (nameFirst(x, v)) [x, v] = [v, x];
     const src = text(f);
     const y = fn(src, variable(src, v))(number(x));
     if (!Number.isFinite(y)) {
