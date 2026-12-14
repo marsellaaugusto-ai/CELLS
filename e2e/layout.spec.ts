@@ -121,3 +121,23 @@ test('the Gráfico of a program follows a drag exactly, and a double click shows
   await expect(all).toBeDisabled();
   expect(problems).toEqual([]);
 });
+
+test('a wide Gráfico fills its panel (no bands at the sides) and names the point under the pointer', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 860 });
+  await page.addInitScript(() => localStorage.setItem('cells:pgPlotW', '1400'));
+  const problems = await openApp(page);
+  await rail(page, 'Programas');
+  await page.locator('.pg-template', { hasText: 'Collatz 3z+1' }).first().click();
+  const plot = page.getByRole('complementary', { name: 'Gráfico del recorrido' });
+  const svg = plot.locator('svg.pg-plot-svg');
+  await expect(svg).toBeVisible();
+  // The drawing is shown at its own proportions, as wide as the panel and no taller than it.
+  const [box, panel, viewBox] = [(await svg.boundingBox())!, (await plot.boundingBox())!, (await svg.getAttribute('viewBox'))!.split(' ').map(Number)];
+  expect(Math.abs(box.width / box.height - viewBox[2] / viewBox[3])).toBeLessThan(0.02);
+  expect(box.width).toBeGreaterThan(panel.width - 40);
+  expect(box.y + box.height).toBeLessThan(panel.y + panel.height);
+  const pt = (await plot.locator('.pg-plot-start').first().boundingBox())!;
+  await page.mouse.move(pt.x + pt.width / 2, pt.y + pt.height / 2);
+  await expect(plot.getByRole('tooltip')).toContainText('vuelta 0');
+  expect(problems).toEqual([]);
+});

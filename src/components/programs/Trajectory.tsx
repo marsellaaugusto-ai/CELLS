@@ -28,7 +28,7 @@ import { varTex } from '../../programs/tex';
 import { MathTex } from '../MathTex';
 
 /** The drawing's size follows the panel's width (between these), so it is drawn sharp and large. */
-const SIZE = { min: 300, max: 1200, ratio: 0.82 };
+const SIZE = { min: 300, max: 2400, ratio: 0.82, tall: 0.75, minH: 240, around: 120 };
 const PAD = 30;
 /** With a path chosen, its rounds are numbered when no more than this many points are in view. */
 const MAX_LABELS = 80;
@@ -86,17 +86,35 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
   const [hover, setHover] = useState<{ s: number; i: number; x: number; y: number } | null>(null);
   const fractions = useSyncExternalStore(onExactDisplay, exactDisplay);
   // The drawing as wide as the panel lets it be.
+  // Its height: in proportion, up to most of the window. The drawing is exactly the size it is
+  // shown at (never scaled to fit and centered), so a wide panel shows more of the plane and the
+  // pointer lands on the point under it.
   const [W, setW] = useState(360);
-  const H = Math.round(W * SIZE.ratio);
+  const [maxH, setMaxH] = useState(() => (typeof window === 'undefined' ? 600 : window.innerHeight * SIZE.tall));
+  const H = Math.round(Math.max(SIZE.minH, Math.min(W * SIZE.ratio, maxH)));
   useEffect(() => {
     const el = figRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
+    const measure = () => {
       const w = Math.round(Math.min(SIZE.max, Math.max(SIZE.min, el.clientWidth)));
       setW((old) => (Math.abs(old - w) > 2 ? w : old));
-    });
+      // As tall as the panel it is in shows (less its title and the line under it), so all of it
+      // is in view without scrolling; never more than most of the window.
+      const box = el.closest<HTMLElement>('.pg-plot-panel');
+      // (Only when the panel's height comes from beside it: under the program its height comes from
+      // what it holds, and following it would shrink the drawing round after round.)
+      const room = box && getComputedStyle(box).maxHeight === 'none' ? box.clientHeight - SIZE.around : Infinity;
+      setMaxH(Math.min(window.innerHeight * SIZE.tall, room));
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return () => ro.disconnect();
+    const box = el.closest<HTMLElement>('.pg-plot-panel');
+    if (box) ro.observe(box);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, []);
   // A drag keeps where it started (the pointer and the view), so each move goes from there:
   // the plane follows the pointer exactly, however many moves arrive between two drawings.
