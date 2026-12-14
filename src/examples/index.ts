@@ -37,6 +37,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./heat').then((m) => m.heatingBar()),
   },
   {
+    id: 'barra-fria',
+    title: 'Barra que se enfría',
+    subject: 'Transferencia de calor',
+    about: 'La ecuación del calor resuelta en la hoja y verificada con sus propias derivadas: DERIVADA.PARCIAL en t y en x, ESTABILIDAD.CALOR, y un sensor con ruido que hay que SUAVIZAR antes de derivar.',
+    build: () => import('./coolingBar').then((m) => m.coolingBar()),
+  },
+  {
     id: 'auto',
     title: 'Flujo de aire sobre un auto',
     subject: 'Mecánica de fluidos',

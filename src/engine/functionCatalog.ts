@@ -211,6 +211,18 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
     ],
   },
   {
+    title: 'Cálculo con datos de la hoja',
+    items: [
+      { name: 'DERIVADA.DATOS', help: 'dy/dx de valores medidos, x parejas o no: =DERIVADA.DATOS(B2:B50; A2:A50). Avisa si el ruido domina' },
+      { name: 'DERIVADA.PARCIAL', help: '∂/∂x de un bloque (por columnas) o ∂/∂y, ∂/∂t (por filas): =DERIVADA.PARCIAL(C5:X30; "x"; 2; 0,1)' },
+      { name: 'LAPLACIANO', help: '∂²u/∂x² + ∂²u/∂y² de un bloque: =LAPLACIANO(C5:X30; dx; dy)' },
+      { name: 'GRADIENTE', help: '|∇u| de un bloque, o su ángulo, o una componente: =GRADIENTE(C5:X30; 1; 1; "angulo")' },
+      { name: 'INTEGRAR.DATOS', help: '∫ y dx por trapecios; con "acumulada", la integral desde el primer punto' },
+      { name: 'SUAVIZAR', help: 'Savitzky–Golay: =SUAVIZAR(B2:B50; 7; 2) ajusta una parábola a cada 7 puntos' },
+      { name: 'ESTABILIDAD.CALOR', help: 'r = α·dt/dx² del método explícito del calor; avisa si r > ½ (inestable)' },
+    ],
+  },
+  {
     title: 'Números complejos',
     items: [
       { name: 'CCR', help: 'Coeficiente conjunto real: CCR(a+bi) = a + b, porque a + (bi)/i = a + b' },
@@ -245,6 +257,13 @@ export const SIGNATURES: Record<string, string> = {
   DERIVADA: '"f(x)"; [orden]; [variable]',
   INTEGRAR: '"f(x)"; desde; hasta; [variable]',
   EVALUAR: '"f(x)"; x; [variable]',
+  'DERIVADA.DATOS': 'valores; [x]; [orden]',
+  'DERIVADA.PARCIAL': 'bloque; "x" | "y" | "t"; [orden]; [dx]; [dy]',
+  LAPLACIANO: 'bloque; [dx]; [dy]',
+  GRADIENTE: 'bloque; [dx]; [dy]; ["modulo" | "angulo" | "x" | "y"]',
+  'INTEGRAR.DATOS': 'valores; [x]; ["acumulada"]',
+  SUAVIZAR: 'valores; [ventana]; [grado]; [x]',
+  'ESTABILIDAD.CALOR': 'α; dt; dx; [dy]',
   COTIZACION: 'tipo; [casa]; [lado]; [fecha]',
   ENLACE: 'libro; nombre_o_rango',
   PAGO: 'tasa; períodos; monto; [valor_final]; [tipo]',
