@@ -14,6 +14,7 @@ import { moveBlock, type BlockMove } from '../model/moveBlock';
 import { applyBorders, clearFormats, copyFormats, type BorderKind } from '../model/cellFormats';
 import type { BorderSide } from '../model/types';
 import type { SliderSpec } from '../model/slider';
+import { parseSliderFormula, sliderFormula } from '../model/sliderFormula';
 import type { QuoteValue } from '../quotes/catalog';
 import type { LinkValue } from '../links/catalog';
 import type { Program } from '../programs/types';
@@ -365,7 +366,11 @@ export function applyEdit(wb: Workbook, edit: Edit): Workbook {
       return updateSheet(wb, edit.sheetId, (s) => {
         const prev = s.cells[edit.key] ?? { raw: '' };
         const next = { ...prev };
-        if (edit.spec) next.slider = edit.spec;
+        // A =DESLIZADOR(…) cell keeps its range in the formula: a new range rewrites it, and
+        // taking the slider off leaves the plain number.
+        const f = prev.raw.startsWith('=') ? parseSliderFormula(prev.raw) : null;
+        if (f) next.raw = edit.spec ? sliderFormula(f.value, edit.spec) : String(f.value);
+        else if (edit.spec) next.slider = edit.spec;
         else delete next.slider;
         return { ...s, cells: { ...s.cells, [edit.key]: next } };
       });

@@ -209,3 +209,23 @@ describe('pivot formulas in Excel', () => {
     expect(v.D4).toBe('Total');
   });
 });
+
+describe('Sliders in Excel', () => {
+  it('go as their number with the range in a note, and come back as sliders', async () => {
+    const wb = newWorkbook();
+    wb.sheets[0].cells.A1 = { raw: '=DESLIZADOR(2,5; 0; 10; 0,5; "ida y vuelta")', note: 'Carga' };
+    wb.sheets[0].cells.A2 = { raw: '4', slider: { min: 0, max: 8, step: 1, mode: 'loop', seconds: 6 } };
+    const buf = await writeXlsx(wb, evaluateWorkbook(wb).values);
+    const x = new ExcelJS.Workbook();
+    await x.xlsx.load(buf);
+    const a1 = x.worksheets[0].getCell('A1');
+    expect(a1.value).toBe(2.5);
+    expect(String(a1.note)).toMatch(/^=DESLIZADOR\(2,5; 0; 10; 0,5; "ida y vuelta"\)\nDeslizador de Cells/);
+    expect(x.worksheets[0].getCell('A2').value).toBe(4);
+    // Changed in Excel: the number Excel has now is the slider's value.
+    x.worksheets[0].getCell('A2').value = 7;
+    const back = (await readXlsx(await x.xlsx.writeBuffer(), 'deslizador.xlsx')).wb.sheets[0].cells;
+    expect(back.A1).toMatchObject({ raw: '=DESLIZADOR(2,5; 0; 10; 0,5; "ida y vuelta")', note: 'Carga' });
+    expect(back.A2).toMatchObject({ raw: '7', slider: { min: 0, max: 8, step: 1, mode: 'loop', seconds: 6 } });
+  });
+});

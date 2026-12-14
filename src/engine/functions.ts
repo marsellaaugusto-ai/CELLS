@@ -14,6 +14,7 @@ import { LINK_FUNCTIONS } from '../links/linkFunction';
 import { MATRIX_FUNCTIONS } from './matrixFunctions';
 import { COMPLEX_FUNCTIONS } from './complexFunctions';
 import { CALC_FUNCTIONS } from './calcFunctions';
+import { SLIDER_FUNCTIONS } from './sliderFunction';
 import { GRID_FUNCTIONS } from './gridFunctions';
 import { STAT_FUNCTIONS } from './statFunctions';
 import { EXACT_FUNCTIONS } from './exactFunctions';
@@ -495,6 +496,7 @@ export const EXTRA_FUNCTIONS: Record<string, (...args: Arg[]) => unknown> = {
   ...MATRIX_FUNCTIONS,
   ...COMPLEX_FUNCTIONS,
   ...CALC_FUNCTIONS,
+  ...SLIDER_FUNCTIONS,
   ...GRID_FUNCTIONS,
   ...STAT_FUNCTIONS,
   ...EXACT_FUNCTIONS,

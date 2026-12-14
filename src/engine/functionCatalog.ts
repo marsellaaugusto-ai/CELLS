@@ -21,6 +21,7 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
       { name: 'REDONDEAR', help: '=REDONDEAR(A1; 2)' },
       { name: 'CONCATENAR', help: 'Une textos' },
       { name: 'HOY', help: 'La fecha de hoy' },
+      { name: 'DESLIZADOR', help: 'Un número con deslizador en la celda: =DESLIZADOR(5; 0; 10; 1). Al mover la manija cambia el primer valor' },
     ],
   },
   {
@@ -283,6 +284,7 @@ export const FUNCTION_GROUPS: { title: string; items: { name: string; help: stri
  * Functions not listed here are still suggested, without their arguments.
  */
 export const SIGNATURES: Record<string, string> = {
+  DESLIZADOR: 'valor; mín; máx; [paso]; ["ida y vuelta" | "repetir" | "una vez"]; [segundos]',
   DERIVAR: '"f(x)"; x₀; [orden]; [variable]',
   DERIVADA: '"f(x)"; [orden]; [variable]',
   INTEGRAR: '"f(x)"; desde; hasta; [variable]',

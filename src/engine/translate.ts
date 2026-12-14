@@ -183,6 +183,7 @@ export const SPANISH_FUNCTIONS: Record<string, string> = {
   'AJUSTAR.DISTRIBUCIÓN': 'FITDIST',
   // Exact calculation with fractions (exactFunctions.ts).
   EXACTO: 'EXACTCALC',
+  DESLIZADOR: 'SLIDER',
   'SUMA.EXACTA': 'EXACTSUM',
   'PRODUCTO.EXACTO': 'EXACTPRODUCT',
   'DECIMAL.EXACTO': 'EXACTDECIMAL',

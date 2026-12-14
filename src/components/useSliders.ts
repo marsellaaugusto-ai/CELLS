@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Evaluation } from '../engine/evaluate';
 import { parseLiteral } from '../engine/evaluate';
 import { advance, positionOf, startFrom, valueAt, type PlayState, type SliderSpec } from '../model/slider';
+import { cellSlider, sliderValueOf } from '../model/sliderFormula';
 import type { Workbook } from '../model/types';
 
 // Playing sliders. While a slider plays (or is dragged), its value is laid over the book for the
@@ -17,12 +18,17 @@ const split = (id: SliderId) => {
 
 export function sliderOf(wb: Workbook, id: SliderId): SliderSpec | undefined {
   const { sheetId, key } = split(id);
-  return wb.sheets.find((s) => s.id === sheetId)?.cells[key]?.slider;
+  return cellSlider(wb.sheets.find((s) => s.id === sheetId)?.cells[key]);
 }
 
 /** Every slider of the book, in sheet order. */
 export function allSliders(wb: Workbook): { id: SliderId; sheetId: string; key: string; spec: SliderSpec }[] {
-  return wb.sheets.flatMap((s) => Object.entries(s.cells).flatMap(([key, c]) => (c.slider ? [{ id: `${s.id}!${key}`, sheetId: s.id, key, spec: c.slider }] : [])));
+  return wb.sheets.flatMap((s) =>
+    Object.entries(s.cells).flatMap(([key, c]) => {
+      const spec = cellSlider(c);
+      return spec ? [{ id: `${s.id}!${key}`, sheetId: s.id, key, spec }] : [];
+    }),
+  );
 }
 
 /** The book with the playing sliders' values in their cells, for the calculation. */
@@ -46,8 +52,7 @@ export function withOverrides(wb: Workbook, overrides: Record<SliderId, number>)
 
 const currentValue = (wb: Workbook, id: SliderId): number => {
   const { sheetId, key } = split(id);
-  const v = parseLiteral(wb.sheets.find((s) => s.id === sheetId)?.cells[key]?.raw ?? '');
-  return typeof v === 'number' ? v : 0;
+  return sliderValueOf(wb.sheets.find((s) => s.id === sheetId)?.cells[key]?.raw ?? '', parseLiteral);
 };
 
 /**
@@ -154,9 +159,10 @@ export function useSliders(wb: Workbook, save: (id: SliderId, value: number) => 
     const sheet = wb.sheets.find((s) => s.id === sheetId);
     if (!sheet) return out;
     for (const [key, c] of Object.entries(sheet.cells)) {
-      if (!c.slider) continue;
+      const spec = cellSlider(c);
+      if (!spec) continue;
       const id = `${sheetId}!${key}`;
-      out[key] = { pos: positionOf(c.slider, overrides[id] ?? currentValue(wb, id)), playing: playingIds.includes(id) };
+      out[key] = { pos: positionOf(spec, overrides[id] ?? currentValue(wb, id)), playing: playingIds.includes(id) };
     }
     return out;
   };

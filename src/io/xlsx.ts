@@ -6,6 +6,7 @@ import { mergedBorder } from '../model/merge';
 import type { BorderSide, BorderStyle, Cell, CellFormat, Range, RichRun, Sheet, SheetLayout, Tint, Value, Workbook } from '../model/types';
 import { DEFAULT_COLS, DEFAULT_ROWS, isError, newId, SHEET_LIMITS } from '../model/types';
 import { fromQuoteNote, quoteNote, usesQuote } from '../quotes/excel';
+import { fromSliderNote, parseSliderFormula, sliderNote } from '../model/sliderFormula';
 import { parseLiteral } from '../engine/evaluate';
 import { DEFAULT_ITERATION } from '../engine/iterate';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
@@ -399,7 +400,12 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
         const note = xc.note;
         const noteText = typeof note === 'string' ? note : (note?.texts ?? []).map((t) => t.text).join('');
         const quoted = noteText ? (fromQuoteNote(noteText) ?? fromProgramNote(noteText)) : null;
-        if (quoted) {
+        const slid = noteText && !quoted ? fromSliderNote(noteText, parseLiteral(cell.raw)) : null;
+        if (slid) {
+          cell.raw = slid.raw;
+          if (slid.slider) cell.slider = slid.slider;
+          if (slid.note) cell.note = slid.note;
+        } else if (quoted) {
           cell.raw = quoted.raw;
           if (quoted.note) cell.note = quoted.note;
         } else if (noteText) {
@@ -752,7 +758,11 @@ export async function writeXlsx(
       const external = /\[\d+\]/.test(raw);
       const quote = usesQuote(raw);
       const program = !!programFns && callsProgram(raw, programFns);
-      if (program) {
+      const sliding = raw.startsWith('=') ? parseSliderFormula(raw) : null;
+      if (sliding) {
+        // Excel has no DESLIZADOR: its number, and the range in a note (see model/sliderFormula.ts).
+        xc.value = typeof computed[key] === 'number' ? (computed[key] as number) : sliding.value;
+      } else if (program) {
         // Excel has no programs: their values, and the formula in a note (see programs/xlsx.ts).
         xc.value = toExcelValue(computed[key] ?? null) as ExcelJSNs.CellValue;
         const area = spills[sheet.id]?.[key];
@@ -779,7 +789,9 @@ export async function writeXlsx(
         const v = parseLiteral(raw);
         xc.value = cell.link ? { text: String(v), hyperlink: cell.link } : (v as ExcelJSNs.CellValue);
       }
-      if (program) xc.note = programNote(raw, cell.note);
+      const slideNote = sliding || cell.slider ? sliderNote(cell, sliding?.value ?? (typeof xc.value === 'number' ? xc.value : 0)) : null;
+      if (slideNote) xc.note = slideNote;
+      else if (program) xc.note = programNote(raw, cell.note);
       else if (quote) xc.note = quoteNote(raw, cell.note);
       else if (cell.note) xc.note = cell.note;
       if (cell.validation) {

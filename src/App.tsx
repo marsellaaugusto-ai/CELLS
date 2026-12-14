@@ -95,6 +95,7 @@ import { semaphore } from './review/semaphore';
 import { CellMenu, structureEdit, type MenuOn } from './components/CellMenu';
 import { useSliders, withOverrides } from './components/useSliders';
 import { sliderFor } from './components/SlidersCard';
+import { cellSlider, withSliderValue } from './model/sliderFormula';
 import { ExplorePanel } from './components/ExplorePanel';
 import { SharePanel } from './components/SharePanel';
 import { useQuotes } from './quotes/useQuotes';
@@ -571,7 +572,8 @@ export default function App() {
   // one stops, its value is saved in one step (unless the cell is protected: then it goes back).
   const sliders = useSliders(wb, (id, value) => {
     const [sheetId, key] = [id.slice(0, id.indexOf('!')), id.slice(id.indexOf('!') + 1)];
-    const e: Edit = { type: 'setCell', sheetId, key, raw: String(value) };
+    const prev = book.snapshot.sheets.find((s) => s.id === sheetId)?.cells[key]?.raw ?? '';
+    const e: Edit = { type: 'setCell', sheetId, key, raw: withSliderValue(prev, value) };
     if (blockedBy(book.snapshot, e, openGroupRef.current) || studentBlocks(book.snapshot, e)) return;
     book.edit(e);
   });
@@ -1531,9 +1533,9 @@ export default function App() {
             onAutoSum={tools.runAutoSum}
             contextOn={contextOn}
             onContext={() => setContextOn(!contextOn)}
-            sliderOn={!!sheet.cells[activeKey]?.slider}
+            sliderOn={!!cellSlider(sheet.cells[activeKey])}
             onSlider={() => {
-              if (!sheet.cells[activeKey]?.slider) {
+              if (!cellSlider(sheet.cells[activeKey])) {
                 const s = sliderFor(sheet, activeKey);
                 if (typeof s === 'string') return notify(s);
                 edit({ type: 'slider', sheetId: sheet.id, key: activeKey, spec: s });
@@ -1980,9 +1982,9 @@ export default function App() {
             setPanelOpen(true);
           }}
           slider={
-            rect.r0 !== rect.r1 || rect.c0 !== rect.c1 || sheet.cells[activeKey]?.raw.startsWith('=')
+            rect.r0 !== rect.r1 || rect.c0 !== rect.c1 || (sheet.cells[activeKey]?.raw.startsWith('=') && !cellSlider(sheet.cells[activeKey]))
               ? null
-              : !sheet.cells[activeKey]?.slider
+              : !cellSlider(sheet.cells[activeKey])
                 ? 'none'
                 : sliders.playingIds.includes(`${sheet.id}!${activeKey}`)
                   ? 'playing'

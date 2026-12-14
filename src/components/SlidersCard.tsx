@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { parseLiteral } from '../engine/evaluate';
 import { checkSlider, defaultSlider, SLIDER_MODES, type SliderSpec } from '../model/slider';
+import { cellSlider, parseSliderFormula } from '../model/sliderFormula';
 import type { Sheet, Workbook } from '../model/types';
 import type { Edit } from '../state/workbook';
 import { notify } from './Notices';
@@ -15,7 +16,7 @@ type Sliders = ReturnType<typeof useSliders>;
 /** A slider for the active cell, or why it can't be one. */
 export function sliderFor(sheet: Sheet, key: string): SliderSpec | string {
   const raw = sheet.cells[key]?.raw ?? '';
-  if (raw.startsWith('=')) return `${key} tiene una fórmula: un deslizador mueve un dato (un número).`;
+  if (raw.startsWith('=')) return parseSliderFormula(raw)?.spec ?? `${key} tiene una fórmula: un deslizador mueve un dato (un número).`;
   const v = parseLiteral(raw);
   if (raw !== '' && typeof v !== 'number') return `${key} no tiene un número.`;
   return defaultSlider(typeof v === 'number' ? v : 0);
@@ -33,7 +34,7 @@ const label = (wb: Workbook, sheetId: string, key: string) => {
 export function SlidersCard({ wb, sheet, activeKey, edit, sliders }: { wb: Workbook; sheet: Sheet; activeKey: string; edit(e: Edit): void; sliders: Sliders }) {
   const list = allSliders(wb);
   const [openId, setOpenId] = useState<string | null>(null);
-  const activeSlider = sheet.cells[activeKey]?.slider;
+  const activeSlider = cellSlider(sheet.cells[activeKey]);
   const set = (sheetId: string, key: string, spec: SliderSpec | null) => {
     const why = spec ? checkSlider(spec) : null;
     if (why) return notify(why);
@@ -100,7 +101,7 @@ export function SlidersCard({ wb, sheet, activeKey, edit, sliders }: { wb: Workb
                 onPointerUp={(e) => sliders.scrub(id, Number((e.target as HTMLInputElement).value), true)}
                 onKeyUp={(e) => sliders.scrub(id, Number((e.target as HTMLInputElement).value), true)}
               />
-              {openId === id && <SliderProps spec={spec} onSave={(next) => set(sheetId, key, next)} onRemove={() => set(sheetId, key, null)} />}
+              {openId === id && <SliderProps spec={spec} formula={!!wb.sheets.find((s) => s.id === sheetId)?.cells[key]?.raw.startsWith('=')} onSave={(next) => set(sheetId, key, next)} onRemove={() => set(sheetId, key, null)} />}
             </div>
           );
         })}
@@ -110,7 +111,7 @@ export function SlidersCard({ wb, sheet, activeKey, edit, sliders }: { wb: Workb
   );
 }
 
-function SliderProps({ spec, onSave, onRemove }: { spec: SliderSpec; onSave(s: SliderSpec): void; onRemove(): void }) {
+function SliderProps({ spec, onSave, onRemove, formula = false }: { spec: SliderSpec; onSave(s: SliderSpec): void; onRemove(): void; formula?: boolean }) {
   const num = (v: string) => Number(v.replace(',', '.'));
   const field = (labelText: string, k: 'min' | 'max' | 'step' | 'seconds') => (
     <label>
@@ -140,13 +141,71 @@ function SliderProps({ spec, onSave, onRemove }: { spec: SliderSpec; onSave(s: S
           ))}
         </select>
       </label>
-      <label className="ex-check slider-wait">
-        <input type="checkbox" checked={!!spec.wait} onChange={(e) => onSave({ ...spec, wait: e.target.checked })} />
-        Esperar a que el cálculo iterativo converja en cada paso
-      </label>
+      {!formula && (
+        <label className="ex-check slider-wait">
+          <input type="checkbox" checked={!!spec.wait} onChange={(e) => onSave({ ...spec, wait: e.target.checked })} />
+          Esperar a que el cálculo iterativo converja en cada paso
+        </label>
+      )}
       <button type="button" className="pill danger" onClick={onRemove}>
         Quitar el deslizador
       </button>
     </div>
+  );
+}
+
+/**
+ * The Datos panel's card: the active cell's slider, to make, set up or take off, next to the
+ * cell's other rules about its data (validation). The same slider can be written as a formula,
+ * =DESLIZADOR(valor; mín; máx; [paso]; [modo]; [segundos]): then its range lives in the formula.
+ */
+export function CellSliderCard({ sheet, activeKey, edit, sliders }: { sheet: Sheet; activeKey: string; edit(e: Edit): void; sliders: Sliders }) {
+  const cell = sheet.cells[activeKey];
+  const spec = cellSlider(cell);
+  const formula = !!cell && cell.raw.startsWith('=') && !!spec;
+  const id = `${sheet.id}!${activeKey}`;
+  const set = (next: SliderSpec | null) => {
+    const why = next ? checkSlider(next) : null;
+    if (why) return notify(why);
+    edit({ type: 'slider', sheetId: sheet.id, key: activeKey, spec: next });
+  };
+  if (!spec) {
+    const can = sliderFor(sheet, activeKey);
+    return (
+      <Card title="Deslizador">
+        <p>Que el número de {activeKey} se mueva entre un mínimo y un máximo con una manija en la celda, y todo lo que lo lee se recalcule.</p>
+        <button type="button" className="pill" style={{ alignSelf: 'flex-start' }} disabled={typeof can === 'string'} title={typeof can === 'string' ? can : undefined} onClick={() => typeof can !== 'string' && set(can)}>
+          Convertir {activeKey} en deslizador
+        </button>
+        <p className="muted">
+          {typeof can === 'string' ? `${can} ` : ''}También se puede escribir como fórmula: <code>=DESLIZADOR(5; 0; 10; 1)</code> (valor; mínimo; máximo; paso).
+        </p>
+      </Card>
+    );
+  }
+  const value = sliders.valueOf(id);
+  const playing = sliders.playingIds.includes(id);
+  return (
+    <Card title={`Deslizador de ${activeKey}`}>
+      <div className="slider-head">
+        <button type="button" className="slider-play-btn" aria-label={playing ? `Pausar ${activeKey}` : `Reproducir ${activeKey}`} onClick={() => sliders.toggle(id)}>
+          {playing ? '❚❚' : '▶'}
+        </button>
+        <span className="slider-value">{String(value).replace('.', ',')}</span>
+      </div>
+      <input
+        type="range"
+        aria-label={`Valor de ${activeKey}`}
+        min={spec.min}
+        max={spec.max}
+        step={spec.step || 'any'}
+        value={value}
+        onChange={(e) => sliders.scrub(id, Number(e.target.value), false)}
+        onPointerUp={(e) => sliders.scrub(id, Number((e.target as HTMLInputElement).value), true)}
+        onKeyUp={(e) => sliders.scrub(id, Number((e.target as HTMLInputElement).value), true)}
+      />
+      {formula && <p className="muted">Escrito como fórmula: al moverlo cambia el primer valor de =DESLIZADOR(…), y el resto guarda el rango.</p>}
+      <SliderProps key={JSON.stringify(spec)} spec={spec} formula={formula} onSave={set} onRemove={() => set(null)} />
+    </Card>
   );
 }

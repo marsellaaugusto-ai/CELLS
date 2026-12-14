@@ -1,4 +1,5 @@
 import { SparklinesCard } from './SparklinesCard';
+import { CellSliderCard } from './SlidersCard';
 import { ConstantPricesCard } from './ConstantPricesCard';
 import { CleanDataCard } from './CleanDataCard';
 import { StatsCard } from './stats/StatsCard';
@@ -380,6 +381,7 @@ export function DatosPanel(p: PanelProps) {
       <FiltersCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <PivotCard wb={p.wb} sheet={p.sheet} values={p.evaluation.values} spills={p.evaluation.spills[p.sheet.id] ?? {}} rect={p.rect} activeKey={p.activeKey} edit={p.edit} goTo={p.goTo} />
       <ConstantPricesCard wb={p.wb} sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
+      <CellSliderCard sheet={p.sheet} activeKey={p.activeKey} edit={p.edit} sliders={p.sliders} />
       <ValidationCard key={`${p.sheet.id}!${rectLabel(p.rect)}`} sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <CleanDataCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
       <StatsCard sheet={p.sheet} values={p.values} rect={p.rect} edit={p.edit} />
