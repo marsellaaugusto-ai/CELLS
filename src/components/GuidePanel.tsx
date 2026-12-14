@@ -76,7 +76,7 @@ export function GuidePanel(p: PanelProps) {
             corre con la copia. Así se arma un campo: la misma fórmula en todas las celdas, cada una con sus vecinas.
           </li>
           <li>El panel <i>Fórmulas</i> tiene las funciones por tema: básicas, aritmética y teoría de números, y matrices.</li>
-          <li>Para pintar un campo como mapa de calor: <i>Formato → Escala de color</i>.</li>
+          <li>Para pintar un campo como mapa de calor: <i>Formato → Formato condicional</i> (escalas perceptuales, divergentes con centro, bandas y reglas).</li>
         </ul>
       </Card>
 

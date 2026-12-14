@@ -1705,6 +1705,7 @@ export default function App() {
                 actions={actions}
                 approx={approx}
                 calcNotes={calcNotes}
+                cond={evaluation.cond?.[sheet.id]}
                 outside={outside}
                 selMode={selMode}
                 setSelMode={setSelMode}
@@ -1906,6 +1907,7 @@ export default function App() {
       <SheetDock
         env={canvasEnv}
         values={values}
+        cond={evaluation.cond?.[sheet.id]}
         dark={theme === 'dark'}
         state={dock}
         setState={setDock}

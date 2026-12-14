@@ -23,7 +23,7 @@ import { series, sparkCells, type SparkGroup } from '../model/sparklines';
 import { Sparkline } from './Sparkline';
 import { columnActive, filterExtent, filteredRows, filterFor, withColumn, type AutoFilter } from '../model/autoFilter';
 import { FilterMenu } from './FilterMenu';
-import { colorScales } from '../model/colorScales';
+import { conditionalLooks, type CondValues, type Look } from '../model/condFormat';
 import { offsets, scrollToShow, windowOf } from './gridWindow';
 import { css } from '../uiScale';
 import type { GridGeometry } from './images/SheetImages';
@@ -86,6 +86,8 @@ interface Props {
   approx: Set<string>;
   /** What DERIVAR, INTEGRAR… noticed about a cell (a corner, a divergent integral), by A1 key. */
   calcNotes?: Record<string, string>;
+  /** What the formulas of the conditional formatting rules gave (see engine/condEval.ts). */
+  cond?: CondValues;
   /** F8 (grow the block) / Shift + F8 (add blocks): kept by the app, which shows it in the status bar. */
   selMode?: SelMode;
   setSelMode?: Dispatch<SetStateAction<SelMode>>;
@@ -158,7 +160,7 @@ const ROW_H = { normal: 28, compact: 22 };
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-export function Grid({ sheet, values, approx, calcNotes, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, lights, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText, fillMenu, quickSum }: Props) {
+export function Grid({ sheet, values, cond, approx, calcNotes, outside, selMode: modeProp, setSelMode: setModeProp, sel, editing, show, theme, actions, peers, baseFont, onCopy, onPaste, zoom = 1, setZoom, zoomApi, marks, breaks, context, lights, pivots, onHoverCell, spill, matrices = [], openGroup = null, exercise, units, sliders, overlay, frames = [], onEditText, fillMenu, quickSum }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   usePinchZoom(scrollRef, zoom, (z) => setZoom?.(z), SHEET_ZOOM.min, SHEET_ZOOM.max, true);
   const dragging = useRef(false);
@@ -212,7 +214,7 @@ export function Grid({ sheet, values, approx, calcNotes, outside, selMode: modeP
   const inExtra = (r: number, c: number) => extra.some((x) => inRect(x, r, c));
   const peerAt = new Map(peers.map((p) => [p.key, p]));
   const bars = useMemo(() => dataBars(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
-  const scales = useMemo(() => colorScales(sheet.layout?.conditional, values), [sheet.layout?.conditional, values]);
+  const looks = useMemo(() => conditionalLooks(sheet.layout?.conditional, values, cond), [sheet.layout?.conditional, values, cond]);
   const sparks = useMemo(() => {
     const out = new Map<string, { group: SparkGroup; xs: (number | null)[]; label: string }>();
     for (const group of sheet.layout?.sparklines ?? []) for (const { key, data } of sparkCells(group)) out.set(key, { group, xs: series(values, data), label: `Minigráfico de ${rectLabel(data)}` });
@@ -1025,8 +1027,8 @@ export function Grid({ sheet, values, approx, calcNotes, outside, selMode: modeP
                       gridRow: merge ? `${r + rowOffset} / span ${merge.r1 - merge.r0 + 1}` : r + rowOffset,
                       gridColumn: merge ? `${c + colOffset} / span ${merge.c1 - merge.c0 + 1}` : c + colOffset,
                       ...cellLook(v, fmt, theme),
-                      // A color scale paints the cell, unless it has its own fill (a car drawn in a flow field).
-                      ...(fmt?.fill ? undefined : scales.get(key)),
+                      // Conditional formatting; a color scale leaves a cell with its own fill alone (a car drawn in a flow field).
+                      ...lookStyle(looks.get(key), !!fmt?.fill),
                       // The heat of the context is laid over the cell's own color.
                       ...(ctx?.heat !== undefined && !active ? { backgroundImage: `linear-gradient(${heatColor(ctx.heat, theme === 'dark' ? 0.5 : 0.55)}, ${heatColor(ctx.heat, theme === 'dark' ? 0.5 : 0.55)})` } : {}),
                       ...sticky,
@@ -1413,4 +1415,16 @@ function PauseIcon() {
       <rect x="5" y="0.5" width="2.5" height="9" fill="currentColor" />
     </svg>
   );
+}
+
+/** The CSS a conditional format puts on a cell. */
+function lookStyle(look: Look | undefined, ownFill: boolean): CSSProperties | undefined {
+  if (!look || (look.scale && ownFill)) return undefined;
+  return {
+    ...(look.background ? { background: look.background } : {}),
+    ...(look.color ? { color: look.color } : {}),
+    ...(look.bold ? { fontWeight: 700 } : {}),
+    ...(look.italic ? { fontStyle: 'italic' } : {}),
+    ...(look.strike ? { textDecoration: 'line-through' } : {}),
+  };
 }

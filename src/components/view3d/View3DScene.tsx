@@ -25,20 +25,20 @@ function scaler(b: Bounds, equal: boolean) {
 }
 
 /** A grid with its second surface (a block compared), that one see-through and in one color. */
-function gridMeshes(shape: Extract<Shape, { kind: 'grid' }>, map: ReturnType<typeof scaler>) {
-  const group = gridMesh(shape, map);
+function gridMeshes(shape: Extract<Shape, { kind: 'grid' }>, map: ReturnType<typeof scaler>, tint?: Tint) {
+  const group = gridMesh(shape, map, undefined, tint);
   if (shape.second) group.add(gridMesh({ ...shape, z: shape.second, tone: shape.second, second: undefined }, map, 0x4b9ff0));
   return group;
 }
 
-function gridMesh(shape: Extract<Shape, { kind: 'grid' }>, map: ReturnType<typeof scaler>, solid?: number) {
+function gridMesh(shape: Extract<Shape, { kind: 'grid' }>, map: ReturnType<typeof scaler>, solid?: number, tint?: Tint) {
   const { nu, nv } = shape;
   const pos = new Float32Array(nu * nv * 3), col = new Float32Array(nu * nv * 3);
   for (let k = 0; k < nu * nv; k++) {
     const ok = Number.isFinite(shape.z[k]);
     const p = ok ? map.at(shape.x[k], shape.y[k], shape.z[k]) : [0, 0, 0];
     pos.set(p, k * 3);
-    col.set(shape.phase ? phaseColor(shape.tone[k]) : heatColor(unit(shape.tone[k], shape.tones)), k * 3);
+    col.set(shape.phase ? phaseColor(shape.tone[k]) : tint ? tint(shape.tone[k]) : heatColor(unit(shape.tone[k], shape.tones)), k * 3);
   }
   const index: number[] = [];
   const ok = (k: number) => Number.isFinite(shape.z[k]);
@@ -89,7 +89,7 @@ function pointsMesh(shape: Extract<Shape, { kind: 'points' }>, map: ReturnType<t
   return mesh;
 }
 
-function barsMesh(shape: Extract<Shape, { kind: 'bars' }>, map: ReturnType<typeof scaler>) {
+function barsMesh(shape: Extract<Shape, { kind: 'bars' }>, map: ReturnType<typeof scaler>, tint?: Tint) {
   const { rows, cols } = shape;
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.6 }), rows * cols);
   const m = new THREE.Matrix4(), c = new THREE.Color();
@@ -104,7 +104,7 @@ function barsMesh(shape: Extract<Shape, { kind: 'bars' }>, map: ReturnType<typeo
       const w = 0.8 * map.s[0], d = 0.8 * map.s[1];
       m.makeScale(w, d, Math.max(1e-4, Math.abs(z1 - z0))).setPosition(x, y, (z0 + z1) / 2);
       mesh.setMatrixAt(n, m);
-      if (shape.heat) c.setRGB(...heatColor(unit(h, shape.tones)));
+      if (shape.heat) c.setRGB(...(tint ? tint(h) : heatColor(unit(h, shape.tones))));
       else c.setHex(ROW_COLORS[j % ROW_COLORS.length]);
       mesh.setColorAt(n, c);
       n++;
@@ -117,7 +117,10 @@ export interface SceneHandle {
   reset(): void;
 }
 
-export default function View3DScene({ shape, equal, dark, resetKey }: { shape: Shape; equal: boolean; dark: boolean; resetKey: number }) {
+/** The sheet's own color scale for the values (see model/condFormat.ts), as 0–1 RGB. */
+export type Tint = (v: number) => [number, number, number];
+
+export default function View3DScene({ shape, equal, dark, resetKey, tint }: { shape: Shape; equal: boolean; dark: boolean; resetKey: number; tint?: Tint }) {
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{ renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; controls: OrbitControls; content: THREE.Group; draw(): void } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -196,7 +199,7 @@ export default function View3DScene({ shape, equal, dark, resetKey }: { shape: S
     dispose(t.content);
     t.content.clear();
     const map = scaler(shape.bounds, equal);
-    t.content.add(shape.kind === 'grid' ? gridMeshes(shape, map) : shape.kind === 'points' ? pointsMesh(shape, map) : barsMesh(shape, map));
+    t.content.add(shape.kind === 'grid' ? gridMeshes(shape, map, tint) : shape.kind === 'points' ? pointsMesh(shape, map) : barsMesh(shape, map, tint));
     // The box around it, and its floor.
     const [hx, hy, hz] = map.half;
     const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2 * hx, 2 * hy, 2 * hz)), new THREE.LineBasicMaterial({ color: dark ? 0x6b7684 : 0x9aa5b1 }));
@@ -207,7 +210,7 @@ export default function View3DScene({ shape, equal, dark, resetKey }: { shape: S
     floor.position.z = -hz;
     t.content.add(floor);
     t.draw();
-  }, [shape, equal, dark]);
+  }, [shape, equal, dark, tint]);
 
   if (failed) return <div className="v3-error">Este navegador no puede dibujar en 3D (WebGL no está disponible).</div>;
   return <div ref={host} className="v3-scene" data-testid="v3-scene" />;

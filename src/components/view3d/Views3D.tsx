@@ -2,6 +2,8 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import type { Sheet, Value } from '../../model/types';
 import type { Edit } from '../../state/workbook';
 import { buildView, heatColor, phaseColor, type Range } from '../../view3d/build';
+import { legendFor, rectsOf, type CondValues } from '../../model/condFormat';
+import { LegendBar } from '../format/ConditionalCard';
 import { VIEW3D_KINDS, type View3DSpec } from '../../view3d/types';
 
 // The 3D views of a sheet, shown in the right panel. three.js loads the first time one is shown,
@@ -25,8 +27,12 @@ const PHASE = `linear-gradient(to right, ${[-3, -2, -1, 0, 1, 2, 3].map((k) => `
 const GRADIENT = `linear-gradient(to right, ${[0, 0.5, 1].map((t) => `rgb(${heatColor(t).map((c) => Math.round(c * 255)).join(',')})`).join(', ')})`;
 
 /** One 3D view, in the right panel. `actions` go in its title bar (e.g. placing it in the sheet). */
-export function View3DFrame({ spec, index, values, dark, change, actions }: { spec: View3DSpec; index: number; values: Record<string, Value>; dark: boolean; change(fn: (s: View3DSpec) => View3DSpec | null): void; actions?: React.ReactNode }) {
+export function View3DFrame({ spec, index, values, dark, change, actions, conditional, cond }: { spec: View3DSpec; index: number; values: Record<string, Value>; dark: boolean; change(fn: (s: View3DSpec) => View3DSpec | null): void; actions?: React.ReactNode; conditional?: unknown[]; cond?: CondValues }) {
   const built = useMemo(() => buildView(spec, values), [spec, values]);
+  const legend = useMemo(() => (spec.range && conditional?.length ? legendFor(conditional, rectsOf(spec.range)[0] ?? { r0: 0, c0: 0, r1: -1, c1: -1 }, values, cond) : null), [spec.range, conditional, values, cond]);
+  // A block painted on the sheet keeps its colors here (only where the color is the cell's value).
+  const own = legend && ((spec.kind === 'table' && !spec.compare) || (spec.kind === 'bars' && spec.heat)) ? legend : null;
+  const tint = useMemo(() => (own ? (v: number) => own.paint(v).map((x) => x / 255) as [number, number, number] : undefined), [own]);
   const [resetKey, setResetKey] = useState(0);
   const title = view3dTitle(spec, index);
   return (
@@ -52,7 +58,7 @@ export function View3DFrame({ spec, index, values, dark, change, actions }: { sp
         ) : (
           <>
             <Suspense fallback={<div className="v3-error">Cargando la vista 3D…</div>}>
-              <View3DScene shape={built} equal={!!spec.equal} dark={dark} resetKey={resetKey} />
+              <View3DScene shape={built} equal={!!spec.equal} dark={dark} resetKey={resetKey} tint={tint} />
             </Suspense>
             <div className="v3-legend" aria-label="Escalas">
               {built.kind === 'bars' ? (
@@ -72,6 +78,10 @@ export function View3DFrame({ spec, index, values, dark, change, actions }: { sp
                   arg −π
                   <i style={{ background: PHASE }} />
                   π
+                </span>
+              ) : own ? (
+                <span className="v3-scale v3-own" title={`Los colores de la hoja: ${own.title}`}>
+                  <LegendBar legend={own} />
                 </span>
               ) : (built.kind !== 'bars' || built.heat) && (
                 <span className="v3-scale">

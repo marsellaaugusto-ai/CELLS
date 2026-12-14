@@ -35,7 +35,7 @@ import { View3DCard } from './view3d/View3DCard';
 import { starterCanvas } from '../canvas/starter';
 import { CHART_TYPES, guessChartType, parseRange, currentRegion, type ChartSpec } from '../model/charts';
 import { DATA_BAR_COLORS, addDataBar, removeDataBars } from '../model/databars';
-import { COLOR_SCALES, addColorScale, removeColorScales } from '../model/colorScales';
+import { ConditionalCard } from './format/ConditionalCard';
 import type { Evaluation } from '../engine/evaluate';
 import { DEFAULT_ITERATION } from '../engine/iterate';
 import { edgeDashes } from '../equations/lines';
@@ -453,24 +453,7 @@ export function FormatoPanel(p: PanelProps) {
           Quitar las barras de la selección
         </button>
       </Card>
-      <Card title={`Escala de color · ${rectLabel(p.rect)}`}>
-        <p>Pinta cada celda según su número, del más chico al más grande: un mapa de calor de una placa o de un flujo.</p>
-        <div className="row" role="group" aria-label="Colores de la escala">
-          {COLOR_SCALES.map((sc) => (
-            <button
-              key={sc.name}
-              type="button"
-              className="pill"
-              onClick={() => p.edit({ type: 'layout', sheetId: p.sheet.id, patch: { conditional: addColorScale(p.sheet.layout?.conditional, p.rect, sc) } })}
-            >
-              <span className="scale-swatch" style={{ background: `linear-gradient(90deg, ${sc.colors.map((c) => `#${c.slice(2)}`).join(', ')})` }} /> {sc.name}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="pill" onClick={() => p.edit({ type: 'layout', sheetId: p.sheet.id, patch: { conditional: removeColorScales(p.sheet.layout?.conditional, p.rect) } })}>
-          Quitar la escala de la selección
-        </button>
-      </Card>
+      <ConditionalCard sheet={p.sheet} rect={p.rect} values={p.values} cond={p.evaluation.cond?.[p.sheet.id]} edit={p.edit} />
       <Card title={`Texto · ${rectLabel(p.rect)}`}>
         <div className="row">
           <button type="button" className="pill" aria-pressed={!!first.bold} onClick={() => apply({ bold: !first.bold })} style={{ fontWeight: 700 }}>

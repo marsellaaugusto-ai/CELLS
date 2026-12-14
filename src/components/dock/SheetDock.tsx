@@ -12,6 +12,8 @@ import type { DockState } from './dockState';
 interface Props {
   env: CanvasEnv;
   values: Record<string, Value>;
+  /** The results of the sheet's conditional formatting formulas (3D views take its colors). */
+  cond?: import('../../model/condFormat').CondValues;
   dark: boolean;
   state: DockState;
   setState(s: DockState): void;
@@ -22,7 +24,7 @@ interface Props {
   programs(): ReactNode;
 }
 
-export function SheetDock({ env, values, dark, state, setState, editChart, programCount, programs }: Props) {
+export function SheetDock({ env, values, cond, dark, state, setState, editChart, programCount, programs }: Props) {
   const { sheet, edit } = env;
   const charts = sheet.layout?.charts ?? [];
   return (
@@ -38,7 +40,7 @@ export function SheetDock({ env, values, dark, state, setState, editChart, progr
           />
         ),
         lienzos: () => <DockCanvases key={sheet.id} env={env} focus={state.focus} />,
-        vistas3d: () => <DockViews sheet={sheet} values={values} edit={edit} dark={dark} />,
+        vistas3d: () => <DockViews sheet={sheet} values={values} edit={edit} dark={dark} cond={cond} />,
         programas: () => <div className="dock-programs">{programs()}</div>,
       }}
     </RightDock>

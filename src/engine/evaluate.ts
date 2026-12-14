@@ -1,4 +1,8 @@
 import FormulaParser from 'fast-formula-parser';
+import { conditionalFormulas } from './condEval';
+import type { CondValues } from '../model/condFormat';
+/** Rule formulas are run on at most this many rows of a sheet. */
+const MAX_COND_ROWS = 20000;
 import { typedDate } from '../model/typedDate';
 import { parseKey, toKey } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
@@ -51,6 +55,8 @@ export interface Evaluation {
   links?: Map<string, Set<string>>;
   /** What DERIVAR, INTEGRAR… noticed, by cell ("sheetId!A1"): a corner, a divergent integral. */
   notes?: Map<string, string>;
+  /** What the formulas of the conditional formatting rules gave, by sheet id (see condEval.ts). */
+  cond?: Record<string, CondValues>;
 }
 
 export function parseLiteral(raw: string): Value {
@@ -338,7 +344,21 @@ function evaluateOnce(wb: Workbook, previous: Computed | undefined, known: Spill
       for (const key of spillKeys(anchor, area).slice(1)) values[key] = cache.get(nodeId(sheet, key)) ?? null;
     result[sheet.id] = values;
   }
-  return { values: result, approx, iteration, spills };
+  // The conditional formatting rules that are formulas, run by the same engine (see condEval.ts).
+  const cond: Record<string, CondValues> = {};
+  for (const sheet of wb.sheets) {
+    const rules = sheet.layout?.conditional;
+    if (!rules?.length) continue;
+    const { maxR, maxC } = bounds.get(sheet.id)!;
+    cond[sheet.id] = conditionalFormulas(rules, (formula, r, c) => {
+      try {
+        return fromEngine(parser.parse(translateFormula(formula), { sheet: sheet.name, row: r + 1, col: c + 1 }, false));
+      } catch (e) {
+        return { error: e instanceof FormulaError ? (e as { error: string }).error : '#ERROR!' };
+      }
+    }, { maxR: Math.min(maxR, MAX_COND_ROWS), maxC });
+  }
+  return { values: result, approx, iteration, spills, ...(Object.keys(cond).length ? { cond } : {}) };
 
   /**
    * Formulas caught in a loop (and those fed by one) came out as #CIRC!. With iterative

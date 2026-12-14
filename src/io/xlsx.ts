@@ -1,4 +1,5 @@
 import type ExcelJSNs from 'exceljs';
+import { toExcelRules } from '../model/condFormat';
 import type JSZipType from 'jszip';
 import { parseKey, toKey } from '../model/address';
 import { mergedBorder } from '../model/merge';
@@ -531,7 +532,7 @@ export async function readXlsx(data: ArrayBuffer, fileName: string): Promise<{ w
   if (counts.rich) kept.push(`${plural(counts.rich, 'texto', 'textos')} con formatos mezclados (superíndices como m², negritas parciales)`);
 
   const preserved: string[] = [];
-  if (counts.conditional) preserved.push(`${plural(counts.conditional, 'regla', 'reglas')} de formato condicional (se guardan; de ellas, las barras de datos ya se ven)`);
+  if (counts.conditional) preserved.push(`${plural(counts.conditional, 'regla', 'reglas')} de formato condicional (se ven y se editan en Formato → Formato condicional)`);
   if (otherValidations) preserved.push(`${plural(otherValidations, 'regla', 'reglas')} de validación que no son listas (se guardan; todavía no se aplican)`);
   if (unknownFns.size) {
     const list = [...unknownFns.entries()].map(([n, c]) => `${n} (${c})`).join(', ');
@@ -824,7 +825,8 @@ export async function writeXlsx(
       ws.mergeCells(m.r0 + 1, m.c0 + 1, m.r1 + 1, m.c1 + 1);
     }
     writeImages(x, ws, layout);
-    for (const rule of layout.conditional ?? []) {
+    // Excel keeps three stops of a scale; Cells' own fields (palette, bands) stay out.
+    for (const rule of toExcelRules(layout.conditional)) {
       try {
         ws.addConditionalFormatting(rule as ExcelJSNs.ConditionalFormattingOptions);
       } catch {

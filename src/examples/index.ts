@@ -156,6 +156,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./concreteStats').then((m) => m.concreteStats()),
   },
   {
+    id: 'formato-condicional',
+    title: 'Formato condicional',
+    subject: 'Estadística',
+    about: 'Anomalías de temperatura con una escala divergente centrada en 0 (los mismos colores en 3D) y un control de lotes con bandas, umbrales leídos de celdas, lotes repetidos, texto y una fórmula propia que marca la fila.',
+    build: () => import('./condFormatExample').then((m) => m.condFormatExample()),
+  },
+  {
     id: 'tres-d',
     title: 'Vistas en 3D',
     subject: 'Visualización',

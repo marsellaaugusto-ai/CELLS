@@ -2,6 +2,7 @@ import type { Sheet, Value } from '../../model/types';
 import type { Edit } from '../../state/workbook';
 import { ToSheetButton } from '../images/placeContext';
 import { updateView3d, View3DFrame, view3dTitle, views3dOf } from '../view3d/Views3D';
+import type { CondValues } from '../../model/condFormat';
 
 // Dock → 3D: the sheet's 3D views, one under the other. Closed ones wait in a row to open again.
 
@@ -10,9 +11,11 @@ interface Props {
   values: Record<string, Value>;
   edit(e: Edit): void;
   dark: boolean;
+  /** What the formulas of the sheet's conditional formatting gave, for its colors in 3D. */
+  cond?: CondValues;
 }
 
-export function DockViews({ sheet, values, edit, dark }: Props) {
+export function DockViews({ sheet, values, edit, dark, cond }: Props) {
   const views = views3dOf(sheet);
   if (!views.length)
     return (
@@ -41,6 +44,8 @@ export function DockViews({ sheet, values, edit, dark }: Props) {
               index={i}
               values={values}
               dark={dark}
+              conditional={sheet.layout?.conditional}
+              cond={cond}
               change={(fn) => updateView3d(edit, sheet.id, spec.id, fn)}
               actions={<ToSheetButton kind="view3d" id={spec.id} title={view3dTitle(spec, i)} />}
             />
