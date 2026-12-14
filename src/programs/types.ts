@@ -71,6 +71,8 @@ export interface IterateNode extends NodeBase {
   tol: number | null;
   /** At most this many rounds. */
   max: number;
+  /** Calculate its rounds with fractions (BigInt), not decimals: nothing is rounded. */
+  exact?: boolean;
   label?: string;
 }
 

@@ -5,6 +5,7 @@ import { FormulaRunner, isMatrix, truthy, type Bindings } from './formula';
 import { formulaVars, frameNames, nodeVars, portsOf } from './ports';
 import { parseFormula, walk, type Node } from '../equations/parse';
 import { analyze, type Analysis } from './structure';
+import { Unsupported, prepareExact, wireToDecimal } from './exactFormula';
 import type { CasesNode, EachNode, IterateNode, Program, ProgramNode, PValue } from './types';
 
 // Runs a program: its nodes in the order the wires ask, frames round after round. Everything a
@@ -148,6 +149,26 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
     return '';
   };
   const runner = new FormulaRunner(options.functions);
+  const byId = new Map(program.nodes.map((n) => [n.id, n]));
+  /** Is this node inside an Iterar that calculates with fractions? */
+  const exactAt = (id: string | undefined): boolean => {
+    for (let n = id ? byId.get(id) : undefined; n; n = n.parent ? byId.get(n.parent) : undefined) if (n.kind === 'iterate' && n.exact) return true;
+    return false;
+  };
+  const NOT_EXACT = 'Esta fórmula usa una función sin versión con fracciones: se calcula con decimales';
+  /** A formula with fractions when its frame asks for them (and it can), else with decimals. */
+  const calc = (formula: string, vars: string[], b: Bindings, exact: boolean, node?: string): PValue => {
+    if (exact) {
+      try {
+        return prepareExact(formula).run(b);
+      } catch (e) {
+        if (!(e instanceof Unsupported)) throw e;
+        problem(node, NOT_EXACT);
+      }
+      b = new Map([...b].map(([k, v]) => [k, wireToDecimal(v)]));
+    }
+    return runner.prepare(formula, vars).run(b);
+  };
   const deadline = options.deadline ?? now() + RUN_BUDGET_MS;
   const result: RunResult = { outputs: [], values: new Map(), chosen: new Map(), frames: new Map(), problems: [...a.problems] };
   const problem = (node: string | undefined, message: string) => {
@@ -180,7 +201,7 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
   const bindingsOf = (node: ProgramNode, vars: string[], env: Env): Bindings => new Map(vars.map((v) => [v.toLowerCase(), inputOf(node, v, env)]));
 
   /** A formula of a frame (its stop condition), reading names only. */
-  const byName = (formula: string, env: Env): PValue => {
+  const byName = (formula: string, env: Env, exact = false, frame?: string): PValue => {
     const { vars, error } = formulaVars(formula);
     if (error) return { error: '#VALUE!' };
     const b: Bindings = new Map();
@@ -189,7 +210,7 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
       b.set(v.toLowerCase(), key ? (env.get(key) ?? { error: '#N/A' }) : { error: '#NAME?' });
     }
     if (comparesComplex(formula, b)) return { error: '#VALUE!' };
-    return runner.prepare(formula, vars).run(b);
+    return calc(formula, vars, b, exact, frame);
   };
 
   /**
@@ -202,7 +223,7 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
       problem(node.id, COMPLEX_ORDER);
       return { error: '#VALUE!' };
     }
-    return runner.prepare(formula, vars).run(b);
+    return calc(formula, vars, b, exactAt(node.id), node.id);
   };
 
   const runCases = (n: CasesNode, env: Env): { v: PValue; chosen: number } => {
@@ -227,7 +248,7 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
         case 'input':
           break;
         case 'value':
-          env.vals.set(`${n.id}:out`, runner.prepare(n.formula, []).run(new Map()));
+          env.vals.set(`${n.id}:out`, calc(n.formula, [], new Map(), exactAt(n.id), n.id));
           break;
         case 'formula': {
           const vars = nodeVars(n);
@@ -316,7 +337,7 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
         }
       }
       if (f.stop.trim()) {
-        const s = byName(f.stop, inner);
+        const s = byName(f.stop, inner, exactAt(f.id), f.id);
         if (!isMatrix(s) && isError(s)) {
           failed = s;
           reason = 'error';

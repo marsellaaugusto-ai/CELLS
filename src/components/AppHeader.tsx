@@ -69,7 +69,7 @@ export function AppHeader({ fileName, onRename, scale, exact }: {
           type="button"
           className="exact-toggle"
           aria-pressed={exact.on}
-          title="Exacto: los resultados de las fórmulas como fracciones, π, √ o e cuando tienen una forma simple, también las partes de un complejo: (1/2)+(1/3)i. El cálculo no cambia; la barra de fórmulas sigue mostrando el decimal."
+          title="Exacto: los resultados de las fórmulas como fracciones, π, √ o e cuando tienen una forma simple, también las partes de un complejo: (1/2)+(1/3)i. El cálculo no cambia; la barra de fórmulas sigue mostrando el decimal. Atajo: Ctrl+Mayús+F."
           onClick={exact.toggle}
         >
           {exact.on ? '⅓ Exacto' : '0,33 Decimal'}

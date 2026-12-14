@@ -43,6 +43,6 @@ export function trajectoryColumns(program: Program, frame: string, state: string
   }
   const n = Math.max(0, ...paths.map((p) => p?.points.length ?? 0));
   const rows = [header];
-  for (let k = 0; k < n; k++) rows.push(paths.map((p) => (p && k < p.points.length ? (p.points[k].im === 0 ? String(p.points[k].re) : complexLabel(p.points[k], 12)) : '')));
+  for (let k = 0; k < n; k++) rows.push(paths.map((p) => (p && k < p.points.length ? (p.texts?.[k] ?? (p.points[k].im === 0 ? String(p.points[k].re) : complexLabel(p.points[k], 12))) : '')));
   return { live, rows };
 }

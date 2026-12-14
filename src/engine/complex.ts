@@ -2,6 +2,8 @@
 // plain number when the imaginary part is 0. One reader and one writer, so the IM functions, the
 // eigenvalues and the canvas's Argand plane all agree.
 
+import { parseExactComplex, toComplexNumber } from '../exact/complexText';
+
 export interface Complex {
   re: number;
   im: number;
@@ -39,7 +41,12 @@ export function parseComplex(v: unknown): Complex | null {
   const s = v.replace(/\s+/g, '').replace(/^\+/, '');
   if (!s) return null;
   const m = FULL.exec(s);
-  if (!m) return null;
+  if (!m) {
+    // Parts written as fractions, as an exact calculation gives them: (37/32)+(27/32)i.
+    if (!/\d\/\d/.test(s)) return null;
+    const z = parseExactComplex(s);
+    return z ? toComplexNumber(z) : null;
+  }
   if (m[7]) {
     // Only an imaginary part: "2i", "-i".
     const mag = m[6] ? toNum(m[6]) : 1;

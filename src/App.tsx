@@ -109,7 +109,7 @@ import { outsideCells } from './quotes/describe';
 import { readPref, writePref } from './storage/prefs';
 import { ProgramsPanel } from './components/programs/ProgramsPanel';
 import type { ToSheet } from './components/programs/TrajectoryPanel';
-import { setExactDisplay, shownNumber } from './engine/exact';
+import { setExactDisplay, setExactToggle, shownNumber } from './engine/exact';
 import { PROGRAM_TEMPLATES, programFrom } from './programs/templates';
 
 type SaveState = 'saved' | 'saving' | 'error';
@@ -254,6 +254,10 @@ export default function App() {
   const [show, setShowState] = useState<ShowOptions>(() => ({ ...DEFAULT_SHOW, ...readPref('cells:show', {}) }));
   // Programas, the totals and the program's Gráfico read the Exacto switch from here.
   setExactDisplay(!!show.exact);
+  const toggleExact = () => setShow({ ...show, exact: !show.exact });
+  setExactToggle(toggleExact);
+  const toggleExactRef = useRef(toggleExact);
+  toggleExactRef.current = toggleExact;
   const setShow = (next: ShowOptions) => {
     setShowState(next);
     writePref('cells:show', next);
@@ -348,6 +352,12 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
         setPrinting(true);
+        return;
+      }
+      // Ctrl+Mayús+F: fractions (Exacto) or decimals, everywhere at once.
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyF') {
+        e.preventDefault();
+        toggleExactRef.current();
         return;
       }
       if (e.shiftKey && e.key === 'F3') {
@@ -1183,7 +1193,7 @@ export default function App() {
         playSliders: sliders.playAll,
         cellSize: () => setSizing(true),
         recalc: () => setRecalcTick((t) => t + 1),
-        toggleExact: () => setShow({ ...show, exact: !show.exact }),
+        toggleExact,
         exact: !!show.exact,
         toggleStep: () => {
           setStepIter(!stepIter);
@@ -1469,7 +1479,7 @@ export default function App() {
         fileName={wb.name}
         onRename={(name) => edit({ type: 'renameBook', name })}
         scale={{ pref: uiScalePref, now: uiScaleNow, set: setUiScalePref }}
-        exact={{ on: !!show.exact, toggle: () => setShow({ ...show, exact: !show.exact }) }}
+        exact={{ on: !!show.exact, toggle: toggleExact }}
       />
       <div className="app-body">
       <Rail

@@ -1,4 +1,5 @@
 import { parseComplex, type Complex } from '../engine/complex';
+import { isExactText } from '../exact/complexText';
 import { isMatrix } from './formula';
 import type { PValue } from './types';
 
@@ -12,20 +13,25 @@ export interface Trajectory {
   complex: boolean;
   /** Values of the history that aren't numbers (errors, text), left out. */
   skipped: number;
+  /** Per point: its text when an exact calculation wrote it ((37/32)+(27/32)i), to show every digit. */
+  texts?: (string | null)[];
 }
 
 /** Reads a history (a column, as Iterar's «historial» gives it); null when there is nothing to draw. */
 export function trajectoryOf(hist: PValue | undefined): Trajectory | null {
   if (hist === undefined || !isMatrix(hist)) return null;
   const points: Complex[] = [];
+  const texts: (string | null)[] = [];
   let skipped = 0;
   for (const row of hist) {
     const z = parseComplex(row[0]);
-    if (z) points.push(z);
-    else skipped++;
+    if (z) {
+      points.push(z);
+      texts.push(isExactText(row[0]) ? row[0] : null);
+    } else skipped++;
   }
   if (!points.length) return null;
-  return { points, complex: points.some((z) => z.im !== 0), skipped };
+  return { points, complex: points.some((z) => z.im !== 0), skipped, texts };
 }
 
 /** Round numbers for an axis from lo to hi, about `count` of them (1, 2 or 5 times a power of ten). */

@@ -1,9 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { complexLabel as decimalLabel, type Complex } from '../../engine/complex';
-import { shownComplex } from '../../engine/exact';
+import { exactDisplay, onExactDisplay, shownComplex, toggleExactDisplay } from '../../engine/exact';
+import { exactComplexLabel, parseExactComplex } from '../../exact/complexText';
 
 /** A value of the path as the Exacto switch says. */
 const complexLabel = (z: Complex, digits?: number) => shownComplex(z, (w) => decimalLabel(w, digits));
+
+/** Point i of a path: with fractions on, the exact text if a calculation with fractions wrote it. */
+function pointLabel(t: Trajectory, i: number, fractions: boolean): string {
+  const text = t.texts?.[i];
+  const q = fractions && text ? parseExactComplex(text) : null;
+  // Long fractions wrap after a / or before a sign, never inside 2¹⁵¹.
+  return q ? exactComplexLabel(q).replace(/\//g, '/\u200b').replace(/(.)([+-])/g, '$1\u200b$2') : complexLabel(t.points[i], 6);
+}
+
+/** The switch between fractions and decimals, shared with the top bar's (Ctrl+Mayús+F). */
+export function FractionToggle() {
+  const on = useSyncExternalStore(onExactDisplay, exactDisplay);
+  return (
+    <button type="button" className="exact-toggle pg-frac-toggle" aria-pressed={on} onClick={toggleExactDisplay} title="Ver los valores como fracciones o como decimales (Ctrl+Mayús+F)">
+      {on ? '½ Fracción' : '0,5 Decimal'}
+    </button>
+  );
+}
 import { markScale, niceTicks, panBy, plotView, zoomAt, type Trajectory } from '../../programs/trajectory';
 import { varTex } from '../../programs/tex';
 import { MathTex } from '../MathTex';
@@ -65,6 +84,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
   const svgRef = useRef<SVGSVGElement>(null);
   const figRef = useRef<HTMLElement>(null);
   const [hover, setHover] = useState<{ s: number; i: number; x: number; y: number } | null>(null);
+  const fractions = useSyncExternalStore(onExactDisplay, exactDisplay);
   // The drawing as wide as the panel lets it be.
   const [W, setW] = useState(360);
   const H = Math.round(W * SIZE.ratio);
@@ -333,7 +353,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
       {hover && (
         <div className={`pg-plot-tip${hover.x > (figRef.current?.clientWidth ?? 0) / 2 ? ' pg-plot-tip-left' : ''}`} style={{ left: hover.x, top: hover.y }} role="tooltip">
           {series.length > 1 && <i className="pg-swatch" style={{ background: series[hover.s].color }} />}
-          <MathTex tex={varTex(state, String(hover.i))} display={false} className="pg-inline-tex" /> = <b>{complexLabel(tipOf(hover).z, 6)}</b>
+          <MathTex tex={varTex(state, String(hover.i))} display={false} className="pg-inline-tex" /> = <b>{pointLabel(series[hover.s].trajectory, hover.i, fractions)}</b>
           <span className="pg-muted">
             {complex ? ` · |z| = ${num(tipOf(hover).abs)}` : ''} · vuelta {hover.i}
             {series.length > 1 ? ` · desde ${series[hover.s].label}` : ''}
@@ -344,18 +364,19 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
         {shown !== null ? (
           <>
             {series.length > 1 && <i className="pg-swatch" style={{ background: series[shown.s].color }} />}
-            <MathTex tex={varTex(state, String(shown.i))} display={false} className="pg-inline-tex" /> = <b>{complexLabel(series[shown.s].trajectory.points[shown.i], 6)}</b>
+            <MathTex tex={varTex(state, String(shown.i))} display={false} className="pg-inline-tex" /> = <b>{pointLabel(series[shown.s].trajectory, shown.i, fractions)}</b>
             {complex && <span className="pg-muted"> · |z| = {num(Math.hypot(series[shown.s].trajectory.points[shown.i].re, series[shown.s].trajectory.points[shown.i].im))}</span>}
             {series.length > 1 && <span className="pg-muted"> · desde {series[shown.s].label}</span>}
           </>
         ) : (
           <span className="pg-muted">
-            ○ inicio <MathTex tex={varTex(state, '0')} display={false} className="pg-inline-tex" /> = {complexLabel(main.trajectory.points[0], 6)} · ● final ={' '}
-            {complexLabel(main.trajectory.points[n - 1], 6)}
+            ○ inicio <MathTex tex={varTex(state, '0')} display={false} className="pg-inline-tex" /> = {pointLabel(main.trajectory, 0, fractions)} · ● final ={' '}
+            {pointLabel(main.trajectory, n - 1, fractions)}
           </span>
         )}
+        <FractionToggle />
       </div>
-      <p className="pg-plot-hint">Rueda: acercar o alejar · arrastrar: mover · clic en un punto: elegir ese recorrido (y, en el de prueba, ir a esa vuelta en Recorrer) · clic en el vacío: ver todos.</p>
+      <p className="pg-plot-hint">Rueda o dos dedos: acercar o alejar · arrastrar: mover · doble clic: ver todo · clic en un punto: elegir ese recorrido (y, en el de prueba, ir a esa vuelta en Recorrer) · clic en el vacío: ver todos.</p>
       {main.trajectory.skipped > 0 && <p className="pg-plot-note">{main.trajectory.skipped} valores no son números y no se dibujan.</p>}
       {!arrows && <p className="pg-plot-note">Son muchas vueltas: se dibujan las líneas sin flechas.</p>}
     </figure>

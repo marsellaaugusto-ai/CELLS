@@ -73,6 +73,10 @@ export function FrameBox(p: NodeViewProps & { size: { w: number; h: number }; st
                 }}
               />
             </label>
+            <label className="pg-mini pg-exact" title="Calcular cada vuelta con fracciones exactas en vez de decimales: nada se redondea (3+4i a la mitad 200 veces da …/2¹⁵¹ con todas sus cifras). Es más lento; lo que no puede ser fracción (IM.ABS de 1+i es √2) sale en decimal.">
+              <input type="checkbox" checked={!!n.exact} onChange={(e) => p.change({ exact: e.target.checked || undefined } as Partial<ProgramNode>)} />
+              <span>fracciones exactas</span>
+            </label>
           </>
         ) : (
           <>

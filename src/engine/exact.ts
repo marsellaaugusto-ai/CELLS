@@ -6,6 +6,7 @@
 // into strange fractions. It is a recognition, not a proof: the decimal stays one click away.
 
 import { parseComplex, type Complex } from './complex';
+import { exactComplexLabel, parseExactComplex, twoTo } from '../exact/complexText';
 import type { Value } from '../model/types';
 
 /** Matching tolerance, relative to the size of the number. */
@@ -120,6 +121,8 @@ export function exactText(x: number): string | null {
 function find(x: number): string | null {
   const f = toFraction(x);
   if (f) return `${f[0]}/${f[1]}`;
+  const h = halves(x);
+  if (h) return h;
   // A multiple of π (angles), then a root (√2/2), then e, then a quadratic number.
   const pi = toFraction(x / Math.PI, 360);
   if (pi && Math.abs(pi[0]) <= 10_000) return times(pi[0], 'π', pi[1]);
@@ -132,6 +135,21 @@ function find(x: number): string | null {
   const e = toFraction(x / Math.E, 100);
   if (e && Math.abs(e[0]) <= 1000) return times(e[0], 'e', e[1]);
   return quadratic(x);
+}
+
+/**
+ * A fraction whose denominator is a power of two, as halving again and again gives: 781/1024,
+ * 37/2²⁰. A double holds these exactly, so it isn't a guess; to keep ordinary decimals (0,1 is
+ * also some p/2ᵏ, with p of 53 bits) from turning into one, p has to be short (up to 2⁴⁰).
+ */
+function halves(x: number): string | null {
+  let p = x, k = 0;
+  while (!Number.isInteger(p) && k < 80) {
+    p *= 2;
+    k++;
+  }
+  if (!Number.isInteger(p) || k === 0 || Math.abs(p) > 2 ** 40) return null;
+  return k <= 16 ? `${p}/${2 ** k}` : `${p}/${twoTo(k)}`;
 }
 
 /** A complex number with its parts in exact form where they have one: 1/2+√3/2i. */
@@ -151,7 +169,13 @@ export function exactComplexText(z: Complex): string | null {
 /** A cell's value in exact form (a number, or a complex number written as text), or null. */
 export function exactValueText(v: Value): string | null {
   if (typeof v === 'number') return exactText(v);
-  if (typeof v !== 'string' || !/i$/.test(v.trim())) return null;
+  if (typeof v !== 'string') return null;
+  // Written by an exact calculation: its own digits, not a guess from the decimal.
+  if (/\d\/\d/.test(v)) {
+    const q = parseExactComplex(v);
+    if (q) return exactComplexLabel(q);
+  }
+  if (!/i$/.test(v.trim())) return null;
   const z = parseComplex(v);
   return z ? exactComplexText(z) : null;
 }
@@ -159,10 +183,28 @@ export function exactValueText(v: Value): string | null {
 // The «Exacto» switch, for the places that write numbers outside the grid (Programas, the
 // selection's totals, the Gráfico of a program). App sets it on each render.
 let exactOn = false;
+const listeners = new Set<() => void>();
 export const setExactDisplay = (on: boolean) => {
+  if (on === exactOn) return;
   exactOn = on;
+  // App sets it while it renders: the others hear of it after that render, not during it.
+  queueMicrotask(() => listeners.forEach((f) => f()));
 };
 export const exactDisplay = () => exactOn;
+/** Called when the switch changes (for a component to show it: useSyncExternalStore). */
+export const onExactDisplay = (f: () => void) => {
+  listeners.add(f);
+  return () => {
+    listeners.delete(f);
+  };
+};
+// The switch lives in the app's settings; App gives the way to flip it, so a button anywhere
+// (the Gráfico of Programas) flips the same one and both always agree.
+let flip: (() => void) | null = null;
+export const setExactToggle = (f: (() => void) | null) => {
+  flip = f;
+};
+export const toggleExactDisplay = () => flip?.();
 
 /** A number as the switch says: its exact form when on and it has one, else `decimal(x)`. */
 export function shownNumber(x: number, decimal: (x: number) => string): string {

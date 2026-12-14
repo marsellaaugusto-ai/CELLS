@@ -2107,8 +2107,8 @@ body { font-size: var(--d-fs); }
 .app { flex-direction: column; gap: 6px; padding: 6px; }
 .app-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 6px; }
 .app-head { min-height: 30px; border-radius: 8px; flex: none; }
-.app-head .exact-toggle { margin-left: auto; }
-.app-head .exact-toggle + .app-scale { margin-left: 8px; }
+.app-head .exact-toggle { margin-left: 10px; }
+.app-head .app-scale { margin-left: auto; }
 @media (max-width: 900px) {
   .app-body { flex-wrap: wrap; height: auto; }
 }
@@ -2168,3 +2168,9 @@ body { font-size: var(--d-fs); }
   .app-body > * { max-width: 100%; }
   .toolbar .tool-group { flex-wrap: wrap; }
 }
+
+/* v4.24: the Gráfico's switch between fractions and decimals; long exact values wrap. */
+.pg-plot-read .pg-frac-toggle { margin-left: auto; }
+.pg-plot-read b, .pg-plot-read .pg-muted { overflow-wrap: break-word; min-width: 0; }
+.pg-exact { cursor: pointer; }
+.pg-exact input { margin: 0; accent-color: var(--mode); }
