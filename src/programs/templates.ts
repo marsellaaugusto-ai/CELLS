@@ -124,7 +124,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   {
     id: 'collatz-3z',
     title: 'Collatz 3z+1 en el plano',
-    about: 'z = a + bi: si a + b es par, z/2 = a/2 + (b/2)i; si no, 3z + 1 = (3a + 1) + 3bi; hasta que z llega a 1. La suma a + b hace el Collatz de siempre y z se acerca al ciclo 1 → 4 → 2. El Gráfico dibuja cada salto con una flecha y compara varios valores iniciales.',
+    about: 'z = a + bi: si a + b es par, z/2 = a/2 + (b/2)i; si no, 3z + 1 = (3a + 1) + 3bi; hasta que a + b = 1. La suma a + b hace el Collatz de siempre (por eso para cuando llega a 1) y z se acerca al ciclo 1 → 4 → 2. El Gráfico dibuja cada salto con una flecha y compara varios valores iniciales.',
     name: 'COLLATZ.3Z',
     build: () => ({
       ...graph(
@@ -140,7 +140,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
           { id: 'h', kind: 'formula', parent: 'it', formula: 'COMPLEJO(a/d;b/d)', label: 'mitad', x: 650, y: 330 },
           { id: 't', kind: 'formula', parent: 'it', formula: 'COMPLEJO(m*a+c;m*b)', label: 'triple', x: 650, y: 490 },
           { id: 'p', kind: 'cases', parent: 'it', cases: [{ when: 'condición', then: 'mitad' }], otherwise: 'triple', label: 'paso', x: 940, y: 260 },
-          { id: 'alto', kind: 'stop', parent: 'it', formula: 'IM.ABS(IM.SUSTR(z;1))<1E-9', label: 'alto', x: 350, y: 550 },
+          { id: 'alto', kind: 'stop', parent: 'it', formula: 'REDONDEAR(IM.REAL(z)+IMAGINARIO(z);9)=1', label: 'alto', x: 350, y: 550 },
           { id: 'ho', kind: 'output', name: 'historial', x: 1370, y: 176 },
           { id: 'n', kind: 'output', name: 'pasos', x: 1370, y: 236 },
           { id: 'o', kind: 'output', name: 'motivo', x: 1370, y: 296 },

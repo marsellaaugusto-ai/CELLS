@@ -58,16 +58,16 @@ describe('fórmulas con fracciones', () => {
     expect(r.problems.map((x) => x.message)).toContain('Esta fórmula usa una función sin versión con fracciones: se calcula con decimales');
   });
 
-  it('Collatz 3z+1 desde 3+4i: 229 vueltas y el final exacto, con 2¹⁵¹ abajo', () => {
+  it('Collatz 3z+1 desde 3+4i: para cuando a + b = 1, en (269/512)+(243/512)i', () => {
     const r = run(exactly(make('collatz-3z')), ['3+4i']);
-    expect(out(r, 'pasos')).toBe(229);
+    expect(out(r, 'pasos')).toBe(16);
     const hist = col(out(r, 'historial'));
-    expect(hist[1]).toBe('10+12i');
-    expect(hist[2]).toBe('5+6i');
-    expect(hist.some((v) => /\/2\)/.test(String(v)))).toBe(true);
-    const last = parseExactComplex(hist[hist.length - 1])!;
-    expect(last.im.n).toBe(1824800363140073127359051977856583921n);
-    expect(last.im.d).toBe(2n ** 151n);
-    expect(exactComplexLabel(last)).toMatch(/^\(2854495383587119398976498811539938294908909327\/2¹⁵¹\)\+\(1824800363140073127359051977856583921\/2¹⁵¹\)i$/);
+    expect(hist.slice(0, 3)).toEqual(['3+4i', '10+12i', '5+6i']);
+    expect(hist[16]).toBe('(269/512)+(243/512)i');
+  });
+
+  it('las potencias de 2 grandes abajo se escriben 2ᵏ', () => {
+    const z = parseExactComplex('(2854495383587119398976498811539938294908909327/2854495385411919762116571938898990272765493248)+(1/2147483648)i')!;
+    expect(exactComplexLabel(z)).toBe('(2854495383587119398976498811539938294908909327/2¹⁵¹)+(1/2³¹)i');
   });
 });

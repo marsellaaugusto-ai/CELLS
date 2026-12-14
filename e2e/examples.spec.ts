@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dockTab, openApp, rail } from './helpers';
+import { dockTab, openApp, rail, shown } from './helpers';
 
 // Every example of the Guía opens, and so does each of its canvases, without errors.
 
@@ -7,7 +7,7 @@ test('every example opens with its canvases', async ({ page }) => {
   test.setTimeout(120_000);
   const problems = await openApp(page);
   await rail(page, 'Guía');
-  const examples = page.locator('.guide-example');
+  const examples = page.locator('.guide-example:not(.guide-blank)');
   const n = await examples.count();
   expect(n).toBeGreaterThan(8);
   for (let i = 0; i < n; i++) {
@@ -34,4 +34,15 @@ test('every example opens with its canvases', async ({ page }) => {
     }
     expect(problems, name).toEqual([]);
   }
+});
+
+test('la Guía crea una página en blanco', async ({ page }) => {
+  const problems = await openApp(page);
+  await rail(page, 'Guía');
+  await page.locator('.guide-example:not(.guide-blank)').first().getByRole('button', { name: 'Abrir' }).click();
+  await expect.poll(() => shown(page, 'A1')).not.toBe('');
+  await page.locator('.guide-blank').getByRole('button', { name: 'Crear' }).click();
+  await expect.poll(() => shown(page, 'A1')).toBe('');
+  await expect(page.locator('.tabs button.tab:not([aria-label])')).toHaveCount(1);
+  expect(problems).toEqual([]);
 });

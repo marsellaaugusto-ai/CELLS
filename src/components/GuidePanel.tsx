@@ -13,6 +13,16 @@ export function GuidePanel(p: PanelProps) {
       <Card title="Ejemplos para abrir">
         <p>Cada ejemplo se abre como un libro nuevo. Podés cambiar todo: tus cambios se guardan y el ejemplo original sigue acá.</p>
         <div className="guide-examples">
+          <div className="guide-example guide-blank">
+            <div>
+              <span className="guide-tag">Nuevo</span>
+              <b>Página en blanco</b>
+              <p>Un libro vacío, para empezar de cero.</p>
+            </div>
+            <button type="button" className="pill" onClick={p.newBook}>
+              Crear
+            </button>
+          </div>
           {EXAMPLES.map((ex) => (
             <div key={ex.id} className="guide-example">
               <div>
@@ -31,7 +41,7 @@ export function GuidePanel(p: PanelProps) {
       <Card title="Primeros pasos">
         <ol className="guide-steps">
           <li>
-            <b>Abrí un ejemplo</b> de la lista de arriba, o empezá un libro nuevo desde <i>Archivo</i>.
+            <b>Abrí un ejemplo</b> de la lista de arriba, o empezá de cero con <i>Página en blanco</i>.
           </li>
           <li>
             <b>Hacé clic en una celda con fórmula.</b> Arriba aparece la fórmula. Con el botón <b>∑ Notación</b> la ves escrita como

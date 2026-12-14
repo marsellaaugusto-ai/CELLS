@@ -194,7 +194,7 @@ test('Collatz 3z+1: varios valores iniciales en el mismo plano, para comparar', 
   await rail(page, 'Programas');
   await template(page, 'Collatz 3z+1');
   const panel = page.locator('.pg-editor').getByRole('complementary', { name: 'Gráfico del recorrido' });
-  await expect(panel.getByRole('img', { name: /de 3\+4i a 1.*y 3 más para comparar/ })).toBeVisible();
+  await expect(panel.getByRole('img', { name: /de 3\+4i a .*y 3 más para comparar/ })).toBeVisible();
   const legend = panel.getByRole('list', { name: 'Recorridos' }).locator('li');
   await expect(legend).toHaveCount(4);
   await expect(legend.first()).toContainText('valor de prueba');
