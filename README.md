@@ -367,6 +367,8 @@ usuario con acceso. Por ahora la API es de lectura: escribir celdas desde otras 
 
 ## Estructura
 
+> **Para programar en Cells** (personas o asistentes de IA): la arquitectura completa —flujo de datos, modelo del libro, cálculo, guardado, interfaz, pruebas, convenciones y recetas— está en **[docs/arquitectura.md](docs/arquitectura.md)**. Las reglas cortas que no hay que romper están en **[CLAUDE.md](CLAUDE.md)**.
+
 | Carpeta | Contenido |
 |---|---|
 | `src/engine` | Motor de fórmulas, traducción del español, catálogo de funciones con sus argumentos (`functionCatalog.ts`), formato de números, cálculo iterativo (`iterate.ts`), teoría de números (`numberTheory.ts`), álgebra lineal (`linalg.ts`, `matrixFunctions.ts`, descomposiciones en `decompositions.ts`, Gauss paso a paso en `gaussSteps.ts`, vectores y Aᵏx en `vectors.ts`), números complejos (`complex.ts`, `complexFunctions.ts`), cónicas (`conics.ts`), sistemas por Rouché–Frobenius (`systems.ts`), matrices que se desbordan (`spill.ts`) y operaciones elemento a elemento (`arrayOps.ts`) |
