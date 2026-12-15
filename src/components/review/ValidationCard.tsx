@@ -59,7 +59,7 @@ export function ValidationCard({ sheet, values, rect, edit }: Props) {
   };
 
   return (
-    <Card title={`Validación de ${rectLabel(rect)}`}>
+    <Card title="Validación" cell={rectLabel(rect)} join=" de ">
       {first && (
         <p>
           Ahora: {numberRule(first) ? ruleText(numberRule(first)!) : first.list ? `uno de ${first.list.join(', ')}` : 'una regla de Excel que Cells no revisa'}.

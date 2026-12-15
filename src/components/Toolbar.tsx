@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { cloneElement, useRef, type ReactElement, type ReactNode } from 'react';
 import { rectKeys, type Rect } from '../model/address';
 import type { Align, BorderStyle, CellFormat, NumFmt, Sheet, Tint } from '../model/types';
 import type { BorderKind } from '../model/cellFormats';
 import { useState } from 'react';
 import type { Edit } from '../state/workbook';
 import { FontSelect } from './Panels';
+import { useToolOverflow } from './useToolOverflow';
 
 // The formatting bar above the sheet, like Google Sheets. It can be hidden (its × button, or
 // Vista → Barra de herramientas) to go back to the panel-only layout.
@@ -85,20 +86,9 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
   const align = (a: Align) => apply({ align: first.align === a ? undefined : a });
   const single = rect.r0 === rect.r1 && rect.c0 === rect.c1;
   const numFmt = first.numFmtCode ? 'code' : (first.numFmt ?? 'general');
-
-  return (
-    <div
-      className="toolbar"
-      role="toolbar"
-      aria-label="Formato"
-      // A click on a button keeps the keyboard on the sheet, as in Excel: after Negrita the arrows
-      // still move and typing still writes. Lists and fields take the focus as usual.
-      onMouseDown={(e) => {
-        const button = (e.target as HTMLElement).closest('button');
-        if (button && document.activeElement?.classList.contains('grid-scroll')) e.preventDefault();
-      }}
-    >
-      <div className="tool-group">
+  const bar = useRef<HTMLDivElement>(null);
+  const groups: ReactElement[] = [
+      <div className="tool-group" key="g0">
         <Tool label="Deshacer (Ctrl+Z)" onClick={undo}>
           <Icon d="M5 4 2 7l3 3M2 7h7.5a4 4 0 0 1 0 8H7" />
         </Tool>
@@ -111,8 +101,8 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
         <Tool label="Borrar formato" onClick={() => edit({ type: 'clearFormat', sheetId: sheet.id, rect })}>
           <Icon d="M3 3h9M7.5 3 5.5 13M10 9l4 4M14 9l-4 4" />
         </Tool>
-      </div>
-      <div className="tool-group">
+      </div>,
+      <div className="tool-group" key="g1">
         <span className="tool-font">
           <FontSelect id="tb-font" value={first.fontFamily ?? ''} emptyLabel="Fuente del libro" onChange={(v) => apply({ fontFamily: v || undefined })} />
         </span>
@@ -129,8 +119,8 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
             </option>
           ))}
         </select>
-      </div>
-      <div className="tool-group">
+      </div>,
+      <div className="tool-group" key="g2">
         <Tool label="Negrita (Ctrl+B)" pressed={!!first.bold} onClick={() => apply({ bold: !first.bold })}>
           <b>N</b>
         </Tool>
@@ -143,8 +133,8 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
         <Tool label="Tachado" pressed={!!first.strike} onClick={() => apply({ strike: !first.strike })}>
           <s>T</s>
         </Tool>
-      </div>
-      <div className="tool-group">
+      </div>,
+      <div className="tool-group" key="g3">
         <Tool label="Alinear a la izquierda" pressed={first.align === 'left'} onClick={() => align('left')}>
           <Icon d="M2 3h12M2 6.5h8M2 10h12M2 13.5h8" />
         </Tool>
@@ -201,8 +191,8 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
         <Tool label="Combinar celdas" disabled={single} onClick={() => edit({ type: 'merge', sheetId: sheet.id, rect })}>
           <Icon d="M2 3v10M14 3v10M5 8h6M9 6l2 2-2 2M7 6 5 8l2 2" />
         </Tool>
-      </div>
-      <div className="tool-group">
+      </div>,
+      <div className="tool-group" key="g4">
         <select
           className="field tool-num"
           aria-label="Formato de número"
@@ -248,18 +238,66 @@ export function Toolbar({ sheet, rect, edit, undo, redo, onHide, painting, onPai
             ))}
           </div>
         </details>
-      </div>
-      <div className="tool-group">
+      </div>,
+      <div className="tool-group" key="g5">
         <Tool label={sliderOn ? 'Deslizador de esta celda (Explorar → Deslizadores)' : 'Convertir en deslizador: mueve el número entre un mínimo y un máximo'} pressed={sliderOn} onClick={onSlider}>
           <Icon d="M2 8h12M5.5 5.5v5" />
         </Tool>
         <Tool label="Tamaño de las celdas (cuadradas, rectangulares o personalizado)" onClick={onCellSize}>
           <Icon d="M2.5 2.5h11v11h-11zM2.5 8h11M8 2.5v11" />
         </Tool>
-      </div>
+      </div>,
+  ];
+  const shown = useToolOverflow(bar, groups.length);
+
+  return (
+    <div
+      ref={bar}
+      className="toolbar"
+      role="toolbar"
+      aria-label="Formato"
+      // A click on a button keeps the keyboard on the sheet, as in Excel: after Negrita the arrows
+      // still move and typing still writes. Lists and fields take the focus as usual.
+      onMouseDown={(e) => {
+        const button = (e.target as HTMLElement).closest('button');
+        if (button && document.activeElement?.classList.contains('grid-scroll')) e.preventDefault();
+      }}
+    >
+      {groups.slice(0, shown).map((g, i) => cloneElement(g, { 'data-tool-group': i }))}
+      {shown < groups.length && <MoreTools>{groups.slice(shown)}</MoreTools>}
       <button type="button" className="tool tool-hide" aria-label="Ocultar la barra de herramientas" title="Ocultar la barra (se vuelve a activar en Vista)" onClick={onHide}>
         <Icon d="m4 4 8 8M12 4l-8 8" />
       </button>
     </div>
+  );
+}
+
+/** «⋯» at the bar's right: the groups of tools that don't fit on the bar, in a box under it. */
+function MoreTools({ children }: { children: ReactNode }) {
+  return (
+    <details
+      className="tool-colors tool-more"
+      onToggle={(e) => {
+        const d = e.currentTarget;
+        if (!d.open) return;
+        const away = (ev: PointerEvent) => {
+          if (d.contains(ev.target as Node)) return;
+          d.open = false;
+          d.ownerDocument.removeEventListener('pointerdown', away, true);
+        };
+        d.ownerDocument.addEventListener('pointerdown', away, true);
+      }}
+    >
+      <summary aria-label="Más herramientas" title="Más herramientas (las que no entran en la barra)">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="3.5" cy="8" r="1.4" fill="currentColor" />
+          <circle cx="8" cy="8" r="1.4" fill="currentColor" />
+          <circle cx="12.5" cy="8" r="1.4" fill="currentColor" />
+        </svg>
+      </summary>
+      <div className="tool-pop tool-more-pop" role="group" aria-label="Más herramientas">
+        {children}
+      </div>
+    </details>
   );
 }

@@ -186,7 +186,7 @@ export function CellSliderCard({ sheet, activeKey, edit, sliders }: { sheet: She
   const value = sliders.valueOf(id);
   const playing = sliders.playingIds.includes(id);
   return (
-    <Card title={`Deslizador de ${activeKey}`}>
+    <Card title="Deslizador" cell={activeKey} join=" de ">
       <div className="slider-head">
         <button type="button" className="slider-play-btn" aria-label={playing ? `Pausar ${activeKey}` : `Reproducir ${activeKey}`} onClick={() => sliders.toggle(id)}>
           {playing ? '❚❚' : '▶'}

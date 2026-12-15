@@ -40,7 +40,7 @@ export function CeldaPanel(p: PanelProps) {
   const slider = !!cellSlider(cell);
   return (
     <>
-      <Card title={`Celda ${key}`} id="celda">
+      <Card title="Celda" cell={key} join=" " id="celda">
         <dl className="cell-facts">
           <dt>Tipo</dt>
           <dd>{kind(raw, v, slider)}</dd>

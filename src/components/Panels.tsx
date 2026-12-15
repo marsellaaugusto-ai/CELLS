@@ -69,7 +69,17 @@ export interface ShowOptions {
   density?: Density;
   /** The panels' sections: one open at a time (plus the pinned ones), or each on its own. */
   accordion?: boolean;
+  /** Letter of numbers in cells: 'mono' (the default) or the cells' own font with even-width digits. */
+  numFont?: NumFont;
+  /** The app's own letter (menus, panels, buttons); '' keeps IBM Plex Sans. */
+  uiFont?: string;
 }
+
+export type NumFont = 'mono' | 'text';
+const NUM_FONTS: { id: NumFont; label: string; help: string }[] = [
+  { id: 'mono', label: 'Monoespaciada', help: 'Los números en IBM Plex Mono: cada cifra ocupa lo mismo y las columnas se alinean.' },
+  { id: 'text', label: 'Como el texto', help: 'Los números con la misma letra que el texto, con cifras de igual ancho para que sigan alineados.' },
+];
 
 export type Density = 'comoda' | 'compacta' | 'densa';
 const DENSITIES: { id: Density; label: string; help: string }[] = [
@@ -368,7 +378,7 @@ export function DatosPanel(p: PanelProps) {
       <IterationCard {...p} />
       <SourcesCard wb={p.wb} asked={p.evaluation.quotes} quotes={p.quotes} activeKey={p.activeKey} edit={p.edit} put={p.putActive} goTo={p.goTo} />
       <LinksCard wb={p.wb} sheet={p.sheet} rect={p.rect} asked={p.evaluation.links} links={p.links} books={p.books} activeKey={p.activeKey} edit={p.edit} put={p.putActive} goTo={p.goTo} loadBook={p.loadBook} />
-      <Card title={`Ordenar ${rectLabel(p.rect)}`}>
+      <Card title="Ordenar" cell={rectLabel(p.rect)} join=" ">
         <div className="row">
           <button
             type="button"
@@ -448,7 +458,7 @@ export function FormatoPanel(p: PanelProps) {
   return (
     <>
       <UnitCard rect={p.rect} unit={first.unit} apply={apply} />
-      <Card title={`Barras de datos · ${rectLabel(p.rect)}`}>
+      <Card title="Barras de datos" cell={rectLabel(p.rect)}>
         <p>Una barra dentro de cada celda, del largo de su número, como el formato condicional de Excel y Sheets.</p>
         <div className="row" role="group" aria-label="Color de las barras">
           {DATA_BAR_COLORS.map((c) => (
@@ -467,7 +477,7 @@ export function FormatoPanel(p: PanelProps) {
         </button>
       </Card>
       <ConditionalCard sheet={p.sheet} rect={p.rect} values={p.values} cond={p.evaluation.cond?.[p.sheet.id]} edit={p.edit} />
-      <Card title={`Texto · ${rectLabel(p.rect)}`}>
+      <Card title="Texto" cell={rectLabel(p.rect)}>
         <div className="row">
           <button type="button" className="pill" aria-pressed={!!first.bold} onClick={() => apply({ bold: !first.bold })} style={{ fontWeight: 700 }}>
             Negrita
@@ -934,6 +944,18 @@ export function VistaPanel(p: PanelProps) {
       <Card title="Fuente de las celdas">
         <FontSelect id="view-font" title="La letra con que se ven todas las celdas en esta pantalla (no cambia el libro)" value={p.show.cellFont} emptyLabel="La del archivo" onChange={(v) => p.setShow({ ...p.show, cellFont: v })} />
         <p>Solo cambia cómo ves las celdas sin fuente propia; el archivo no cambia. Para darle una fuente a celdas concretas, usá Formato.</p>
+        <div className="choice" role="group" aria-label="Letra de los números">
+          {NUM_FONTS.map((f) => (
+            <button key={f.id} type="button" aria-pressed={(p.show.numFont ?? 'mono') === f.id} onClick={() => p.setShow({ ...p.show, numFont: f.id })}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <p>{(NUM_FONTS.find((f) => f.id === (p.show.numFont ?? 'mono')) ?? NUM_FONTS[0]).help}</p>
+      </Card>
+      <Card title="Letra de la app">
+        <FontSelect id="ui-font" title="La letra de los menús, paneles y botones" value={p.show.uiFont ?? ''} emptyLabel="IBM Plex Sans (la de siempre)" onChange={(v) => p.setShow({ ...p.show, uiFont: v })} />
+        <p>Menús, paneles y botones. Las celdas siguen con su propia letra.</p>
       </Card>
       <Card title="Qué mostrar">
         <Toggle on={p.show.toolbar} onChange={(v) => p.setShow({ ...p.show, toolbar: v })}>Barra de herramientas</Toggle>
@@ -1035,7 +1057,7 @@ export function EcuacionPanel(p: PanelProps) {
 
   return (
     <>
-      <Card title={`Variable · ${p.activeKey}`}>
+      <Card title="Variable" cell={p.activeKey}>
         {matrix && p.wb.vars?.[idFor('matrix')] ? (
           <p>
             Es parte de la matriz <b className="mono">{p.wb.vars[idFor('matrix')].symbol}</b> ({matrix}), que escribe la fórmula de {anchor}.

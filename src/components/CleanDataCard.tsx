@@ -56,7 +56,7 @@ export function CleanDataCard({ sheet, values, rect, edit }: Props) {
   const oneCol = rect.c0 === rect.c1;
 
   return (
-    <Card title={`Limpiar datos de ${rectLabel(rect)}`}>
+    <Card title="Limpiar datos" cell={rectLabel(rect)} join=" de ">
       <h4 className="clean-head">Quitar duplicados</h4>
       <label className="check">
         <input type="checkbox" checked={header} onChange={(e) => setHeader(e.target.checked)} /> La primera fila son títulos

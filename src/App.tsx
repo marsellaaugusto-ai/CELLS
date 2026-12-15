@@ -81,6 +81,7 @@ import {
   type PanelProps,
   type ShowOptions,
 } from './components/Panels';
+import { ensureFont } from './model/fonts';
 import { MODES, ModeHead, People, Rail, type ModeId, type Theme } from './components/ui';
 import { autoScale, css, setUiScale, type UiScalePref } from './uiScale';
 import { AppHeader, VersionBadge } from './components/AppHeader';
@@ -298,6 +299,17 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.density = density;
   }, [density]);
+  // Letras (Vista): numbers' letter and the app's own letter; the defaults set nothing.
+  const numFont = show.numFont ?? 'mono';
+  const uiFont = show.uiFont ?? '';
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.numFont = numFont;
+    if (uiFont) {
+      ensureFont(uiFont);
+      root.style.setProperty('--sans', `'${uiFont.replace(/'/g, '')}', system-ui, sans-serif`);
+    } else root.style.removeProperty('--sans');
+  }, [numFont, uiFont]);
   const [eqH, setEqH] = useState<number | null>(() => readPref<number | null>('cells:eqH', null));
   const [pgH, setPgH] = useState<number | null>(() => readPref<number | null>('cells:pgH', null));
   /** The Esquema and Programa panels: under the sheet or at its right, folded, pinned, or in a window of their own. */
@@ -1252,7 +1264,7 @@ export default function App() {
   const eqFixedCell = eqFixed && wb.sheets.some((x) => x.id === eqFixed.sheetId) ? eqFixed : null;
   const displayBody = (id: DisplayId, inWindow: boolean) =>
     id === 'esquema' ? (
-      <section className={`display equation${dispFolded('esquema', inWindow) ? ' disp-collapsed' : ''}`} aria-label="Ecuación" style={dispStyle('esquema', eqH, inWindow)}>
+      <section className={`display equation${dispFolded('esquema', inWindow) ? ' disp-collapsed' : ''}${!inWindow && displays.prefs.esquema.place === 'right' ? ' disp-right' : ''}`} aria-label="Ecuación" style={dispStyle('esquema', eqH, inWindow)}>
         <div className="display-strip" ref={eqStripRef}>
           <span>
             Ecuación ·{' '}

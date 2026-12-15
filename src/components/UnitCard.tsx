@@ -18,7 +18,7 @@ export function UnitCard({ rect, unit, apply }: { rect: Rect; unit: string | und
     setText('');
   };
   return (
-    <Card title={`Unidad · ${rectLabel(rect)}`}>
+    <Card title="Unidad" cell={rectLabel(rect)}>
       <p>
         La unidad se muestra después del número y Cells la sigue en las fórmulas: kN por m da kN·m, y avisa (▲ naranja) si sumás
         magnitudes distintas o la misma en otra escala (m con cm). También podés escribir el valor con su unidad: «12 kN».

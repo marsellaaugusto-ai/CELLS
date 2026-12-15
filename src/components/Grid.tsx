@@ -1,4 +1,5 @@
-import type { MatrixMark } from '../model/matrixMarks';
+import { matrixTip, type MatrixMark } from '../model/matrixMarks';
+import { BADGE_TIP_MS } from './hoverTips';
 import { breaksRule } from '../review/rules';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode } from 'react';
 import { clampZoom, stepZoom, usePinchZoom } from './Zoom';
@@ -955,6 +956,9 @@ export function Grid({ sheet, values, cond, approx, calcNotes, outside, selMode:
                 const width = (merge ? spanWidth(merge) : colW(c)) - (unit ? unit.length * 7 + 6 : 0);
                 const text = show.formulas && cell?.raw.startsWith('=') ? cell.raw : cellText(v, fmt, width, cell?.raw ? cell.raw.startsWith('=') : v != null);
                 const cls = ['cell'];
+                // A result longer than its column ends in «…»; the whole value shows on hover (and in the formula bar).
+                const cut = !show.formulas && !cell?.rich && (typeof v === 'number' || !!cell?.raw?.startsWith('=')) && mightNotFit(text, width, fmt?.fontSize);
+                if (cut) cls.push('cut');
                 if (fmt?.tint && fmt.tint !== 'none' && !fmt.fill) cls.push(`tint-${fmt.tint}`);
                 if (typeof v === 'number') cls.push('num');
                 if (isError(v)) cls.push('err');
@@ -1001,6 +1005,7 @@ export function Grid({ sheet, values, cond, approx, calcNotes, outside, selMode:
                   sticky.position ? `0 0 0 ${gap}px var(--well)` : '',
                 ].filter(Boolean);
                 const title = [
+                  cut ? text : '',
                   isError(v) ? errorHelp(v.error) : '',
                   approx.has(key) ? 'Cells todavía no calcula esta fórmula: muestra el último resultado guardado por Excel o Google Sheets.' : '',
                   calcNotes?.[key] ? `⚠ ${calcNotes[key]}` : '',
@@ -1121,7 +1126,7 @@ export function Grid({ sheet, values, cond, approx, calcNotes, outside, selMode:
                       </span>
                     ) : (
                       <>
-                        {text}
+                        {cut ? <span className="cell-cut">{text}</span> : text}
                         {unit && <span className="cell-unit">{unit}</span>}
                       </>
                     )}
@@ -1192,10 +1197,13 @@ export function Grid({ sheet, values, cond, approx, calcNotes, outside, selMode:
             key={`${m.r0}:${m.c0}:${m.r1}:${m.c1}`}
             className={`matrix-mark mm-${m.color}${m.spilled ? ' spilled' : ''}`}
             aria-hidden="true"
-            title={m.label ? `Matriz ${m.label}` : undefined}
             style={{ gridRow: `${m.r0 + rowOffset} / ${m.r1 + rowOffset + 1}`, gridColumn: `${m.c0 + colOffset} / ${m.c1 + colOffset + 1}` }}
           >
-            {m.label && <span className="matrix-tag">{m.label}</span>}
+            {m.label && (
+              <span className="matrix-tag" data-tip={matrixTip(m, `${toKey(m.r0, m.c0)}:${toKey(m.r1, m.c1)}`)} data-tip-delay={BADGE_TIP_MS}>
+                {m.label}
+              </span>
+            )}
           </div>
         ))}
         {(blocks.length > 1 || rect.r0 !== rect.r1 || rect.c0 !== rect.c1) &&
@@ -1427,4 +1435,9 @@ function lookStyle(look: Look | undefined, ownFill: boolean): CSSProperties | un
     ...(look.italic ? { fontStyle: 'italic' } : {}),
     ...(look.strike ? { textDecoration: 'line-through' } : {}),
   };
+}
+
+/** Whether a value written in a cell might be wider than it (a rough measure: the «…» only shows when it is). */
+export function mightNotFit(text: string, width: number, size?: number): boolean {
+  return text.length * (size ?? 13) * 0.62 > width - 8;
 }

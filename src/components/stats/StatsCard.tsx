@@ -32,7 +32,7 @@ export function StatsCard({ sheet, values, rect, edit }: Props) {
   const [pick, setPick] = useState(0);
   const one = vars[Math.min(pick, vars.length - 1)];
   return (
-    <Card title={`Estadística · ${rectLabel(rect)}`}>
+    <Card title="Estadística" cell={rectLabel(rect)}>
       {!vars.length ? (
         <p>Seleccioná una o más columnas con números (con su título arriba, si tienen).</p>
       ) : (

@@ -36,7 +36,7 @@ export function FiltersCard({ sheet, values, rect, edit }: Props) {
   const hidden = filteredRows(sheet, values, f).size;
   const active = Object.keys(f.cols ?? {}).length;
   return (
-    <Card title={`Filtros en ${rectLabel(ext)}`}>
+    <Card title="Filtros" cell={rectLabel(ext)} join=" en ">
       <p role="status" className="af-count-line">
         {active ? `Se ven ${total - hidden} de ${total} filas (filtran ${active} ${active === 1 ? 'columna' : 'columnas'}).` : `Se ven las ${total} filas.`}
       </p>

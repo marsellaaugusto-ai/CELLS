@@ -1,0 +1,98 @@
+/* v4.25: fine polish for showing the app (headers, chips, titles, badges, menus, letters). */
+
+/* Panel heads: a soft tint of the panel's color; the number and the title carry the full color. */
+.mode-head {
+  background: color-mix(in srgb, var(--mode-strong) 26%, var(--card));
+  color: var(--mode);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--mode-strong) 70%, transparent);
+}
+.mode-head .num { background: var(--mode-strong); color: #fff; }
+.mode-head h1 { color: var(--mode); }
+.mode-head .mode-collapse { background: transparent; color: var(--mode); }
+.mode-head .mode-collapse:hover { background: color-mix(in srgb, var(--mode-strong) 30%, transparent); }
+:root[data-theme='light'] .mode-head { background: var(--mode-tint); }
+/* The right panel: each tab its own color (the same as its icon on the rail). */
+.mode-head.dock-head {
+  --dock-ink: var(--dock-c, #e9b326);
+  background: color-mix(in srgb, var(--dock-ink) 20%, var(--card));
+  color: var(--dock-ink);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--dock-ink) 70%, transparent);
+}
+.mode-head.dock-head h1, .mode-head.dock-head .mode-collapse { color: var(--dock-ink); }
+.mode-head.dock-head .mode-collapse:hover { background: color-mix(in srgb, var(--dock-ink) 25%, transparent); }
+:root[data-theme='light'] .mode-head.dock-head { --dock-ink: color-mix(in srgb, var(--dock-c, #e9b326) 62%, #000); background: color-mix(in srgb, var(--dock-c, #e9b326) 16%, #fff); }
+
+/* The bar on top: the two chips alike (same letter, border and height); the short date. */
+.app-head .head-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; box-sizing: border-box;
+  font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1;
+  color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 0 10px; cursor: pointer;
+}
+.app-head .head-chip:hover { color: var(--text); background: var(--hover); }
+.app-head .exact-toggle.head-chip[aria-pressed='true'] { color: var(--text); border-color: var(--accent); background: var(--hover); }
+.app-head-time { cursor: default; }
+@media (max-width: 900px) { .app-head-day { display: inline; } }
+@media (max-width: 560px) { .app-head-day { display: none; } }
+
+/* Section titles: the title alone, and the cell or block in a small chip at the right (always the same). */
+.card-cell {
+  flex: none; margin-left: auto; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line);
+  font-size: 11px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: 0;
+  max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.card-title-cell { display: flex; align-items: center; gap: 6px; }
+.sr-join { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: pre; }
+
+/* Badges on the sheet (a matrix's name, the active cell's type) stay where they are; resting the
+   mouse on one for 2 seconds says what it means. */
+.matrix-tag, .ao-badge { pointer-events: auto; cursor: help; }
+.hover-tip { white-space: pre-line; }
+
+/* A calculated result longer than its column ends in «…» (the whole value on hover and in the bar). */
+.cell-cut { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Right-click menu: groups behind «Pegar especial ▸», «Insertar ▸», «Eliminar ▸»… open to the side. */
+.ctx-sub { position: relative; display: flex; flex-direction: column; }
+.ctx-sub > button[aria-expanded='true'] { background: var(--hover); }
+.ctx-sub-arrow { margin-left: auto; padding-left: 16px; color: var(--muted); font-size: 11px; }
+.ctx-menu .ctx-sub-panel { position: absolute; zoom: 1; left: calc(100% + 2px); top: -4px; min-width: 200px; max-width: none; }
+.ctx-sub-panel button { white-space: nowrap; }
+.ctx-menu .ctx-sub-panel.left { left: auto; right: calc(100% + 2px); }
+
+/* The formatting bar on one line; what doesn't fit goes behind «⋯» at its right. */
+.toolbar { flex-wrap: nowrap; }
+.toolbar > .tool-group { flex: none; }
+.tool-more { margin-left: auto; }
+.tool-more + .tool-hide { margin-left: 2px; }
+.tool-more[open] > summary { background: var(--hover); }
+.tool-more-pop {
+  left: auto; right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  width: max-content; max-width: min(520px, 90vw); padding: 6px;
+}
+.tool-more-pop > .tool-group:last-child { border-right: 0; }
+
+/* Ecuación with no formula chosen: a slim bar with the hint, and the sheet keeps the room. It opens
+   by itself when a cell with a formula is chosen. */
+.display.equation:not(.disp-right):has(> .eq-empty) { flex: 0 0 auto !important; min-height: 0; overflow: hidden; }
+.display.equation:not(.disp-right):has(> .eq-empty) .chart-tabs { display: none; }
+.display.equation > .eq-empty { padding: 2px 14px 8px; font-size: 12.5px; }
+
+/* The diagram: drag the empty background to move around it; Ctrl + wheel zooms where the pointer is. */
+.dag-zoom.dag-pannable { cursor: grab; }
+.dag-zoom.dag-panning, .dag-zoom.dag-panning * { cursor: grabbing !important; user-select: none; }
+
+/* Programas: a node grows downward to show its whole formula (the math wraps at + and =), with no
+   scrollbar inside; long values show whole on hover. */
+.pg-math { overflow: hidden; white-space: normal; height: auto; min-width: 0; }
+.pg-formula > *, .pg-case > * { min-width: 0; }
+.pg-math .katex { white-space: normal; }
+.pg-math .katex .base { margin: 1px 0; }
+.pg-port-value[title], .pg-result[title] { cursor: help; }
+/* The Gráfico's Fracción / Decimal switch: the same chip as the one on top (not typewriter letters). */
+.exact-toggle { font-family: inherit; font-variant-numeric: tabular-nums; }
+/* Alto: «para» / «sigue» under the condition, so the condition has the node's whole width. */
+.pg-formula-stop { flex-direction: column; align-items: stretch; gap: 0; }
+.pg-formula-stop .pg-stop-said { align-self: flex-end; padding-right: 6px; }
+
+/* Letra de los números = Como el texto: the cells' own letter, with even-width digits. */
+:root[data-num-font='text'] .cell.num { font-family: var(--cell-font, inherit); font-variant-numeric: tabular-nums; }

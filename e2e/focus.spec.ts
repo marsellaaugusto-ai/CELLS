@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { cell, newBook, openApp } from './helpers';
+import { cell, pickMenu, newBook, openApp } from './helpers';
 
 // After a toolbar button, the Ctrl+K palette or a right-click menu the keyboard stays on the
 // sheet, as in Excel: the arrows move, Ctrl+Z undoes.
@@ -23,7 +23,7 @@ test('el teclado sigue en la hoja después de la barra, la paleta y el menú', a
   await arrowMoves(async () => {
     const box = (await cell(page, 'B2').boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
-    await page.getByRole('menu').getByRole('button', { name: 'Insertar 1 fila arriba' }).click();
+    await pickMenu(page, 'Insertar 1 fila arriba');
   });
   expect(problems).toEqual([]);
 });

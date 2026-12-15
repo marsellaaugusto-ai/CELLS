@@ -110,7 +110,7 @@ export function ZoomControl({ value, onChange, min = 0.5, max = 2, onFit, fitLab
  * `anchor` (the element scrolls its own zoomed content), the point under the pointer stays put,
  * and the top-left corner for any other change of zoom.
  */
-export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, setZoom: (z: number) => void, min: number, max: number, anchor = false, watch?: unknown) {
+export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, setZoom: (z: number) => void, min: number, max: number, anchor = false, watch?: unknown, wheel = true) {
   const current = useRef(zoom);
   current.current = zoom;
   // Where the pointer was when the zoom changed: the next render scrolls to keep it still.
@@ -136,7 +136,7 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, s
     const el = ref.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
+      if (!wheel || (!e.ctrlKey && !e.metaKey)) return;
       e.preventDefault();
       const next = clampZoom(current.current * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), min, max);
       const box = el.getBoundingClientRect();
@@ -171,5 +171,5 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, s
       el.removeEventListener('touchcancel', onEnd);
     };
   // `watch`: what makes the element appear (it may not be there on the first render).
-  }, [ref, min, max, watch]);
+  }, [ref, min, max, watch, wheel]);
 }

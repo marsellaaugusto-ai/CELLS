@@ -23,6 +23,10 @@ function useNow(): Date {
 }
 
 const DAY = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const WEEKDAY = new Intl.DateTimeFormat('es-AR', { weekday: 'short' });
+const MONTH = new Intl.DateTimeFormat('es-AR', { month: 'short' });
+/** «lun 14 dic»: short, for the bar (the whole date shows on hover). */
+export const shortDay = (d: Date) => `${WEEKDAY.format(d).replace(/[.,]/g, '')} ${d.getDate()} ${MONTH.format(d).replace(/[.,]/g, '')}`;
 const TIME = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 export function AppHeader({ fileName, onRename, scale, exact }: {
@@ -67,7 +71,7 @@ export function AppHeader({ fileName, onRename, scale, exact }: {
       {exact && (
         <button
           type="button"
-          className="exact-toggle"
+          className="exact-toggle head-chip"
           aria-pressed={exact.on}
           title="Exacto: los resultados de las fórmulas como fracciones, π, √ o e cuando tienen una forma simple, también las partes de un complejo: (1/2)+(1/3)i. El cálculo no cambia; la barra de fórmulas sigue mostrando el decimal. Atajo: Ctrl+Mayús+F."
           onClick={exact.toggle}
@@ -76,8 +80,8 @@ export function AppHeader({ fileName, onRename, scale, exact }: {
         </button>
       )}
       <AppScale {...scale} />
-      <time className="app-head-time" dateTime={now.toISOString()}>
-        <span className="app-head-day">{DAY.format(now)}</span>
+      <time className="app-head-time" dateTime={now.toISOString()} title={DAY.format(now)}>
+        <span className="app-head-day">{shortDay(now)}</span>
         <b>{TIME.format(now)}</b>
       </time>
     </header>
@@ -95,7 +99,7 @@ function AppScale({ pref, now, set }: { pref: UiScalePref; now: number; set(s: U
     <span className="app-scale">
       <button
         type="button"
-        className="app-scale-btn"
+        className="app-scale-btn head-chip"
         title="Tamaño de toda la app (para pantallas angostas o muy anchas)"
         aria-haspopup="menu"
         aria-expanded={open}

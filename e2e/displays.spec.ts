@@ -121,8 +121,10 @@ test('el esquema se fija en una celda, y angosto guarda sus botones en "⋯"', a
   await expect(eq.getByRole('button', { name: 'Gráfico grande' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(eq.getByRole('button', { name: 'Gráfico grande' })).toHaveCount(0);
-  // Under the sheet on a wide screen they fit in the row again.
+  // Under the sheet on a wide screen they fit in the row again (with a formula chosen: without
+  // one the Esquema under the sheet is a slim bar with no buttons).
   await eq.getByRole('button', { name: 'Pasar Esquema abajo de la hoja' }).click();
+  await cell(page, 'B1').click();
   await page.setViewportSize({ width: 1900, height: 900 });
   await expect(eq.getByRole('button', { name: 'Gráfico grande' })).toBeVisible();
   expect(problems).toEqual([]);

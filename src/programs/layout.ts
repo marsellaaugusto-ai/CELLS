@@ -16,7 +16,7 @@ export const CHIP = 40;
 /** A frame's state rows are a little taller: their labels are written as math (nₖ, nₖ₊₁). */
 export const STATE_ROW = 28;
 
-const WIDTH: Record<string, number> = { input: 210, value: 230, output: 210, formula: 250, cases: 330, stop: 210 };
+const WIDTH: Record<string, number> = { input: 210, value: 230, output: 210, formula: 250, cases: 330, stop: 250 };
 
 /** Nodes drawn as chips, with one port on a side. */
 export const headPorts = (n: ProgramNode) => n.kind === 'input' || n.kind === 'value' || n.kind === 'output';

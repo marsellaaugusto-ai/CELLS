@@ -119,6 +119,7 @@ export function FramePorts(p: Pick<NodeViewProps, 'node' | 'at' | 'valueOf' | 'w
           origin={p.at}
           wired={p.wired(n.id, port.id)}
           value={spot.dir === 'out' && !/^(hist:|motivo$)/.test(port.id) ? shortValue(p.valueOf(`${n.id}:${port.id}`), 10) : undefined}
+          full={spot.dir === 'out' && !/^(hist:|motivo$)/.test(port.id) ? shortValue(p.valueOf(`${n.id}:${port.id}`), 2000) : undefined}
           onStart={p.startWire}
         />
       ))}

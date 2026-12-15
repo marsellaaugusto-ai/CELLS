@@ -14,7 +14,9 @@ export function useRestoreFocus(box: RefObject<HTMLElement | null>, doc: Documen
     return () => {
       // Checked once the close is committed: a box still on the page was not closed (React's
       // development mode unmounts and mounts again once to test the effects).
-      setTimeout(() => {
+      // A microtask, not a timer: a key pressed right after the close (Esc, then ↓) must already
+      // find the sheet focused.
+      queueMicrotask(() => {
         if (el?.isConnected || !before?.isConnected || before === doc.body) return;
         const now = doc.activeElement;
         if (!now || now === doc.body || !now.isConnected) before.focus({ preventScroll: true });

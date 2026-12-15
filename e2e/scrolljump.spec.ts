@@ -21,22 +21,29 @@ test('elegir un bloque no estira la barra de abajo, aunque la ventana sea angost
 test('arrastrar sobre una fila a medio ver no hace saltar la hoja; el borde sí la desplaza', async ({ page }) => {
   const problems = await openApp(page);
   const sc = page.locator('.grid-scroll');
-  await sc.evaluate((e) => (e.scrollTop = 14));
   const box = (await sc.boundingBox())!;
   const edge = box.y + box.height;
-  const half = await page.evaluate((edge) => {
-    const e = [...document.querySelectorAll('.grid [data-key]')].find((x) => /^B\d+$/.test(x.getAttribute('data-key')!) && x.getBoundingClientRect().top < edge - 9 && x.getBoundingClientRect().bottom > edge);
-    return e!.getBoundingClientRect().top;
+  // Scroll a little (at least 8 px), so that the bottom row is cut with half of it in view.
+  const found = await page.evaluate((edge) => {
+    const scroller = document.querySelector('.grid-scroll') as HTMLElement;
+    for (let top = 8; top < 60; top++) {
+      scroller.scrollTop = top;
+      const e = [...document.querySelectorAll('.grid [data-key]')].find((x) => /^B\d+$/.test(x.getAttribute('data-key')!) && x.getBoundingClientRect().top < edge - 9 && x.getBoundingClientRect().bottom > edge + 3);
+      if (e) return { top, half: e.getBoundingClientRect().top };
+    }
+    return null;
   }, edge);
+  expect(found).not.toBeNull();
+  const { top: start, half } = found!;
   const a = (await page.locator('.grid [data-key="B6"]').boundingBox())!;
   await page.mouse.move(a.x + 10, a.y + 10);
   await page.mouse.down();
   await page.mouse.move(a.x + 10, half + 3, { steps: 8 });
   await page.waitForTimeout(400);
-  expect(await scrollTop(page)).toBe(14);
+  expect(await scrollTop(page)).toBe(start);
   // Past the bottom edge it scrolls, and the block keeps growing.
   await page.mouse.move(a.x + 10, edge + 20, { steps: 3 });
-  await expect.poll(() => scrollTop(page)).toBeGreaterThan(80);
+  await expect.poll(() => scrollTop(page)).toBeGreaterThan(start + 66);
   await page.mouse.up();
   const end = Number((await page.locator('.formula input.addr').inputValue()).match(/B6:B(\d+)/)?.[1]);
   expect(end).toBeGreaterThan(22);

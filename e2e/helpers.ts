@@ -93,3 +93,19 @@ export async function openCanvas(page: Page, title: string) {
   if (await pick.count()) await pick.first().click();
   await expect(page.locator('.dock-panel .cv-head .cv-title', { hasText: title })).toBeVisible();
 }
+
+/**
+ * Picks a choice of the right-click menu that is open, opening the group it is in first
+ * («Insertar ▸», «Pegar especial ▸»…) when it isn't in view.
+ */
+export async function pickMenu(page: Page, name: string | RegExp) {
+  const item = page.locator('.ctx-menu').getByRole('button', { name }).first();
+  if (!(await item.isVisible())) {
+    const groups = page.locator('.ctx-menu .ctx-sub > button[data-sub]');
+    for (let i = 0; i < (await groups.count()); i++) {
+      await groups.nth(i).click();
+      if (await item.isVisible()) break;
+    }
+  }
+  await item.click();
+}

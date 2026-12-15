@@ -66,6 +66,25 @@ Hoja de cálculo online, con fórmulas en español y sincronización con otras a
   enlazadas, con nombres tomados de los encabezados o de un diccionario de variables propio, y una
   revisión que busca defectos en toda la planilla.
 
+## Interfaz y personalización (v4.25)
+
+- **Paneles**: el encabezado de cada panel tiene un fondo suave de su color, y las secciones muestran la celda
+  como etiqueta a la derecha del título. El panel derecho no se abre solo si el libro no tiene nada para mostrarle.
+- **Barra de herramientas**: lo que no entra va al botón «⋯».
+- **Clic derecho con submenús**: Pegar especial, Insertar, Eliminar, Ordenar y limpiar, Ver en 3D. Con el
+  teclado, → abre un submenú y ← lo cierra.
+- **Ventanas flotantes** (lienzos, gráficos): se abren en un lugar libre de la hoja, sin tapar los datos.
+- **Números largos**: si un resultado no entra en la columna termina en «…»; el valor entero aparece al pasar el mouse.
+- **Insignias**: al dejar el mouse 2 segundos sobre una insignia (la letra de una matriz, el candado, el
+  desborde, el error) un globo explica qué es.
+- **Esquema de Ecuación**: es una barra fina hasta que elegís una celda con fórmula. Ctrl o ⌘ + rueda acerca
+  hacia el puntero, arrastrar el fondo lo mueve y doble clic vuelve al 100 %.
+- **Programas**: los nodos muestran la fórmula entera, sin barras de desplazamiento.
+- **Letras** (Vista → Fuente de las celdas): la letra de las celdas, la de los números (Monoespaciada por
+  defecto, o Como el texto) y la de la app.
+
+El detalle de cada cambio y dónde está el código: [docs/informe-v4.25.md](docs/informe-v4.25.md).
+
 ## Correrlo en tu computadora
 
 ```bash

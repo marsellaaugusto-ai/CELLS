@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { cell, newBook, openApp, shown, type } from './helpers';
+import { cell, pickMenu, newBook, openApp, shown, type } from './helpers';
 
 // The editing tools of the toolbar and the right-click menu, used as a person would.
 
@@ -9,7 +9,7 @@ const select = async (page: Page, from: string, to: string) => {
 };
 const menu = async (page: Page, key: string, item: string | RegExp) => {
   await cell(page, key).click({ button: 'right' });
-  await page.getByRole('button', { name: item }).click();
+  await pickMenu(page, item);
 };
 
 test('borders, format painter and clearing formats', async ({ page }) => {
@@ -104,17 +104,17 @@ test('hiding and showing rows and columns, and autofit by double click', async (
   await newBook(page);
   await type(page, 'B2', 'Un texto bastante largo para la columna');
   await page.getByRole('rowheader', { name: '2', exact: true }).click({ button: 'right' });
-  await page.getByRole('button', { name: 'Ocultar la fila 2' }).click();
+  await pickMenu(page, 'Ocultar la fila 2');
   await expect(cell(page, 'B2')).toHaveCount(0);
   await page.getByRole('rowheader', { name: '1', exact: true }).click({ button: 'right' });
-  await page.getByRole('button', { name: 'Mostrar las filas ocultas' }).click();
+  await pickMenu(page, 'Mostrar las filas ocultas');
   await expect(cell(page, 'B2')).toBeVisible();
 
   await page.getByRole('columnheader', { name: 'C', exact: true }).click({ button: 'right' });
-  await page.getByRole('button', { name: 'Ocultar la columna C' }).click();
+  await pickMenu(page, 'Ocultar la columna C');
   await expect(cell(page, 'C1')).toHaveCount(0);
   await page.getByRole('columnheader', { name: 'B', exact: true }).click({ button: 'right' });
-  await page.getByRole('button', { name: 'Mostrar las columnas ocultas' }).click();
+  await pickMenu(page, 'Mostrar las columnas ocultas');
   await expect(cell(page, 'C1')).toBeVisible();
 
   const before = (await cell(page, 'B1').boundingBox())!.width;

@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { css } from '../../uiScale';
 import { dragX, panelCanvases, readNumber, writeNumber } from '../canvas/CanvasArea';
 import { views3dOf } from '../view3d/Views3D';
 import type { Sheet } from '../../model/types';
-import { DockIcon } from '../ModeIcon';
+import { DOCK_COLORS, DockIcon } from '../ModeIcon';
 import { DOCK_TABS, type DockState, type DockTab } from './dockState';
 import { PopoutWindow } from '../displays/PopoutWindow';
 import { notify } from '../Notices';
@@ -68,7 +68,7 @@ export function RightDock({ sheet, state, setState, programs, children }: Props)
               save(Math.min(W.max, Math.max(W.min, w + d)));
             }}
           />
-          <aside className="panel right-panel dock-panel" aria-label={`Panel ${tab.title}`} style={{ flexBasis: w }}>
+          <aside className="panel right-panel dock-panel" aria-label={`Panel ${tab.title}`} style={{ flexBasis: w, '--dock-c': DOCK_COLORS[tab.id] } as CSSProperties}>
             <div className="mode-head dock-head">
               <h1>{tab.title}</h1>
               <button type="button" className="mode-collapse dock-window" aria-label={`Abrir ${tab.title} en una ventana aparte`} title="Abrir en una ventana aparte (por ejemplo, en otra pantalla)" onClick={() => setAway(true)}>

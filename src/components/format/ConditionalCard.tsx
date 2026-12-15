@@ -158,7 +158,7 @@ export function ConditionalCard({ sheet, rect, values, cond, edit }: Conditional
   const legend = useMemo(() => legendFor(conditional, rect, values, cond), [conditional, rect, values, cond]);
 
   return (
-    <Card title={`Formato condicional · ${rectLabel(rect)}`}>
+    <Card title="Formato condicional" cell={rectLabel(rect)}>
       <p>Reglas que pintan las celdas según su valor. Se aplican de arriba hacia abajo: la primera que se cumple pone su color.</p>
       {legend && <LegendBar legend={legend} />}
       {rows.length ? (

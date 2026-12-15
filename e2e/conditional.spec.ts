@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { cell, dockTab, newBook, openApp, openExample, rail, type } from './helpers';
+import { cell, pickMenu, dockTab, newBook, openApp, openExample, rail, type } from './helpers';
 
 // Formato → Formato condicional: rules added from the editor paint the sheet, apply in order,
 // stop the ones below, and go away; the example's diverging scale is shared with its 3D view.
@@ -94,7 +94,7 @@ test('las reglas siguen a sus celdas al insertar una fila, y deshacer las vuelve
   await cell(page, 'A1').click();
   const box = (await cell(page, 'A1').boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
-  await page.getByRole('menu').getByRole('button', { name: 'Insertar 1 fila arriba' }).click();
+  await pickMenu(page, 'Insertar 1 fila arriba');
   await expect(cell(page, 'A3')).toHaveCSS('background-color', red);
   await expect(cell(page, 'A4')).toHaveCSS('background-color', red);
   await expect(cell(page, 'A2')).not.toHaveCSS('background-color', red);

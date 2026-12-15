@@ -146,7 +146,7 @@ export function PivotCard({ wb, sheet, values, spills, rect, activeKey, edit, go
   };
 
   return (
-    <Card title={existing ? `Tabla dinámica en ${existing.anchor}` : 'Tabla dinámica'}>
+    <Card title="Tabla dinámica" cell={existing?.anchor} join=" en ">
       <p>
         Resume <b>{spec.sheet === sheet.name ? '' : `${spec.sheet}!`}{rectLabel(spec.source)}</b> ({spec.source.r1 - spec.source.r0} filas de datos) por grupos. Es una fórmula: sigue a los datos cuando cambian.
       </p>

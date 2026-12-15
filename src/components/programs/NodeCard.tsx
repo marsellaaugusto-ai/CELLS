@@ -3,6 +3,9 @@ import { Field } from '../canvas/Field';
 import { headPorts, portSpots, nodeWidth } from '../../programs/layout';
 import { formulasOf, formulaVars, variableProblem } from '../../programs/ports';
 import { shortValue } from '../../programs/sample';
+
+/** How long a value may be when it shows whole on hover. */
+const FULL = 2000;
 import { programTex, resultTex, symbolsOf, varTex } from '../../programs/tex';
 import type { CasesNode, Program, ProgramNode, PValue } from '../../programs/types';
 import { MathField } from './MathField';
@@ -134,7 +137,7 @@ function Chip(p: NodeViewProps) {
     inside = (
       <>
         <Field label="Nombre de la salida" value={n.name} mono={false} onSave={(v) => v.trim() && p.change({ name: v.trim() })} className="pg-chip-name" />
-        <span className="pg-result" title="Lo que da con los valores de prueba">
+        <span className="pg-result" title={`Lo que da con los valores de prueba: ${shortValue(p.valueOf(`${n.id}:in`), FULL)}`}>
           = {shortValue(p.valueOf(`${n.id}:in`), 28)}
         </span>
       </>
@@ -191,7 +194,7 @@ export function NodeCard(p: NodeViewProps) {
     case 'stop': {
       const v = p.valueOf(`${n.id}:out`);
       body = (
-        <div className="pg-formula">
+        <div className="pg-formula pg-formula-stop">
           <MathField label="Condición de alto" value={n.formula} tex={tex(n.formula)} onSave={(f) => p.change({ formula: f })} placeholder="n=1" />
           <span className={`pg-stop-said${v === true ? ' pg-stop-yes' : ''}`}>{v === true ? 'para' : v === false ? 'sigue' : v === undefined ? '' : shortValue(v, 12)}</span>
         </div>
@@ -232,6 +235,7 @@ export function NodeCard(p: NodeViewProps) {
             color={spot.dir === 'out' ? p.tint : undefined}
             wired={p.wired(n.id, port.id)}
             value={spot.dir === 'out' ? shortValue(p.valueOf(`${n.id}:${port.id}`)) : undefined}
+            full={spot.dir === 'out' ? shortValue(p.valueOf(`${n.id}:${port.id}`), FULL) : undefined}
             onStart={p.startWire}
           />
         ))}

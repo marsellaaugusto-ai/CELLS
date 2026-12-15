@@ -25,6 +25,7 @@ export function PortDot({
   origin,
   color,
   value,
+  full,
   wired,
   onStart,
 }: {
@@ -38,6 +39,8 @@ export function PortDot({
   /** The color of the wires that leave it (outputs). */
   color?: string;
   value?: string;
+  /** The whole value, shown on hover when `value` is shortened. */
+  full?: string;
   wired: boolean;
   onStart(s: WireStart, e: ReactPointerEvent): void;
 }) {
@@ -67,7 +70,7 @@ export function PortDot({
       />
       <span className="pg-port-label">
         {sub ? <MathTex tex={varTex(label, sub)} display={false} className="pg-port-tex" /> : label}
-        {value !== undefined && value !== '' && <b className="pg-port-value">{value}</b>}
+        {value !== undefined && value !== '' && <b className="pg-port-value" title={full && full !== value ? full : undefined}>{value}</b>}
       </span>
     </div>
   );

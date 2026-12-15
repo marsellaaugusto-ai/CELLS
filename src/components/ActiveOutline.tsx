@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode, SVGProps } from 'react';
-import type { CellKind } from '../model/cellKind';
+import { CELL_KINDS, type CellKind } from '../model/cellKind';
+import { BADGE_TIP_MS } from './hoverTips';
 
 /** How the active cell's outline tells what the cell holds (Vista → Contorno de la celda activa). */
 export type OutlineStyle = 'combinada' | 'trazo' | 'insignia';
@@ -33,6 +34,14 @@ const GLYPH: Record<CellKind, ReactNode> = { num: '#', txt: 'Aa', fx: 'ƒx', dat
 const COMBINED_BADGES = new Set<CellKind>(['lock', 'spill', 'ext', 'err']);
 const CALCULATED = new Set<CellKind>(['fx', 'spill', 'ext']);
 const RX = 5;
+/** What each badge means, said when the mouse rests on it. */
+const BADGE_TIP: Partial<Record<CellKind, string>> = {
+  lock: 'Celda de un grupo protegido: doble clic en el grupo para editarlo.',
+  spill: 'Parte de una matriz que escribió una fórmula: se cambia desde su primera celda.',
+  ext: 'Dato externo (COTIZACION o ENLACE): se actualiza solo.',
+  err: 'Error: la barra de fórmulas dice qué falló.',
+};
+const badgeTip = (k: CellKind) => `${CELL_KINDS.find((x) => x.id === k)?.label ?? ''}${BADGE_TIP[k] ? `. ${BADGE_TIP[k]}` : ''}`;
 const color = (k: CellKind) => `var(--k-${k})`;
 
 /** A rounded rectangle inset from the cell's edge. */
@@ -86,7 +95,7 @@ export function ActiveOutline({ kind, style, w, h, place }: { kind: CellKind; st
         {lines(style, kind, w, h)}
       </svg>
       {badge && (
-        <span className="ao-badge" style={{ background: style === 'insignia' && kind !== 'err' ? 'var(--k-num)' : color(kind) }}>
+        <span className="ao-badge" data-tip={badgeTip(kind)} data-tip-delay={BADGE_TIP_MS} style={{ background: style === 'insignia' && kind !== 'err' ? 'var(--k-num)' : color(kind) }}>
           {GLYPH[kind]}
         </span>
       )}

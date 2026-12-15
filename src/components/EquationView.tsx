@@ -13,6 +13,7 @@ import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
 import { mountDag, setLive, exportPicture } from '../equations/exportDiagrams';
 import { usePinchZoom } from './Zoom';
+import { useDiagramNav } from './useDiagramNav';
 import { maxOf, minOf } from '../model/extremes';
 
 interface Props {
@@ -71,7 +72,8 @@ export const chartKey = (cell: DagCell, what: string) => `${cell.sheetId}!${cell
 export function EquationView({ wb, evaluation, root, roots, depth, theme, lines, plot, setPlot, sparksAll, charts, setCharts, onSelect, onLayout, zoom = 1, setZoom }: Props) {
   const slot = useRef<HTMLDivElement>(null);
   const zoomBox = useRef<HTMLDivElement>(null);
-  usePinchZoom(zoomBox, zoom, (z) => setZoom?.(z), EQ_ZOOM.min, EQ_ZOOM.max);
+  // Pinching on a touch screen zooms; Ctrl + wheel (at the pointer), dragging and double click are useDiagramNav's.
+  usePinchZoom(zoomBox, zoom, (z) => setZoom?.(z), EQ_ZOOM.min, EQ_ZOOM.max, false, undefined, false);
   // The diagram is drawn at 100 % and scaled; its box takes the scaled height.
   const [innerH, setInnerH] = useState(0);
   useEffect(() => {
@@ -86,6 +88,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
     () => buildDag(wb, evaluation.values, roots?.length ? roots : root, { depth, maxFormulas: roots && roots.length > 1 ? 40 : 30, spills: evaluation.spills }),
     [wb, evaluation, root.sheetId, root.key, rootsKey, depth], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  useDiagramNav(zoomBox, zoom, setZoom, EQ_ZOOM.min, EQ_ZOOM.max, !!dag);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const dashes = useMemo(() => edgeDashes(lines), [lines]);
@@ -226,7 +229,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
     return () => clearTimeout(t);
   }, [shownKey, slots]);
 
-  if (!dag) return <p className="empty">Elegí una celda con fórmula para ver su ecuación y de dónde salen sus datos.</p>;
+  if (!dag) return <p className="empty eq-empty">Elegí una celda con fórmula para ver su ecuación y de dónde salen sus datos; el esquema se abre solo.</p>;
   const nameOfParam = (p: string) => (params[p] ? texToPlain(params[p].symbol) : '');
   const colorOf = (f: Formula) => (theme === 'light' ? f.color.light : f.color.dark);
   const open = (next: Pick) => {

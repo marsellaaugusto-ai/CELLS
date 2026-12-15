@@ -94,12 +94,26 @@ export function ModeHead({ index, label, about, onCollapse }: { index: number; l
  * A section of a panel. Inside a panel its title folds and opens it (see fold.tsx); `id` keeps it
  * the same section when its title changes (by default, the title without the cell it names).
  */
-export function Card({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
+export function Card({ title, children, id, cell, join = ' · ' }: {
+  title: string;
+  children: ReactNode;
+  id?: string;
+  /** The cell or block the section is about: a small chip at the title's right, the same in every section. */
+  cell?: string;
+  /** What joins title and cell when read aloud (hidden on screen): «Validación de A1», «Unidad · A1». */
+  join?: string;
+}) {
   const fold = useFold();
+  const chip = cell ? (
+    <>
+      <span className="sr-join">{join}</span>
+      <span className="card-cell">{cell}</span>
+    </>
+  ) : null;
   if (!fold) {
     return (
       <section className="card">
-        <h2>{title}</h2>
+        <h2 className={cell ? 'card-title-cell' : undefined}>{title}{chip}</h2>
         {children}
       </section>
     );
@@ -117,6 +131,7 @@ export function Card({ title, children, id }: { title: string; children: ReactNo
               <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             {title}
+            {chip}
           </button>
         </h2>
         {fold.accordion && (

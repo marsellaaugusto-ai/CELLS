@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { cell, newBook, openApp, openExample, rail, shown } from './helpers';
+import { cell, pickMenu, newBook, openApp, openExample, rail, shown } from './helpers';
 
 // v4.12: Esc, Ctrl+Enter, F4, Ctrl+I, F9 paso a paso, 3D from the right click, Programas on the right.
 const nameBox = (page: import('@playwright/test').Page) => page.getByLabel('Cuadro de nombre: celda o rango seleccionado');
@@ -57,7 +57,7 @@ test('clic derecho en un bloque: verlo en 3D (relieve o barras)', async ({ page 
   await cell(page, 'D11').click();
   await cell(page, 'H15').click({ modifiers: ['Shift'] });
   await cell(page, 'E12').click({ button: 'right' });
-  await page.getByRole('button', { name: 'Ver D11:H15 en 3D: barras' }).click();
+  await pickMenu(page, 'Ver D11:H15 en 3D: barras');
   await expect(page.getByRole('figure', { name: /Barras 3D/ }).locator('.v3-legend')).toContainText('5 columnas × 5 filas');
   expect(problems).toEqual([]);
 });

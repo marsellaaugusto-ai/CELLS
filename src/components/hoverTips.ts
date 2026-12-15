@@ -5,6 +5,8 @@
 
 /** How long the mouse rests on a tool before its tip shows. */
 export const TIP_DELAY_MS = 3000;
+/** A badge on the sheet (a matrix's name) says what it means sooner. An element can set its own wait with data-tip-delay. */
+export const BADGE_TIP_MS = 2000;
 
 const TOOLS = 'button, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="tab"], [role="switch"], select, input, a[href], label, [data-tip]';
 
@@ -76,7 +78,8 @@ export function installTips(doc: Document): () => void {
         el.dataset.tipLabel = '1';
       }
     }
-    timer = setTimeout(() => show(el), TIP_DELAY_MS);
+    const wait = Number(el.dataset.tipDelay);
+    timer = setTimeout(() => show(el), Number.isFinite(wait) && wait > 0 ? wait : TIP_DELAY_MS);
   };
   const out = (e: PointerEvent) => {
     const to = e.relatedTarget as Node | null;
