@@ -256,10 +256,12 @@ export function Grid({ sheet, values, cond, approx, calcNotes, outside, selMode:
     const size = fmt?.fontSize ?? baseFont?.size ?? 11;
     // Numbers are set in a monospaced font: each character is 0.6 em wide.
     const chars = Math.max(1, Math.floor((width - 2 * PAD[show.spacing] - 2) / (0.6 * Math.round((size * 13) / 11))));
-    // Exacto (Vista, or the bar below): a formula's result in its exact form, if it fits.
+    // Exacto (Vista, or the bar below): a formula's result in its exact form. Always, even when it
+    // is wider than the column (it ends in «…» and shows whole on hover): falling back to the
+    // decimal only for the wide ones mixed fractions and decimals in the same column.
     if (show.exact && computed && !fmt?.numFmtCode && (!fmt?.numFmt || fmt.numFmt === 'general')) {
       const t = exactValueText(v);
-      if (t && t.length <= chars) return t;
+      if (t) return t;
     }
     if (typeof v !== 'number' || fmt?.numFmt || fmt?.numFmtCode) return formatValue(v, fmt);
     return fitGeneral(v, chars);
@@ -957,7 +959,7 @@ export function Grid({ sheet, values, cond, approx, calcNotes, outside, selMode:
                 const text = show.formulas && cell?.raw.startsWith('=') ? cell.raw : cellText(v, fmt, width, cell?.raw ? cell.raw.startsWith('=') : v != null);
                 const cls = ['cell'];
                 // A result longer than its column ends in «…»; the whole value shows on hover (and in the formula bar).
-                const cut = !show.formulas && !cell?.rich && (typeof v === 'number' || !!cell?.raw?.startsWith('=')) && mightNotFit(text, width, fmt?.fontSize);
+                const cut = !show.formulas && !cell?.rich && (typeof v === 'number' || !cell?.raw || cell.raw.startsWith('=')) && mightNotFit(text, width, fmt?.fontSize);
                 if (cut) cls.push('cut');
                 if (fmt?.tint && fmt.tint !== 'none' && !fmt.fill) cls.push(`tint-${fmt.tint}`);
                 if (typeof v === 'number') cls.push('num');

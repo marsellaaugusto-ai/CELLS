@@ -125,15 +125,16 @@ function find(x: number): string | null {
   if (h) return h;
   // A multiple of π (angles), then a root (√2/2), then e, then a quadratic number.
   const pi = toFraction(x / Math.PI, 360);
-  if (pi && Math.abs(pi[0]) <= 10_000) return times(pi[0], 'π', pi[1]);
+  if (pi && pi[0] !== 0 && Math.abs(pi[0]) <= 10_000) return times(pi[0], 'π', pi[1]);
   const sq = toFraction(x * x, 1000);
-  if (sq && sq[0] <= 10_000_000) {
+  // (A number next to 0, what rounding leaves, squares to 0: it isn't √0.)
+  if (sq && sq[0] > 0 && sq[0] <= 10_000_000) {
     // √(a/b) = √(a·b)/b.
     const [s, r] = rootParts(sq[0] * sq[1]);
     if (r !== 1) return times(Math.sign(x) * s, `√${r}`, sq[1]);
   }
   const e = toFraction(x / Math.E, 100);
-  if (e && Math.abs(e[0]) <= 1000) return times(e[0], 'e', e[1]);
+  if (e && e[0] !== 0 && Math.abs(e[0]) <= 1000) return times(e[0], 'e', e[1]);
   return quadratic(x);
 }
 

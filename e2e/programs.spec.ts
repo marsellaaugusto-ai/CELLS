@@ -211,8 +211,38 @@ test('Collatz 3z+1: varios valores iniciales en el mismo plano, para comparar', 
   // Something that isn't a number is not added.
   await panel.getByLabel('Otro valor inicial').fill('hola');
   await panel.getByRole('button', { name: 'Agregar' }).click();
-  await expect(panel.getByText('Escribí un número')).toBeVisible();
+  await expect(panel.getByText(/Escribí números/)).toBeVisible();
   await expect(legend).toHaveCount(4);
+  expect(problems).toEqual([]);
+});
+
+test('Collatz 3z+1: muchos valores de una vez, Recorrer cualquiera y el valor de prueba se cambia en el gráfico', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'Collatz 3z+1');
+  const panel = page.locator('.pg-editor').getByRole('complementary', { name: 'Gráfico del recorrido' });
+  const legend = panel.getByRole('list', { name: 'Recorridos' }).locator('li');
+  await expect(legend).toHaveCount(4);
+  // Several at once: a list and a run of whole numbers, more than the old limit of 6.
+  await panel.getByLabel('Otro valor inicial').fill('2+2i; 9+1i 1..8');
+  await panel.getByRole('button', { name: 'Agregar' }).click();
+  await expect(legend).toHaveCount(14);
+  // Recorrer goes through a compared value: the canvas and the slider follow it.
+  await panel.getByRole('button', { name: 'Recorrer 1+2i' }).click();
+  const recorrer = page.getByRole('group', { name: 'Recorrer las vueltas' });
+  await expect(recorrer).toContainText('desde 1+2i');
+  await page.getByRole('button', { name: 'Vuelta siguiente' }).click();
+  await expect(page.locator('.pg-round')).toContainText(/vuelta 1 de \d+/);
+  await expect(legend.filter({ hasText: 'en Recorrer' })).toContainText('1+2i');
+  // Back to the sample, and the sample changed from the chart.
+  await page.getByRole('button', { name: 'Volver al valor de prueba' }).click();
+  await expect(recorrer).not.toContainText('desde');
+  await panel.getByRole('button', { name: 'Cambiar el valor de prueba' }).click();
+  await panel.getByLabel('Valor de prueba').fill('5+6i');
+  await panel.getByRole('button', { name: 'Usar' }).click();
+  await expect(legend.first()).toContainText('5+6i');
+  await expect(legend.first()).toContainText('valor de prueba');
   expect(problems).toEqual([]);
 });
 

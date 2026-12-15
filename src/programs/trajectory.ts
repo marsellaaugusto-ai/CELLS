@@ -59,7 +59,15 @@ export interface PlotView {
  * is as long on both axes (the plane keeps its angles and circles) and the origin is in view.
  */
 export function plotView(xy: [number, number][], w: number, h: number, pad: number, equal: boolean, range?: { x: [number, number]; y: [number, number] }): PlotView {
-  if (range) return viewOf(range.x, range.y, w, h, pad);
+  if (range) {
+    if (!equal) return viewOf(range.x, range.y, w, h, pad);
+    // The plane keeps one unit the same length across and up: when the drawing gets wider or
+    // narrower (the panel stretched), it shows more or less of Re instead of stretching it.
+    const iw = w - 2 * pad, ih = h - 2 * pad;
+    const k = ih / (range.y[1] - range.y[0]);
+    const cx = (range.x[0] + range.x[1]) / 2;
+    return viewOf([cx - iw / k / 2, cx + iw / k / 2], range.y, w, h, pad);
+  }
   let x0 = Math.min(...xy.map((p) => p[0])), x1 = Math.max(...xy.map((p) => p[0]));
   let y0 = Math.min(...xy.map((p) => p[1])), y1 = Math.max(...xy.map((p) => p[1]));
   if (equal) {

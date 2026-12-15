@@ -68,13 +68,16 @@ export interface Series {
  * goes to that round. A path can be chosen (a click on it, or on its name below): the others fade
  * and its rounds are numbered. The wheel zooms (points and arrows grow with it), dragging moves.
  */
-export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus, hidden }: {
+export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus, hidden, walked = 0 }: {
   series: Series[];
   /** The state's name (n): points are n₀, n₁… */
   state: string;
   /** The round looked at in Recorrer (point k → k+1 of the first series), or null at the end. */
   current: number | null;
-  onPick(k: number): void;
+  /** A click on point k of path s (Recorrer goes to that path and that round). */
+  onPick(s: number, k: number): void;
+  /** The path Recorrer goes through (the round looked at is marked on it); the first if not given. */
+  walked?: number;
   /** The path chosen (its index), shown above the others. */
   focus: number | null;
   setFocus(s: number | null): void;
@@ -161,7 +164,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
   const ox = v.px(0),
     oy = v.py(0);
   const unit = complex ? { cx: ox, cy: oy, r: v.px(1) - ox } : null;
-  const main = series[0];
+  const main = series[walked] ?? series[0];
   const n = main.trajectory.points.length;
 
   const nearest = (clientX: number, clientY: number) => {
@@ -190,7 +193,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
     return best as { s: number; i: number; x: number; y: number } | null;
   };
 
-  const shown = hover ?? (current !== null ? { s: 0, i: Math.min(current, n - 1) } : null);
+  const shown = hover ?? (current !== null ? { s: walked, i: Math.min(current, n - 1) } : null);
   // The sample last, so it is on top; the chosen one above all.
   const order = series.map((_, s) => s).reverse().filter((s) => !hidden.has(s) && s !== focus);
   if (focus !== null && !hidden.has(focus)) order.push(focus);
@@ -295,7 +298,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
           // A point: its path is chosen (the sample's also goes to that round); the empty plane: none.
           if (!h) return setFocus(null);
           setFocus(h.s);
-          if (h.s === 0) onPick(h.i);
+          onPick(h.s, h.i);
         }}
         onPointerLeave={() => setHover(null)}
         className={`pg-plot-svg${range ? ' pg-plot-moved' : ''}`}
@@ -357,7 +360,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
               color={series[s].color}
               marker={`pg-plot-arrow-${s}`}
               arrows={arrows}
-              current={s === 0 ? current : null}
+              current={s === walked ? current : null}
               index={s}
               scale={m}
               faded={focus !== null && s !== focus}
@@ -394,7 +397,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
         )}
         <FractionToggle />
       </div>
-      <p className="pg-plot-hint">Rueda o dos dedos: acercar o alejar · arrastrar: mover · doble clic: ver todo · clic en un punto: elegir ese recorrido (y, en el de prueba, ir a esa vuelta en Recorrer) · clic en el vacío: ver todos.</p>
+      <p className="pg-plot-hint">Rueda o dos dedos: acercar o alejar · arrastrar: mover · doble clic: ver todo · clic en un punto: elegir ese recorrido y verlo en Recorrer, en esa vuelta · clic en el vacío: ver todos.</p>
       {main.trajectory.skipped > 0 && <p className="pg-plot-note">{main.trajectory.skipped} valores no son números y no se dibujan.</p>}
       {!arrows && <p className="pg-plot-note">Son muchas vueltas: se dibujan las líneas sin flechas.</p>}
     </figure>

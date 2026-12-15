@@ -64,6 +64,8 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   const [selected, setSelected] = useState<{ node?: string; wire?: string }>({});
   const [drag, setDrag] = useState<Drag | null>(null);
   const [scrub, setScrub] = useState<Scrub | null>(null);
+  /** The starting value Recorrer and the canvas show: one of the Gráfico's compared ones, or (null) the sample. */
+  const [walk, setWalk] = useState<string | null>(null);
   /** The Gráfico panel: open, closed, or (null) open by itself when a history has complex values. */
   const [plotPref, setPlotPref] = useState<boolean | null>(() => readPref<boolean | null>('cells:pgPlot', null));
   const setPlot = (on: boolean) => {
@@ -88,13 +90,20 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   );
 
   const functions = useMemo(() => ({ ...EXTRA_FUNCTIONS, ...programFunctions(wb.programs, EXTRA_FUNCTIONS) }), [wb.programs]);
+  // Walking a compared value that was taken away: back to the sample.
+  const walking = walk !== null && program?.compare?.includes(walk) ? walk : null;
   const run = useMemo(() => {
     if (!program) return null;
     const a = analyze(program);
-    const args = sampleValues(a.inputs.map((n) => n.sample), functions);
+    const samples = a.inputs.map((n) => n.sample);
+    if (walking && samples.length) samples[0] = walking;
+    const args = sampleValues(samples, functions);
     return runProgram(program, args, { functions, trace: true });
-  }, [program, functions]);
-  useEffect(() => setScrub(null), [program?.id]);
+  }, [program, functions, walking]);
+  useEffect(() => {
+    setScrub(null);
+    setWalk(null);
+  }, [program?.id]);
   // The program run again from another first input, for the Gráfico's comparisons.
   const runFrom = useCallback(
     (start: string) => {
@@ -500,13 +509,22 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             setScrub={setScrub}
             onClose={() => setPlot(false)}
             runFrom={runFrom}
+            walk={walking}
+            setWalk={(start) => {
+              setWalk(start);
+              setScrub(null);
+            }}
+            setSample={(v) => change((p) => {
+              const first = analyze(p).inputs[0];
+              return first ? { ...p, nodes: p.nodes.map((n) => (n.id === first.id ? { ...n, sample: v } : n)) } : p;
+            })}
             setCompare={(list) => change((p) => ({ ...p, compare: list.length ? list : undefined }))}
             setLink={(link) => change((p) => ({ ...p, sheetLink: link }))}
             toSheet={toSheet}
             theme={theme}
           />}
       </div>
-      {iterFrames.length > 0 && <Recorrer frames={iterFrames} traces={run.frames} scrub={scrub} setScrub={setScrub} />}
+      {iterFrames.length > 0 && <Recorrer frames={iterFrames} traces={run.frames} scrub={scrub} setScrub={setScrub} start={walking} onSample={() => setWalk(null)} />}
     </div>
   );
 }

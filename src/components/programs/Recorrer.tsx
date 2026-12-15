@@ -14,7 +14,16 @@ export interface Scrub {
  * ran (it takes an instant); this shows what was on every wire at each round and which case was
  * chosen, forwards and backwards.
  */
-export function Recorrer({ frames, traces, scrub, setScrub }: { frames: FrameNode[]; traces: Map<string, FrameTrace>; scrub: Scrub | null; setScrub(s: Scrub | null): void }) {
+export function Recorrer({ frames, traces, scrub, setScrub, start, onSample }: {
+  frames: FrameNode[];
+  traces: Map<string, FrameTrace>;
+  scrub: Scrub | null;
+  setScrub(s: Scrub | null): void;
+  /** A compared starting value being gone through (chosen in the Gráfico), or null for the sample. */
+  start?: string | null;
+  /** Back to the sample's run. */
+  onSample?(): void;
+}) {
   const [playing, setPlaying] = useState(false);
   const frame = frames.find((f) => f.id === scrub?.frame) ?? frames[0];
   const trace = frame ? traces.get(frame.id) : undefined;
@@ -36,6 +45,16 @@ export function Recorrer({ frames, traces, scrub, setScrub }: { frames: FrameNod
   return (
     <div className="pg-recorrer" role="group" aria-label="Recorrer las vueltas">
       <strong>Recorrer</strong>
+      {start && (
+        <span className="pg-walk" title="Las vueltas de este valor inicial (elegido en el Gráfico); el lienzo muestra sus valores">
+          desde <b>{start}</b>
+          {onSample && (
+            <button type="button" className="pg-tool" aria-label="Volver al valor de prueba" title="Volver al valor de prueba" onClick={onSample}>
+              ×
+            </button>
+          )}
+        </span>
+      )}
       {frames.length > 1 && (
         <select className="pg-select" aria-label="Marco" value={frame.id} onChange={(e) => setScrub({ frame: e.target.value, k: 0 })}>
           {frames.map((f) => (

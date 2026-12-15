@@ -96,3 +96,12 @@
 
 /* Letra de los números = Como el texto: the cells' own letter, with even-width digits. */
 :root[data-num-font='text'] .cell.num { font-family: var(--cell-font, inherit); font-variant-numeric: tabular-nums; }
+
+/* Gráfico de Programas: many starting values to compare (the list scrolls), the one Recorrer goes through. */
+.pg-compare .pg-legend { max-height: 260px; overflow-y: auto; }
+.pg-legend li.pg-legend-walk .pg-legend-start { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.pg-legend-walk-btn { margin-left: auto; min-height: 22px; padding: 0 8px; font-size: 11.5px; }
+.pg-legend-edit { display: inline-flex; gap: 6px; align-items: center; }
+.pg-legend-edit .field { width: 9em; min-height: 24px; }
+.pg-walk { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+.pg-walk b { color: var(--text); font-family: var(--mono); font-weight: 500; }
