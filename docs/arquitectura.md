@@ -80,7 +80,7 @@ cells/
 │  ├─ stats/ solver/ whatif/ pivot/ review/ units/ constant/   Herramientas de análisis
 │  ├─ quotes/ links/       COTIZACION (datos de internet) y ENLACE (otros libros)
 │  ├─ print/ templates/ examples/   Impresión, plantillas y ejemplos de la Guía
-│  └─ vendor/formula-dag/  Widget del esquema (MIT, de terceros, adaptado)
+│  └─ vendor/motor-esquemas/ Motor propio del esquema (copia; se edita en su repositorio)
 ├─ e2e/                    Pruebas en el navegador (Playwright) y helpers.ts
 ├─ test/fixtures/          Archivos de prueba (.xlsx)
 ├─ public/                 Ícono, manifiesto PWA y service worker (sw.js)
@@ -306,7 +306,7 @@ Abre y guarda con ExcelJS, e intenta **no perder nada en el viaje de ida y vuelt
 |---|---|---|
 | `engine/exact.ts` y `exact/` | Modo Exacto: muestra resultados como 1/3, π/4 o √2/2. Las funciones `*.EXACTO` calculan con racionales BigInt | `exactText`, `exactValueText`; el interruptor global es `setExactDisplay` |
 | `notation/` | La fórmula como matemática: niveles Celdas, Nombres y Matemática; índices T<sub>i,j</sub> de fórmulas copiadas | `notation.ts`, README |
-| `equations/` | Esquema: grafo de dependencias (`dag.ts`), nombres de variables (`names.ts`), revisión de defectos (`audit.ts`), exportar a PDF | `dag.ts` |
+| `equations/` | Esquema: grafo de dependencias (`dag.ts`), desplegado de funciones de cálculo (`analytic.ts`), lo que dibuja el motor (`motorModel.ts`, `motorMount.ts`), nombres de variables (`names.ts`), revisión de defectos (`audit.ts`), exportar a PDF | `dag.ts` |
 | `canvas/` | Lienzos de funciones: expresiones, muestreo, cónicas, transformaciones, cálculo, álgebra lineal | `types.ts`, `layers.ts` |
 | `view3d/` y `components/view3d` | Superficies, nubes de puntos y barras 3D con three.js | `types.ts` |
 | `programs/` | Programas con nodos: `run.ts` ejecuta con traza y un límite de 1 s; cada programa es una función de la hoja | README propio |
@@ -415,7 +415,7 @@ La versión sube **solo con cambios importantes**. Para subirla:
 | En la interfaz | En el código |
 |---|---|
 | Riel, modo, panel | `Rail`, `ModeId`, `PANELS` |
-| Esquema (Ecuación) | `EquationView`, `equations/dag.ts` |
+| Esquema (Ecuación) | `EquationView`, `equations/dag.ts`, `equations/motorMount.ts` |
 | Notación | `NotationBar`, `notation/` |
 | Lienzo | `CanvasSpec`, `canvas/` |
 | Panel derecho (2D, Lienzos, 3D) | `dock/` |

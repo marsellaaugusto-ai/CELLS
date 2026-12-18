@@ -1,0 +1,217 @@
+// The equation diagram on the page, drawn with motor-esquemas (our own engine, copied in
+// src/vendor/motor-esquemas): a pill for each number, a card for each formula and for each
+// calculus function unfolded from its text, cables from where a value is made to where it is
+// used. The equations are written with KaTeX; each symbol carries its color and data-uso, so
+// the engine lights up every use of a symbol and shows numbers in place of symbols while a
+// number is dragged. Values come from Cells' engine (Dag.recompute).
+
+import '../vendor/motor-esquemas/esquema.css';
+import { crearEsquema, barraEsquema, type DefDato, type DefTarjeta, type Esquema, type Piel, type Modo, type Division } from '../vendor/motor-esquemas';
+import { loadKatex, texToHtml } from '../notation/katex';
+import type { Dag, DagCell } from './dag';
+import { motorModel, type MotorModel } from './motorModel';
+import { diagramNumber } from './numbers';
+import { texToPlain } from './names';
+import { nextFrames } from './snapshot';
+
+export interface MotorLook {
+  piel: Piel;
+  modo: Modo;
+  division: Division;
+}
+export const DEFAULT_LOOK: MotorLook = { piel: 'circuito', modo: 'h', division: 'barra' };
+
+const LOOK_KEY = 'cells:esquema';
+
+/** The skin, layout and division last chosen in the diagram's bar (kept in this browser). */
+export function readLook(): MotorLook {
+  try {
+    const v = JSON.parse(localStorage.getItem(LOOK_KEY) ?? 'null') as Partial<MotorLook> | null;
+    return {
+      piel: v?.piel === 'plano' ? 'plano' : 'circuito',
+      modo: v?.modo === 'v' ? 'v' : DEFAULT_LOOK.modo,
+      division: v?.division === 'linea' ? 'linea' : 'barra',
+    };
+  } catch {
+    return DEFAULT_LOOK;
+  }
+}
+
+export function saveLook(look: MotorLook) {
+  try {
+    localStorage.setItem(LOOK_KEY, JSON.stringify(look));
+  } catch {
+    // Private mode: the choice lasts until the page is closed.
+  }
+}
+
+export interface MotorMounted {
+  /** The diagram's own element (what is exported). */
+  el: HTMLElement;
+  /** Resolves once the equations are written, the fonts are in and the cables drawn. */
+  ready: Promise<void>;
+  /** The engine, once ready. */
+  esquema(): Esquema | null;
+  model: MotorModel;
+  /** Lay the cards out again (a chart appeared beside one). */
+  relayout(): void;
+  dispose(): void;
+}
+
+export interface MountOptions {
+  look: MotorLook;
+  /** The line type of each color (B/W printing), by color index; empty: solid. */
+  dashes: string[];
+  /** The value a formula shows when it isn't a number (DERIVADA writes a function). */
+  text?(name: string): string | null;
+  /** A card was clicked: its cell. */
+  onSelect?(cell: DagCell): void;
+  /** The bar (skin, layout, division) changed. */
+  onLook?(look: MotorLook): void;
+  /** Draw the bar above the diagram (not when exporting). */
+  bar?: boolean;
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/** Mounts the diagram of `dag` inside `slot` (replacing what was there). */
+export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): MotorMounted {
+  const model = motorModel(dag);
+  const box = document.createElement('div');
+  box.className = 'cm-diagram';
+  slot.replaceChildren(box);
+  let esq: Esquema | null = null;
+  let gone = false;
+  const values = { ...(dag.state.values as Record<string, number>) };
+  let outputs = { ...(dag.state.outputs as Record<string, number | null>) };
+  let errors = { ...((dag.state.output_errors ?? {}) as Record<string, string>) };
+  const digitsOf = new Map(model.datos.map((d) => [d.id, d.digits]));
+
+  const shown = (id: string): string => {
+    if (id in values) return diagramNumber(values[id], digitsOf.get(id) ?? 3);
+    if (errors[id]) return errors[id];
+    const v = outputs[id];
+    if (v !== null && v !== undefined && Number.isFinite(v)) return diagramNumber(v, 3);
+    return opts.text?.(id) ?? '—';
+  };
+
+  const ready = (async () => {
+    const katex = await loadKatex();
+    if (gone) return;
+    const tex = (t: string) => texToHtml(katex, t, false);
+    const color = (id: string) => model.colors.get(id);
+    // A symbol in an equation: its color, and data-uso so its uses light up together.
+    const sym = (id: string) => {
+      const c = color(id);
+      const inner = `\\htmlData{uso=${id}}{${model.symbols[id] ?? '?'}}`;
+      return c === undefined ? `\\htmlClass{cm-sim}{${inner}}` : `\\htmlClass{me-c${c}}{\\htmlClass{cm-sim}{${inner}}}`;
+    };
+    const withSymbols = (body: string) => body.replace(/\\(?:use|tangle)\{(\w+)\}/g, (_, id: string) => `{${sym(id)}}`);
+    const span = (cls: string, html: string) => {
+      const e = document.createElement('span');
+      e.className = cls;
+      e.innerHTML = html;
+      return e;
+    };
+
+    const datos: DefDato[] = model.datos.map((d) => {
+      const el = document.createElement('span');
+      el.className = 'cm-dato';
+      el.dataset.tangleParam = d.id;
+      el.innerHTML = `${tex(sym(d.id))}<span class="cm-eq">=</span><b class="cm-val" data-val="${d.id}">${esc(shown(d.id))}</b>`;
+      // Where a small chart of how the result changes with this number goes (EquationView fills it).
+      el.append(span('cm-spark', ''));
+      (el.lastChild as HTMLElement).dataset.sparkParam = d.id;
+      return {
+        id: d.id,
+        el,
+        color: color(d.id) ?? null,
+        ayuda: `${texToPlain(d.symbol)}: ${d.label} · ${d.cell.key}. Arrastrá de costado (o con las flechas) para probar otros valores.`,
+        valor: {
+          leer: () => values[d.id],
+          min: d.min,
+          max: d.max,
+          paso: d.step,
+          alCambiar: (x, fin) => change(d.id, x, fin),
+        },
+      };
+    });
+
+    const tarjetas: DefTarjeta[] = model.cards.map((c) => {
+      const ec = span('cm-ec', tex(`\\displaystyle ${sym(c.id)} = ${withSymbols(c.body)}`));
+      const res = document.createElement('span');
+      res.className = 'cm-res';
+      if (c.kind === 'function') res.innerHTML = `<span class="cm-note">función de ${esc(c.v ?? 'x')}, ${c.source ? `escrita en ${esc(c.source)}` : 'escrita entre comillas en la fórmula'}</span>`;
+      else {
+        res.innerHTML = `${tex(sym(c.id))}<span class="cm-eq">=</span><b class="cm-val" data-val="${c.id}">${esc(shown(c.id))}</b>`;
+        const spark = span('cm-spark', '');
+        spark.dataset.spark = c.id;
+        res.append(spark);
+      }
+      return {
+        id: c.id,
+        titulo: c.title,
+        codigo: c.code,
+        entradas: c.inputs.map((id) => ({ id, html: tex(model.symbols[id] ?? '?') })),
+        ecuacion: ec,
+        resultado: res,
+        salida: tex(model.symbols[c.id] ?? '?'),
+        color: color(c.id) ?? null,
+        clases: [c.kind === 'function' ? 'cm-funcion' : 'cm-formula'],
+      };
+    });
+
+    esq = crearEsquema(datos, tarjetas, {
+      piel: opts.look.piel,
+      modo: opts.look.modo,
+      division: opts.look.division,
+      clase: `cm-esquema${opts.dashes.some(Boolean) ? ' cm-dashes' : ''}`,
+      alTocar: (id) => {
+        const cell = dag.formulaCell[id];
+        if (cell) opts.onSelect?.(cell);
+      },
+    });
+    // The card's own data hooks for EquationView: the right click menu and the chart slots.
+    model.cards.forEach((c) => esq!.nodo(c.id)?.setAttribute('data-node', c.id));
+    model.cards.forEach((c) => {
+      if (errors[c.id]) esq!.ponerEstado(c.id, 'no-verifica', { si: '', no: errors[c.id], nada: '' });
+    });
+    if (opts.dashes.some(Boolean)) {
+      const style = document.createElement('style');
+      style.textContent = opts.dashes.map((d, i) => (d ? `.cm-dashes .me-cable.me-c${i} { stroke-dasharray: ${d}; }` : '')).join('\n');
+      box.append(style);
+    }
+    if (opts.bar !== false) {
+      const bar = barraEsquema(esq, (q) => opts.onLook?.(q));
+      bar.classList.add('cm-bar');
+      box.append(bar);
+    }
+    box.append(esq.el);
+    await document.fonts?.ready;
+    await nextFrames(3);
+  })();
+
+  /** A number was dragged: recalculate, write the new values, and show numbers in what depends on it. */
+  const change = (id: string, x: number, end: boolean) => {
+    values[id] = x;
+    const r = dag.recompute(values);
+    outputs = r.outputs;
+    errors = r.errors;
+    box.querySelectorAll<HTMLElement>('[data-val]').forEach((b) => (b.textContent = shown(b.dataset.val!)));
+    if (!esq) return;
+    esq.revelar(end ? new Set() : esq.dependientes(id), shown);
+    esq.redibujar();
+  };
+
+  return {
+    el: box,
+    ready,
+    esquema: () => esq,
+    model,
+    relayout: () => esq?.reacomodar(),
+    dispose: () => {
+      gone = true;
+      box.remove();
+    },
+  };
+}

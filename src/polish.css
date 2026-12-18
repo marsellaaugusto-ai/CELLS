@@ -108,3 +108,25 @@
 .pg-legend-edit .field { width: 9em; min-height: 24px; }
 .pg-walk { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
 .pg-walk b { color: var(--text); font-family: var(--mono); font-weight: 500; }
+
+/* The equation diagram, drawn by motor-esquemas: its canvas takes the panel's colors, and the
+   numbers read like the sheet's (monospace, decimal comma). */
+.cm-esquema {
+  --me-fondo-circuito: transparent; --me-fondo-plano: transparent;
+  --me-lienzo: var(--card); --me-tinta: var(--text); --me-suave: var(--muted); --me-tenue: var(--muted);
+}
+:root[data-theme='light'] .cm-esquema { --me-lienzo: #fff; }
+.cm-diagram { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cm-bar { position: sticky; left: 0; }
+.cm-esquema .katex { font-size: 1.08em; }
+.cm-esquema .me-in .katex, .cm-esquema .me-out .katex { font-size: 1em; }
+.cm-sim { font-weight: 700; color: var(--me-c, inherit); }
+.cm-esquema .me-ligado .cm-sim, .cm-esquema .me-ligado.cm-sim { text-decoration: underline 2px; text-underline-offset: 3px; }
+.cm-dato, .cm-res { display: inline-flex; align-items: center; gap: 5px; }
+.cm-eq { color: var(--me-suave); }
+.cm-val { font: 500 13px var(--mono, monospace); color: var(--me-num); font-variant-numeric: tabular-nums; }
+.cm-note { font-size: 12px; color: var(--me-suave); font-style: italic; }
+.cm-spark:empty { display: none; }
+.cm-funcion { --me-c: var(--me-pg); }
+@media print { .cm-bar { display: none; } }
+.license-text { white-space: pre-wrap; font-size: 10.5px; line-height: 1.4; color: var(--muted); max-height: 180px; overflow: auto; margin: 0; padding: 8px; background: var(--well); border-radius: 6px; }

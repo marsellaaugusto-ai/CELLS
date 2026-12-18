@@ -7,12 +7,14 @@ import type { Workbook } from '../model/types';
 import type { Evaluation } from '../engine/evaluate';
 import { buildDag, type Dag, type DagCell, type DagRange } from '../equations/dag';
 import { parseKey, toKey } from '../model/address';
-import { edgeDashes, type LineOptions } from '../equations/lines';
+import { DIAGRAM_COLORS, diagramDashes, type LineOptions } from '../equations/lines';
 import { readGrowth, type Sample } from '../equations/growth';
 import { show } from '../canvas/format';
 import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
-import { mountDag, setLive, exportPicture } from '../equations/exportDiagrams';
+import { setLive, exportPicture } from '../equations/exportDiagrams';
+import { mountMotor, readLook, saveLook, type MotorLook } from '../equations/motorMount';
+import type { Esquema } from '../vendor/motor-esquemas';
 import { usePinchZoom } from './Zoom';
 import { useDiagramNav } from './useDiagramNav';
 import { maxOf, minOf } from '../model/extremes';
@@ -69,7 +71,11 @@ const autoRange = (v: number): [number, number] => (v > 0 ? [0, 2 * v] : v < 0 ?
  */
 export const chartKey = (cell: DagCell, what: string) => `${cell.sheetId}!${cell.key}|${what}`;
 
-/** The selected cell and the formulas that feed it, drawn as linked equations with FormulaDAG. */
+/**
+ * The selected cell and the formulas that feed it, drawn as linked equations with motor-esquemas
+ * (equations/motorMount.ts): cards, data pills that can be dragged, and the calculus functions
+ * unfolded from their text.
+ */
 export function EquationView({ wb, evaluation, root, roots, depth, theme, lines, plot, setPlot, sparksAll, charts, setCharts, onSelect, onLayout, zoom = 1, setZoom }: Props) {
   const slot = useRef<HTMLDivElement>(null);
   const zoomBox = useRef<HTMLDivElement>(null);
@@ -92,7 +98,10 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   useDiagramNav(zoomBox, zoom, setZoom, EQ_ZOOM.min, EQ_ZOOM.max, !!dag);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
-  const dashes = useMemo(() => edgeDashes(lines), [lines]);
+  const dashes = useMemo(() => diagramDashes(lines), [lines]);
+  const [look, setLook] = useState<MotorLook>(readLook);
+  const lookKey = `${look.piel}|${look.modo}|${look.division}`;
+  const motor = useRef<{ esquema(): Esquema | null; colors: Map<string, number> } | null>(null);
   const dashKey = JSON.stringify(dashes);
   const [slots, setSlots] = useState<{ cards: Record<string, HTMLElement>; chips: Record<string, HTMLElement> }>({ cards: {}, chips: {} });
   const relayout = useRef<() => void>(() => {});
@@ -183,45 +192,59 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
 
   useEffect(() => {
     if (!dag || !slot.current) return;
-    // After each build, find the slots FormulaDAG left for the small charts.
-    const onBuild = (relayoutSoon: () => void) => {
-      relayout.current = relayoutSoon;
+    const box = slot.current;
+    // A formula that isn't a number (DERIVADA writes a function) shows its text.
+    const text = (name: string) => {
+      const c = dag.formulaCell[name];
+      const v = c ? evaluation.values[c.sheetId]?.[c.key] : null;
+      return typeof v === 'string' ? v : null;
+    };
+    const m = mountMotor(box, dag, {
+      look,
+      dashes,
+      text,
+      onSelect: (c) => onSelectRef.current(c),
+      onLook: (q) => {
+        saveLook(q);
+        setLook(q);
+      },
+    });
+    motor.current = { esquema: m.esquema, colors: m.model.colors };
+    let alive = true;
+    void m.ready.then(() => {
+      if (!alive) return;
+      relayout.current = m.relayout;
+      // The slots for the small charts, in the cards and in the data pills.
       const cards: Record<string, HTMLElement> = {}, chips: Record<string, HTMLElement> = {};
-      m.shadow.querySelectorAll<HTMLElement>('[data-spark]').forEach((n) => (cards[n.dataset.spark!] = n));
-      m.shadow.querySelectorAll<HTMLElement>('[data-spark-param]').forEach((n) => (chips[n.dataset.sparkParam!] = n));
+      m.el.querySelectorAll<HTMLElement>('[data-spark]').forEach((n) => (cards[n.dataset.spark!] = n));
+      m.el.querySelectorAll<HTMLElement>('[data-spark-param]').forEach((n) => (chips[n.dataset.sparkParam!] = n));
       setSlots({ cards, chips });
-    };
-    const m = mountDag(slot.current, dag, { theme, dashes, onBuild, onSelect: (c) => onSelectRef.current(c) });
-    const shadow = m.shadow;
-    setLive({ shadow, dag, root });
-    // Right click on a formula or a number: the menu to add a chart beside it.
-    const onContext = (e: Event) => {
-      const me = e as MouseEvent;
-      const target = me.composedPath()[0] as Element;
-      const num = target.closest?.('[data-tangle-param]') as HTMLElement | null;
-      const card = target.closest?.('[data-node]') as HTMLElement | null;
-      const result = target.closest?.('[data-fdag-link]') as HTMLElement | null;
-      const pick = num ? { kind: 'chip' as const, name: num.dataset.tangleParam! } : card ? { kind: 'card' as const, name: card.dataset.node! } : result ? { kind: 'card' as const, name: result.dataset.fdagLink! } : null;
+      setLive({ el: m.el, dag, root });
+    });
+    // Right click on a formula's card or a number: Cells' menu (charts, export, the card's layout).
+    // Other cards (an unfolded function) keep the engine's own menu.
+    const onContext = (e: MouseEvent) => {
+      const target = e.target as Element;
+      const num = target.closest?.('.me-dato') as HTMLElement | null;
+      const card = target.closest?.('.me-tarjeta[data-node]') as HTMLElement | null;
+      const name = card?.dataset.node;
+      const pick = num ? { kind: 'chip' as const, name: num.dataset.id! } : name && dag.formulaCell[name] ? { kind: 'card' as const, name } : null;
       if (!pick) return;
-      me.preventDefault();
-      setMenu({ x: me.clientX, y: me.clientY, ...pick });
+      e.preventDefault();
+      e.stopPropagation();
+      setMenu({ x: e.clientX, y: e.clientY, ...pick });
     };
-    shadow.addEventListener('contextmenu', onContext);
-    // Printed on white paper: draw in the light theme while printing.
-    const beforePrint = () => m.model.set('theme', 'light');
-    const afterPrint = () => m.model.set('theme', theme);
-    window.addEventListener('beforeprint', beforePrint);
-    window.addEventListener('afterprint', afterPrint);
+    box.addEventListener('contextmenu', onContext, true);
     return () => {
+      alive = false;
+      motor.current = null;
       setLive(null);
       setSlots({ cards: {}, chips: {} });
-      shadow.removeEventListener('contextmenu', onContext);
-      window.removeEventListener('beforeprint', beforePrint);
-      window.removeEventListener('afterprint', afterPrint);
+      box.removeEventListener('contextmenu', onContext, true);
       m.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dag, theme, dashKey]);
+  }, [dag, dashKey, lookKey]);
 
   // A chart that appears or goes changes a formula's size: lay the arrows out again.
   const shownKey = [sparksAll, ...charts].join('|');
@@ -232,7 +255,11 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
 
   if (!dag) return <p className="empty eq-empty">Elegí una celda con fórmula para ver su ecuación y de dónde salen sus datos; el esquema se abre solo.</p>;
   const nameOfParam = (p: string) => (params[p] ? texToPlain(params[p].symbol) : '');
-  const colorOf = (f: Formula) => (theme === 'light' ? f.color.light : f.color.dark);
+  // The color the engine gave the formula (its cables and symbol), for its small chart.
+  const colorOf = (f: Formula) => {
+    const c = DIAGRAM_COLORS[motor.current?.colors.get(f.name) ?? -1];
+    return c ? (theme === 'light' ? c.light : c.dark) : 'currentColor';
+  };
   const open = (next: Pick) => {
     setPick(next);
     setPlot(true);
@@ -324,6 +351,24 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
                 <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'pdf').catch((e) => notify((e as Error).message))}>Exportar esta ecuación como PDF</button>
                 <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'png').catch((e) => notify((e as Error).message))}>Exportar esta ecuación como PNG</button>
                 <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => notify((e as Error).message))}>Exportar el esquema completo como PDF</button>
+                {(() => {
+                  // The card's own layout, as the engine's menu offers it.
+                  const esq = motor.current?.esquema();
+                  const card = esq?.nodo(f.name);
+                  if (!esq || !card) return null;
+                  const vertical = card.dataset.modo === 'v';
+                  const inLine = card.classList.contains('me-div-linea');
+                  return (
+                    <>
+                      <button type="button" onClick={() => { esq.ajustarTarjeta(f.name, { modo: vertical ? 'h' : 'v' }); setMenu(null); }}>
+                        {vertical ? 'Pasar esta tarjeta a horizontal' : 'Pasar esta tarjeta a vertical'}
+                      </button>
+                      <button type="button" onClick={() => { esq.ajustarTarjeta(f.name, { division: inLine ? 'barra' : 'linea' }); setMenu(null); }}>
+                        {inLine ? 'División en barra' : 'División en línea (a / b)'}
+                      </button>
+                    </>
+                  );
+                })()}
               </>
             );
           })() : (() => {
@@ -433,8 +478,8 @@ function RangeBars({ range, wb, evaluation, color, onClick }: { range: DagRange;
 }
 
 /**
- * A small chart in a FormulaDAG slot: the curve, a dot at today's value, and (on cards) a short
- * reading of its shape. It lives inside the widget's shadow root, so it takes clicks natively.
+ * A small chart in a slot of a card or a data pill: the curve, a dot at today's value, and (on
+ * cards) a short reading of its shape.
  */
 function Spark({ size, samples, current, color, caption, title, onClick }: {
   size: 'card' | 'chip';
@@ -451,7 +496,7 @@ function Spark({ size, samples, current, color, caption, title, onClick }: {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    // Keep FormulaDAG from treating this as a click on the card or a drag of the chip.
+    // Keep the engine from taking this as a click on the card or a drag of the pill.
     const stop = (e: Event) => e.stopPropagation();
     const click = (e: Event) => {
       e.stopPropagation();

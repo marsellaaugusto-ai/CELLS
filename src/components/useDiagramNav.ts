@@ -9,7 +9,7 @@ import { css } from '../uiScale';
 // The wheel alone scrolls, as everywhere else. Pinching on a touch screen is usePinchZoom's.
 
 /** What a drag must not start on: the diagram's cards, chips, charts and anything clickable. */
-const KEEP = 'button, a, input, select, textarea, [role="button"], .formula-dag__card, .formula-dag__chip, .formula-dag__note, .formula-dag__legend, .formula-dag__editor';
+const KEEP = 'button, a, input, select, textarea, [role="button"], [role="slider"], .me-nodo, .me-menu, .me-barra';
 
 /**
  * The new scroll offset that keeps a point of the diagram still on the screen: `at` is the

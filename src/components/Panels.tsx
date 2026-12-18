@@ -28,7 +28,7 @@ import { Card, PlayIcon, Toggle } from './ui';
 import { afterRelease } from './afterRelease';
 import type { Spacing } from './Grid';
 import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
-import { LINE_STYLES, PRODUCER_COLORS, DEFAULT_LINES, type LineOptions } from '../equations/lines';
+import { LINE_STYLES, DIAGRAM_COLORS, DEFAULT_LINES, type LineOptions } from '../equations/lines';
 import type { CanvasSpec } from '../canvas/types';
 import { CANVAS_PLACES, placeOf } from '../canvas/types';
 import type { DockTab } from './dock/dockState';
@@ -39,7 +39,8 @@ import { DATA_BAR_COLORS, addDataBar, removeDataBars } from '../model/databars';
 import { ConditionalCard } from './format/ConditionalCard';
 import type { Evaluation } from '../engine/evaluate';
 import { DEFAULT_ITERATION } from '../engine/iterate';
-import { edgeDashes } from '../equations/lines';
+import { diagramDashes } from '../equations/lines';
+import { DIAGRAM_CREDITS } from '../equations/credits';
 import { allFormulas, finalFormulas, formulasIn, safeFileName } from '../equations/report';
 import { exportMany, exportPicture } from '../equations/exportDiagrams';
 import { download } from '../model/csv';
@@ -1125,7 +1126,7 @@ export function EcuacionPanel(p: PanelProps) {
         <p>Para imprimir en blanco y negro: cada color de flecha se dibuja con su propio trazo. «Imprimir», arriba del diagrama, lo imprime solo y en fondo blanco.</p>
         {p.eqLines.on && (
           <div className="list">
-            {PRODUCER_COLORS.map((c, i) => {
+            {DIAGRAM_COLORS.map((c, i) => {
               const id = p.eqLines.byColor[i] ?? LINE_STYLES[i].id;
               const dash = LINE_STYLES.find((l) => l.id === id)?.dash ?? '';
               return (
@@ -1134,7 +1135,7 @@ export function EcuacionPanel(p: PanelProps) {
                   <select
                     aria-label={`Línea para el color ${c.name}`}
                     value={id}
-                    onChange={(e) => p.setEqLines({ ...p.eqLines, byColor: PRODUCER_COLORS.map((_, j) => (j === i ? e.target.value : p.eqLines.byColor[j] ?? LINE_STYLES[j].id)) })}
+                    onChange={(e) => p.setEqLines({ ...p.eqLines, byColor: DIAGRAM_COLORS.map((_, j) => (j === i ? e.target.value : p.eqLines.byColor[j] ?? LINE_STYLES[j].id)) })}
                   >
                     {LINE_STYLES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
                   </select>
@@ -1147,6 +1148,11 @@ export function EcuacionPanel(p: PanelProps) {
             <button type="button" className="pill" onClick={() => p.setEqLines({ ...DEFAULT_LINES, on: true })}>Volver a los trazos de fábrica</button>
           </div>
         )}
+      </Card>
+      <Card title="Créditos del esquema">
+        <p>{DIAGRAM_CREDITS.engine}</p>
+        <p>{DIAGRAM_CREDITS.layout}</p>
+        <pre className="license-text">{DIAGRAM_CREDITS.notice}</pre>
       </Card>
       <Card title="Revisar la planilla">
         <button type="button" className="btn-primary" onClick={p.runAudit}>{p.findings ? 'Volver a revisar' : 'Buscar defectos'}</button>
@@ -1222,7 +1228,7 @@ function ExportCard(p: PanelProps) {
       const r = await exportMany(p.wb, p.evaluation, cells, {
         depth: p.eqDepth,
         theme: p.theme,
-        dashes: edgeDashes(p.eqLines),
+        dashes: diagramDashes(p.eqLines),
         format,
         width: document.querySelector('.equation-dag')?.clientWidth ?? 900,
         onProgress: (d, t) => setBusy(`Dibujando ${Math.min(d + 1, t)} de ${t}…`),
