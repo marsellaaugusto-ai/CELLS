@@ -130,3 +130,5 @@
 .cm-funcion { --me-c: var(--me-pg); }
 @media print { .cm-bar { display: none; } }
 .license-text { white-space: pre-wrap; font-size: 10.5px; line-height: 1.4; color: var(--muted); max-height: 180px; overflow: auto; margin: 0; padding: 8px; background: var(--well); border-radius: 6px; }
+/* A finger held on a card or a pill opens Cells' menu, not the system's text callout. */
+.cm-esquema .me-nodo { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

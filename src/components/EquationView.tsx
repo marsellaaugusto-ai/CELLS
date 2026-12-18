@@ -223,24 +223,53 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
     });
     // Right click on a formula's card or a number: Cells' menu (charts, export, the card's layout).
     // Other cards (an unfolded function) keep the engine's own menu.
-    const onContext = (e: MouseEvent) => {
-      const target = e.target as Element;
+    const onContext = (e: MouseEvent) => openMenuAt(e, e.target as Element, e.clientX, e.clientY);
+    /** Cells' menu for the card or pill under the target; false when it is neither. */
+    const openMenuAt = (e: Event, target: Element, x: number, y: number) => {
       const num = target.closest?.('.me-dato') as HTMLElement | null;
       const card = target.closest?.('.me-tarjeta[data-node]') as HTMLElement | null;
       const name = card?.dataset.node;
       const pick = num ? { kind: 'chip' as const, name: num.dataset.id! } : name && dag.formulaCell[name] ? { kind: 'card' as const, name } : null;
-      if (!pick) return;
+      if (!pick) return false;
       e.preventDefault();
       e.stopPropagation();
-      setMenu({ x: e.clientX, y: e.clientY, ...pick });
+      setMenu({ x, y, ...pick });
+      return true;
     };
     box.addEventListener('contextmenu', onContext, true);
+    // On a tablet (iPad Safari has no right click): holding a finger still on a card or a pill opens the same menu.
+    let hold: { timer: number; x: number; y: number; id: number } | null = null;
+    const cancelHold = () => {
+      if (hold) clearTimeout(hold.timer);
+      hold = null;
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      cancelHold();
+      const target = e.target as Element;
+      hold = { x: e.clientX, y: e.clientY, id: e.pointerId, timer: window.setTimeout(() => {
+        if (hold && openMenuAt(e, target, hold.x, hold.y)) navigator.vibrate?.(10);
+        hold = null;
+      }, 550) };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) cancelHold();
+    };
+    box.addEventListener('pointerdown', onDown, true);
+    box.addEventListener('pointermove', onMove, true);
+    box.addEventListener('pointerup', cancelHold, true);
+    box.addEventListener('pointercancel', cancelHold, true);
     return () => {
       alive = false;
       motor.current = null;
       setLive(null);
       setSlots({ cards: {}, chips: {} });
       box.removeEventListener('contextmenu', onContext, true);
+      cancelHold();
+      box.removeEventListener('pointerdown', onDown, true);
+      box.removeEventListener('pointermove', onMove, true);
+      box.removeEventListener('pointerup', cancelHold, true);
+      box.removeEventListener('pointercancel', cancelHold, true);
       m.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -396,7 +425,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
         </p>
       )}
       {!sparksAll && !charts.length && (
-        <p className="empty" style={{ paddingTop: 0 }}>Clic derecho en una ecuación o en un dato para poner un gráfico al lado.</p>
+        <p className="empty" style={{ paddingTop: 0 }}>Clic derecho (en una tablet, mantené apretado) en una ecuación o en un dato para poner un gráfico al lado.</p>
       )}
       {plot && <FunctionPlot dag={dag} param={param} out={out} pick={pick} setPick={setPick} />}
     </>
