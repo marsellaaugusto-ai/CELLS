@@ -1,6 +1,8 @@
 // How a result changes when one of its data changes, sampled with Cells' engine, and a reading of
 // the shape: constant, linear, a power (square, cube, inverse…) or something else.
 
+import { show } from '../canvas/format';
+
 export interface Sample {
   x: number;
   y: number | null;
@@ -50,7 +52,7 @@ export interface Growth {
   exponent?: number;
 }
 
-export function readGrowth(samples: Sample[], fmt: (v: number) => string = (v) => v.toPrecision(3)): Growth {
+export function readGrowth(samples: Sample[], fmt: (v: number) => string = (v) => show(Number(v.toPrecision(3)))): Growth {
   const pts = samples.filter((s): s is { x: number; y: number } => s.y !== null);
   if (pts.length < 3) return { kind: 'none', short: '—', text: 'No hay suficientes resultados numéricos para leer la forma.' };
   const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
@@ -70,8 +72,8 @@ export function readGrowth(samples: Sample[], fmt: (v: number) => string = (v) =
       const near = [2, 3, 4, 0.5, -1, -2].find((k) => Math.abs(k - ll.slope) < 0.02);
       return {
         kind: 'power', exponent: ll.slope,
-        short: near !== undefined ? POWER_SHORT[String(near)] : `∝ x^${p}`,
-        text: near !== undefined ? `Potencia ${POWER_NAMES[String(near)]}.` : `Potencia: crece como el dato elevado a ${p}.`,
+        short: near !== undefined ? POWER_SHORT[String(near)] : `∝ x^${show(p)}`,
+        text: near !== undefined ? `Potencia ${POWER_NAMES[String(near)]}.` : `Potencia: crece como el dato elevado a ${show(p)}.`,
       };
     }
   }

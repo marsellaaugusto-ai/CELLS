@@ -22,6 +22,8 @@ function katexWoff2Only(): Plugin {
 export default defineConfig(({ mode }) => ({
   plugins: [katexWoff2Only(), react()],
   base: './',
+  // Only the app's page: the prototype pages in docs/ hold template markers that aren't JS.
+  optimizeDeps: { entries: ['index.html'] },
   // The browser tests in e2e/ run with Playwright (npm run e2e), not with vitest.
   test: { exclude: ['e2e/**', 'node_modules/**'] },
   build:

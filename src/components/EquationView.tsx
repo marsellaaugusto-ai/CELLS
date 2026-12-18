@@ -9,6 +9,7 @@ import { buildDag, type Dag, type DagCell, type DagRange } from '../equations/da
 import { parseKey, toKey } from '../model/address';
 import { edgeDashes, type LineOptions } from '../equations/lines';
 import { readGrowth, type Sample } from '../equations/growth';
+import { show } from '../canvas/format';
 import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
 import { mountDag, setLive, exportPicture } from '../equations/exportDiagrams';
@@ -562,7 +563,7 @@ function FunctionPlot({ dag, param, out, pick, setPick }: { dag: Dag; param: str
         data={{ categories: samples.map((s) => String(s.x)), xs: samples.map((s) => s.x), series: [{ name: yName, values: samples.map((s) => s.y) }], numericX: true }}
         xLabel={`${xName} (${p.label})`}
         yLabel={yName}
-        marker={{ x: v, label: `hoy: ${xName} = ${v.toPrecision(4).replace(/\.?0+$/, '')}` }}
+        marker={{ x: v, label: `hoy: ${xName} = ${show(Number(v.toPrecision(4)))}` }}
         height={240}
         empty="Con estos valores la fórmula no da un número (revisá el rango)."
       />

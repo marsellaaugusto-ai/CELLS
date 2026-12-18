@@ -55,7 +55,8 @@ function project(): SheetDraft {
   s.style('G24:K28', { numFmtCode: MONEY });
 
   s.width('A', 'A', 150);
-  s.width('B', 'D', 120);
+  s.width('B', 'C', 120);
+  s.width('D', 'D', 190); // «Acumulado descontado» and «Tabla de sensibilidad del VAN» fit whole
   s.width('F', 'F', 190);
   s.width('G', 'K', 100);
   s.layout.charts = [

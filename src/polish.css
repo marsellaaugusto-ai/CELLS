@@ -29,6 +29,9 @@
   color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 0 10px; cursor: pointer;
 }
 .app-head .head-chip:hover { color: var(--text); background: var(--hover); }
+.app-head .head-chip { white-space: nowrap; }
+/* On a phone the bar is short: the size chip drops «· auto» so it stays on one line. */
+@media (max-width: 900px) { .app-scale-auto { display: none; } .app-head .head-chip { padding: 0 8px; } }
 .app-head .exact-toggle.head-chip[aria-pressed='true'] { color: var(--text); border-color: var(--accent); background: var(--hover); }
 .app-head-time { cursor: default; }
 @media (max-width: 900px) { .app-head-day { display: inline; } }

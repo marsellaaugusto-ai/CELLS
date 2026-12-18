@@ -21,7 +21,7 @@ export function useNarrow(px: number): [boolean, (el: HTMLElement | null) => voi
  * The buttons of a panel's strip: in a row while they fit, and behind a "⋯" button when the panel
  * is narrow (beside the sheet, or a small window), so the strip keeps to one line.
  */
-export function StripMore({ narrow, label, children }: { narrow: boolean; label: string; children: ReactNode }) {
+export function StripMore({ narrow, label, children, button }: { narrow: boolean; label: string; children: ReactNode; /** the trigger's text (default ⋯) */ button?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -43,8 +43,16 @@ export function StripMore({ narrow, label, children }: { narrow: boolean; label:
   if (!narrow) return <>{children}</>;
   return (
     <span ref={box} className="strip-more">
-      <button type="button" className="pill" aria-expanded={open} aria-haspopup="true" aria-label={`Más opciones ${label}`} title="Más opciones" onClick={() => setOpen(!open)}>
-        ⋯
+      <button
+        type="button"
+        className="pill"
+        aria-expanded={open}
+        aria-haspopup="true"
+        aria-label={button ? undefined : `Más opciones ${label}`}
+        title={button ? undefined : 'Más opciones'}
+        onClick={() => setOpen(!open)}
+      >
+        {button ? `${button} ▾` : '⋯'}
       </button>
       {open && (
         <span className="strip-more-menu" role="group" aria-label={`Opciones ${label}`}>

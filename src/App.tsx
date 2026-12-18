@@ -1312,6 +1312,8 @@ export default function App() {
               Gráfico grande
             </button>
             <ToSheetButton kind="diagram" title={`Esquema ${eqFixedCell?.key ?? activeKey}`} />
+            {/* The three ways out, behind one button while the strip is wide (in the ⋯ menu they show as they are). */}
+            <StripMore narrow={!eqNarrow} label="para exportar el esquema" button="Exportar">
             <button
               type="button"
               className="pill"
@@ -1352,6 +1354,7 @@ export default function App() {
             >
               Imprimir
             </button>
+            </StripMore>
             </StripMore>
           </span>
           <DisplayControls id="esquema" title="Esquema" displays={displays} inWindow={inWindow} />

@@ -76,7 +76,8 @@ export function AppHeader({ fileName, onRename, scale, exact }: {
           title="Exacto: los resultados de las fórmulas como fracciones, π, √ o e cuando tienen una forma simple, también las partes de un complejo: (1/2)+(1/3)i. El cálculo no cambia; la barra de fórmulas sigue mostrando el decimal. Atajo: Ctrl+Mayús+F."
           onClick={exact.toggle}
         >
-          {exact.on ? '⅓ Exacto' : '0,33 Decimal'}
+          {/* A switch, not a value: the same words on and off, the border says which. */}
+          <span aria-hidden="true">⅓</span> Exacto{exact.on ? ' ✓' : ''}
         </button>
       )}
       <AppScale {...scale} />
@@ -109,7 +110,7 @@ function AppScale({ pref, now, set }: { pref: UiScalePref; now: number; set(s: U
           <rect x="1" y="1" width="12" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
           <path d="M4 10 L10 4 M7 4 H10 V7" fill="none" stroke="currentColor" strokeWidth="1.3" />
         </svg>
-        {Math.round(now * 100)} %{pref === 'auto' ? ' · auto' : ''}
+        {Math.round(now * 100)} %{pref === 'auto' && <span className="app-scale-auto"> · auto</span>}
       </button>
       {open && (
         <>

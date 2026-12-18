@@ -2,8 +2,11 @@
 // FormulaDAG, from wigglystuff 0.6.3 (https://github.com/koaning/wigglystuff), MIT License,
 // Copyright (c) Vincent D. Warmerdam: see LICENSE in this folder. Vendored with three changes,
 // each marked "Cells:" below: KaTeX is bundled with the app instead of loaded from a CDN, very
-// small or large numbers show in scientific notation, and render() is a named export.
+// small or large numbers show in scientific notation and every number is written and read in
+// Spanish (decimal comma), and render() is a named export.
 import katexCss from 'katex/dist/katex.min.css?inline';
+import { diagramNumber } from '../../equations/numbers'; // Cells: numbers in Spanish
+import { readNumber } from '../../components/whatif/shared'; // Cells: typed numbers in Spanish
 
 // FormulaDAG: rows of KaTeX formula cards (one row per DAG depth) plus an SVG
 // overlay. Each arrow leaves the producer under its output symbol and lands on
@@ -272,10 +275,9 @@ function noteHtml(katex, text) {
 }
 
 function formatValue(value, digits) {
-  // Cells: structural sheets hold values like 8.3e-10 m⁴, which fixed decimals turn into 0.000.
-  if (Number.isFinite(value) && value !== 0 && (Math.abs(value) < 1e-3 || Math.abs(value) >= 1e7)) return value.toExponential(Math.min(Math.max(digits, 1), 3));
-  const safe = Math.abs(value) < 10 ** (-(digits + 1)) ? 0 : value;
-  return safe.toFixed(digits);
+  // Cells: numbers as the sheet writes them (es-AR: 4.845,5, never 83.000 for 83), and powers of
+  // ten for values like 8.3e-10 m⁴, which fixed decimals turn into 0.000.
+  return diagramNumber(value, digits);
 }
 
 function clamp(value, min, max) {
@@ -1508,7 +1510,7 @@ async function render({ model, el }) {
     if (!editor) return;
     const current = editor;
     if (save) {
-      const parsed = Number(current.input.value);
+      const parsed = readNumber(current.input.value); // Cells: accepts 0,5 and 1.200
       if (current.input.value.trim() === "" || !Number.isFinite(parsed)) {
         current.input.classList.add("is-invalid");
         current.input.focus();
@@ -1519,7 +1521,7 @@ async function render({ model, el }) {
     editor = null;
     editingName = null;
     current.input.remove();
-    if (save) updateValue(current.name, snap(Number(current.input.value), current.spec), { flush: true });
+    if (save) updateValue(current.name, snap(readNumber(current.input.value), current.spec), { flush: true });
     else rerender();
   }
 

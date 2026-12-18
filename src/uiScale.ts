@@ -22,10 +22,10 @@ export const css = (px: number) => px / scale;
 export type UiScalePref = number | 'auto';
 
 /**
- * Automático: 80 % on a computer, so more of the sheet and its panels fit (75 % on screens
- * narrower than a laptop's, which can't go smaller and still be read). At 900 px or less the
+ * Automático: 90 % on a computer, so more of the sheet and its panels fit while the panels' help
+ * stays readable for a student (80 % on screens narrower than a laptop's). At 900 px or less the
  * phone layout takes over (styles.css), which needs no shrinking.
  */
 export function autoScale(width: number): number {
-  return width <= 900 ? 1 : width < 1300 ? 0.75 : 0.8;
+  return width <= 900 ? 1 : width < 1300 ? 0.8 : 0.9;
 }

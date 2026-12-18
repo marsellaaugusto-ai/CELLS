@@ -54,7 +54,14 @@ export function FinancePlot({ kind, data, width: W, height: H, fmt }: Props) {
                 <rect x={x(i) - w / 2} y={top} width={w} height={Math.max(1, bottom - top)} rx={2} fill={color} />
                 {/* The line that carries the running total to the next bar. */}
                 {i < steps.length - 1 && st.kind !== 'total' && <line x1={x(i) + w / 2} x2={x(i + 1) - w / 2} y1={y(st.to)} y2={y(st.to)} className="plot-grid" strokeDasharray="3 3" />}
-                <text x={x(i)} y={top - 4} textAnchor="middle" className="plot-tick">{fmt(st.kind === 'total' ? st.to : st.to - st.from)}</text>
+                {/* A fall is labeled under its bar (inside it, in white, when the bar reaches the
+                    floor), so the label never sits on the zero line. */}
+                {(() => {
+                  const value = fmt(st.kind === 'total' ? st.to : st.to - st.from);
+                  if (st.kind !== 'down') return <text x={x(i)} y={top - 4} textAnchor="middle" className="plot-tick">{value}</text>;
+                  const under = bottom + 12 <= M.top + ih - 2;
+                  return <text x={x(i)} y={under ? bottom + 12 : top + 12} textAnchor="middle" className="plot-tick" style={under ? undefined : { fill: '#fff' }}>{value}</text>;
+                })()}
                 <text x={x(i)} y={M.top + ih + 16 + (stagger && i % 2 ? 13 : 0)} textAnchor="middle" className="plot-tick">{fit(st.label, stagger ? 2 * chars : chars)}</text>
               </g>
             );
