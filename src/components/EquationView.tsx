@@ -83,18 +83,21 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   usePinchZoom(zoomBox, zoom, (z) => setZoom?.(z), EQ_ZOOM.min, EQ_ZOOM.max, false, undefined, false);
   // The diagram is drawn at 100 % and scaled; its box takes the scaled height.
   const [innerH, setInnerH] = useState(0);
-  useEffect(() => {
-    const el = slot.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setInnerH(el.offsetHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   const rootsKey = roots?.map((c) => `${c.sheetId}!${c.key}`).join(',') ?? '';
   const dag = useMemo(
     () => buildDag(wb, evaluation.values, roots?.length ? roots : root, { depth, maxFormulas: roots && roots.length > 1 ? 40 : 30, spills: evaluation.spills }),
     [wb, evaluation, root.sheetId, root.key, rootsKey, depth], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // Measured again whenever the diagram's box appears: with no formula chosen there is no box,
+  // and a box measured never stays 0 px tall (invisible) once a zoom other than 100 % applies.
+  useEffect(() => {
+    const el = slot.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setInnerH(el.offsetHeight));
+    ro.observe(el);
+    setInnerH(el.offsetHeight);
+    return () => ro.disconnect();
+  }, [!!dag]); // eslint-disable-line react-hooks/exhaustive-deps
   useDiagramNav(zoomBox, zoom, setZoom, EQ_ZOOM.min, EQ_ZOOM.max, !!dag);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;

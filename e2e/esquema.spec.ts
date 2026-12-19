@@ -44,3 +44,15 @@ test('el esquema despliega la función de INTEGRAR, recalcula al arrastrar un da
   expect((await download).suggestedFilename()).toMatch(/\.png$/);
   expect(problems).toEqual([]);
 });
+
+test('con el zoom del esquema achicado, el esquema se ve aunque al abrirlo la celda no tuviera fórmula', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('cells:eqZoom', '0.55'));
+  await openApp(page);
+  await openExample(page, 'La secante que se vuelve tangente');
+  await cell(page, 'A36').click(); // a title: no formula, no diagram yet
+  await rail(page, 'Ecuación');
+  await cell(page, 'B38').click();
+  const box = page.locator('.dag-zoom');
+  await expect(page.locator('.me-tarjeta').first()).toBeVisible();
+  await expect.poll(async () => (await box.boundingBox())?.height ?? 0).toBeGreaterThan(40);
+});
