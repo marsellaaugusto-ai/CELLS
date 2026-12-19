@@ -38,6 +38,9 @@ export function Welcome({ onChoose, onFile }: { onChoose(c: WelcomeChoice): void
         aria-label="Bienvenida"
         onMouseDown={(e) => e.stopPropagation()}
       >
+        <button type="button" className="welcome-close" aria-label="Cerrar" title="Cerrar (Esc): empieza con una hoja vacía" onClick={() => onChoose('empty')}>
+          ×
+        </button>
         <h2>¿Cómo querés empezar?</h2>
         <div className="welcome-choices">
           <button type="button" className="welcome-choice" autoFocus onClick={() => onChoose('empty')}>

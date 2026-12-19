@@ -14,8 +14,10 @@ import { PRODUCER_COLORS } from './lines';
 import { nameOf } from './names';
 import { parseFormula, walk, type Node } from './parse';
 import { hasUnits, inferUnits } from '../units/infer';
+import { cellsIn as cellsInText } from '../canvas/expr';
+import { callTex, functionTex, isAnalytic, variableOf, type AnalyticKind } from './analytic';
 
-// Turns one cell and the formulas that feed it into a FormulaDAG state: each formula as an
+// Turns one cell and the formulas that feed it into the diagram's state: each formula as an
 // equation, each data cell as a draggable symbol, arrows from where a value is made to where
 // it's used. Values come from Cells' own engine, run on just the cells in the diagram.
 //
@@ -38,7 +40,7 @@ export interface DagRange {
 
 export interface Dag {
   state: Record<string, unknown>;
-  /** FormulaDAG names → cells, to jump to a cell from the diagram. */
+  /** Diagram names (c0…) → cells, to jump to a cell from the diagram. */
   formulaCell: Record<string, DagCell>;
   paramCell: Record<string, DagCell>;
   /** Formulas left out because the diagram reached its depth or size limit. */
@@ -49,8 +51,31 @@ export interface Dag {
   cardCells: Record<string, DagCell[]>;
   /** Ranges too big to draw cell by cell (SUM(E2:E8)), per formula: their data can be charted. */
   ranges: Record<string, DagRange[]>;
-  /** Values of every formula with these data values (FormulaDAG names → value). */
+  /**
+   * The calculus functions unfolded (DERIVADA("x^2 A1")): the function they take as text, as a
+   * node of its own (f(x) = x²·A1) fed by the cells it names, that the calling formula uses.
+   */
+  analytic: Analytic[];
+  /** Every arrow, from where a value is made to the formula that reads it (also when it reads it with an offset, T_{i-1}). */
+  edges: [string, string][];
+  /** Values of every formula with these data values (diagram names → value). */
   recompute(params: Record<string, number>): { outputs: Record<string, number | null>; errors: Record<string, string> };
+}
+
+export interface Analytic {
+  /** Its own name in the diagram (c3f1). */
+  id: string;
+  /** The formula that calls the function (c3). */
+  of: string;
+  kind: AnalyticKind;
+  /** f, or f_{1}, f_{2}… when there are several. */
+  symbol: string;
+  /** The variable (x, t…). */
+  v: string;
+  /** The function in LaTeX, with \use{…} and \tangle{…} for the cells it names. */
+  tex: string;
+  /** The cell the text was typed in (B4), or null when it is written in the call itself. */
+  source: string | null;
 }
 
 const INK = { light: '#25221d', dark: '#f2eee8' };
@@ -88,6 +113,18 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
   const valueOf = (c: DagCell): Value => computed[c.sheetId]?.[c.key] ?? null;
   const sheetOf = (c: DagCell) => byId.get(c.sheetId)!;
   const resolve = (from: Sheet, sheet: string | undefined) => (sheet ? byName.get(sheet.toLowerCase()) : from);
+  /**
+   * The function a calculus call takes as text: written in the call ("x^2 A1"), or typed in the
+   * cell it names (B4 holds x sen(x)). Null when it comes from another formula's result.
+   */
+  const analyticText = (n: Extract<Node, { t: 'fn' }>, at: DagCell): string | null => {
+    const a = n.args[0];
+    if (a.t === 'str') return a.v;
+    if (a.t !== 'ref') return null;
+    const s = resolve(sheetOf(at), a.sheet);
+    const raw = s?.cells[a.key]?.raw ?? '';
+    return s && !isFormula(raw) && raw.trim() && !Number.isFinite(Number(raw.replace(',', '.'))) ? raw : null;
+  };
 
   // Spilled matrices: the formula that wrote one is its card; its other cells point to it.
   const spills = opts.spills ?? {};
@@ -163,6 +200,11 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     }
     for (const n of walk(tree)) {
       const refs: DagCell[] = [];
+      // DERIVADA("x^2 A1"): the cells its text names feed the unfolded function.
+      if (isAnalytic(n)) {
+        const text = analyticText(n as Extract<Node, { t: 'fn' }>, cell);
+        if (text !== null) for (const key of cellsInText(text)) refs.push({ sheetId: cell.sheetId, key });
+      }
       const s = n.t === 'ref' || n.t === 'range' ? resolve(sheetOf(cell), n.sheet) : null;
       if (s && n.t === 'ref') {
         // A cell of a spilled matrix comes from the formula that wrote the matrix.
@@ -256,7 +298,7 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     }
   }
 
-  // 3. FormulaDAG names: formulas c0…, draggable data p0…
+  // 3. Diagram names: formulas c0…, draggable data p0…
   const fname = new Map(formulaIds.map((cid, i) => [cid, `c${i}`]));
   const pname = new Map<string, string>();
   const parameters: Record<string, unknown> = {};
@@ -354,6 +396,19 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
       },
       // SUM of a long range as Σ; of a few cells, written out as a sum.
       fn: (n, go) => {
+        if (isAnalytic(n)) {
+          const v = variableOf(n);
+          const args = (i: number) => (n.args[i] && n.args[i].t !== 'str' ? go(n.args[i]) : null);
+          const text = analyticText(n, at);
+          // The function is another formula's result (EVALUAR(B7; x₀), B7 = DERIVADA(…)): its card is f.
+          if (text === null) return callTex(n.f as AnalyticKind, go(n.args[0]), v, args);
+          const source = n.args[0].t === 'ref' ? n.args[0].key : null;
+          const a: Analytic = { id: `${here}f${analytic.length + 1}`, of: here, kind: n.f as AnalyticKind, symbol: '', v, tex: '', source };
+          a.tex = functionTex(text, v, (key) => ref({ sheetId: at.sheetId, key }));
+          analytic.push(a);
+          // The calling formula uses the function like any other producer: \use{c3f1}.
+          return callTex(a.kind, `\\use{${a.id}}`, v, args);
+        }
         if (n.f !== 'SUM') return null;
         const [only] = n.args;
         if (n.args.length === 1 && only.t === 'range' && cellsIn(only.from, only.to).length > SMALL_RANGE) return `\\sum ${go(only)}`;
@@ -361,12 +416,15 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
       },
     });
   };
+  const analytic: Analytic[] = [];
   const formulas = formulaIds.map((cid) => {
     const tree = trees.get(cid);
     const at = cells.get(cid)!;
     const body = tree ? toTex(tree, at) : `\\text{(no se pudo leer la fórmula)}`;
     return { cid, name: fname.get(cid)!, symbol: indexed.get(cid) ?? names.get(cid)!.symbol, label: names.get(cid)!.label, body };
   });
+  // f when there is one function in the diagram; f₁, f₂… when there are several.
+  analytic.forEach((a, i) => (a.symbol = analytic.length === 1 ? 'f' : `f_{${i + 1}}`));
 
   // Big ranges each formula reads, to chart their data on request.
   const ranges: Record<string, DagRange[]> = {};
@@ -395,7 +453,7 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     return out;
   };
 
-  // 6. Layout and colors, as FormulaDAG lays them out.
+  // 6. Rows and crossings (layout.ts), and a color for each producer.
   const order = formulas.map((f) => f.name).reverse(); // data first, the root last
   const rows = formulaRows(order, edges);
   // Where each arrow lands in its target: uses written further left take arrows further left.
@@ -496,5 +554,5 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
       for (let c = block.rect.c0; c <= block.rect.c1; c++) all.push({ sheetId: at.sheetId, key: toKey(r, c) });
     cardCells[fname.get(cid)!] = all;
   }
-  return { state, formulaCell, paramCell, cardCells, cut, crossings, ranges, recompute };
+  return { state, formulaCell, paramCell, cardCells, cut, crossings, ranges, analytic, edges, recompute };
 }

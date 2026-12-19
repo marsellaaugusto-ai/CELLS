@@ -9,7 +9,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
  */
 export async function openApp(page: Page, { welcome = false } = {}): Promise<string[]> {
   if (!welcome) await page.addInitScript(() => localStorage.setItem('cells:welcomed', 'true'));
-  // The tests measure in pixels at the app's full size (the default, Automático, is 80 %).
+  // The tests measure in pixels at the app's full size (the default, Automático, is 90 %).
   await page.addInitScript(() => localStorage.getItem('cells:uiScale') ?? localStorage.setItem('cells:uiScale', '1'));
   // The tests read the panels with every section open (the default is one at a time).
   await page.addInitScript(() => localStorage.getItem('cells:show') ?? localStorage.setItem('cells:show', JSON.stringify({ accordion: false })));

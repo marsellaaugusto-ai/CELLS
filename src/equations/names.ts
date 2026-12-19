@@ -65,24 +65,38 @@ export function symbolToTex(symbol: string): string {
 
 /** A symbol read from a header: "J=b*h3/12(m4)" → J, "b (m)" → b, "Altura del alma h" → h, "Kz" → Kz. */
 export function symbolFromHeader(text: string): string | null {
-  const t = text.trim();
+  // Subscript digits are a subscript: x₀ → x_0, T₁ → T_1.
+  const t = text.trim().replace(/([A-Za-zα-ωΣΔ])([₀-₉]+)/g, (_m, l: string, d: string) => `${l}_${[...d].map((c) => c.charCodeAt(0) - 0x2080).join('')}`);
   const eq = /^([A-Za-zα-ωΣΔ][\w'´]{0,5})\s*=/.exec(t);
   if (eq) return eq[1];
+  // A function and its variable: "f'(x), con símbolos" → f', "g(t)" → g.
+  const fn = /^([A-Za-zα-ωΣΔ][\w]{0,2}'*)\([a-zθ]\)/.exec(t);
+  if (fn) return fn[1];
   const bare = t.replace(/\([^)]*\)/g, ' ').replace(/[:.]+$/, '').trim();
   if (/^[A-Za-zα-ωΣΔ][\w'´]{0,2}$/.test(bare)) return bare; // b, bm, Kzt; longer words are descriptions
   const words = bare.split(/\s+/);
   const last = words[words.length - 1];
-  if (words.length > 1 && /^[A-Za-zα-ωΣΔ][\w']{0,2}$/.test(last) && !/^(de|del|la|el|en|y|a|al|por|con|las|los)$/i.test(last)) return last;
+  // «Altura del alma h» names h; «∫ de a a x₀» doesn't: after a preposition the letter is what it is measured to or from.
+  const before = words[words.length - 2] ?? '';
+  const STOP = /^(de|del|la|el|en|y|a|al|por|con|las|los|hasta|desde|entre|para|sobre)$/i;
+  if (words.length > 1 && /^[A-Za-zα-ωΣΔ][\w']{0,2}$/.test(last) && !STOP.test(last) && !STOP.test(before)) return last;
   return null;
 }
 
 const isText = (v: Value | undefined): v is string => typeof v === 'string' && v.trim() !== '' && !isError(v as Value);
+
+/**
+ * Text that is math, not a header: a function typed for DERIVADA or a canvas ("x sen(x)",
+ * "e^(-x^2)", "A1*x"). A header that names its own formula ("J=b*h3/12") still counts.
+ */
+export const isMathText = (t: string) => !/^[A-Za-zα-ωΣΔ][\w'´]{0,5}\s*=/.test(t.trim()) && /[A-Za-z]\(|\^|\*/.test(t);
 
 /** The header text nearest to a cell: up its column, else (unless `upOnly`) left along its row. */
 export function headerFor(sheet: Sheet, values: Record<string, Value>, key: string, upOnly = false): string | null {
   const { r, c } = parseKey(key);
   for (let rr = r - 1; rr >= Math.max(0, r - 40); rr--) {
     const v = values[toKey(rr, c)];
+    if (isText(v) && isMathText(v)) continue;
     if (isText(v)) {
       // Two stacked header rows ("ANCHO DEL ALMA" over "b (m)") read best together.
       const above = rr > 0 ? values[toKey(rr - 1, c)] : undefined;

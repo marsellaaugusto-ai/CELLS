@@ -12,6 +12,21 @@ export const PRODUCER_COLORS = [
   { light: '#b3262e', dark: '#ff8a8f', name: 'Rojo' },
 ];
 
+/**
+ * The colors of the equation diagram, as motor-esquemas draws them (--me-p0…7): no red and no
+ * blue, which mean tension and compression in structural sheets.
+ */
+export const DIAGRAM_COLORS = [
+  { light: '#1b8a5a', dark: '#5fd39a', name: 'Verde' },
+  { light: '#b8650a', dark: '#f0a050', name: 'Naranja' },
+  { light: '#7b4fc9', dark: '#b89bff', name: 'Violeta' },
+  { light: '#0f7f86', dark: '#5cc9cf', name: 'Verde agua' },
+  { light: '#8a7400', dark: '#d9c04f', name: 'Ocre' },
+  { light: '#b23a8f', dark: '#ef86cf', name: 'Magenta' },
+  { light: '#7a5230', dark: '#c9a27e', name: 'Marrón' },
+  { light: '#4f7f1d', dark: '#a6d46a', name: 'Oliva' },
+];
+
 export interface LineStyle {
   id: string;
   label: string;
@@ -33,16 +48,21 @@ export const LINE_STYLES: LineStyle[] = [
 export interface LineOptions {
   /** Draw each color's arrows with its own line type. */
   on: boolean;
-  /** Line type id for each color, by its index in PRODUCER_COLORS. */
+  /** Line type id for each color, by its index (DIAGRAM_COLORS in the diagram, PRODUCER_COLORS in Programas). */
   byColor: string[];
 }
 
 export const DEFAULT_LINES: LineOptions = { on: false, byColor: LINE_STYLES.map((s) => s.id) };
 
-/** The dash pattern for each arrow color (keyed by the color's light hex, as FormulaDAG stores it). */
+/** The dash pattern for each wire color of Programas (keyed by the color's light hex). */
 export function edgeDashes(opts: LineOptions): Record<string, string> {
   if (!opts.on) return {};
   return Object.fromEntries(
     PRODUCER_COLORS.map((c, i) => [c.light, LINE_STYLES.find((s) => s.id === opts.byColor[i])?.dash ?? LINE_STYLES[i % LINE_STYLES.length].dash]),
   );
+}
+
+/** The dash pattern of each diagram color, by its index (empty: solid, or all solid when off). */
+export function diagramDashes(opts: LineOptions): string[] {
+  return DIAGRAM_COLORS.map((_, i) => (opts.on ? LINE_STYLES.find((s) => s.id === opts.byColor[i])?.dash ?? LINE_STYLES[i % LINE_STYLES.length].dash : ''));
 }

@@ -1159,7 +1159,8 @@ export function Grid({ sheet, values, cond, approx, calcNotes, outside, selMode:
                         style={{
                           left: `calc(${dataBar.left * 100}% + 2px)`,
                           width: `calc(${dataBar.width * 100}% - 4px)`,
-                          background: `linear-gradient(${dataBar.negative ? 270 : 90}deg, ${dataBar.color}cc, ${dataBar.color}33)`,
+                          // Light enough that the number on top still reads (an 80 % bar hid it).
+                          background: `linear-gradient(${dataBar.negative ? 270 : 90}deg, ${dataBar.color}77, ${dataBar.color}22)`,
                         }}
                       />
                     )}

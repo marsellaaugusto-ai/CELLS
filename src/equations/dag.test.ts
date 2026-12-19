@@ -178,4 +178,33 @@ describe('a diagram of formulas in a loop', () => {
     expect(routes.length).toBeGreaterThan(0);
     for (const route of routes) expect(rowOf.get(route[route.length - 1])!).toBeGreaterThan(rowOf.get(route[0])!);
   });
+
+  it('unfolds a calculus function into a node fed by the cells its text names', () => {
+    const wb = newWorkbook('Cálculo');
+    const raw: Record<string, string> = { A1: '3', A2: '2', B1: '=INTEGRAR("A1*x^2"; 0; A2)', B2: '=B1+1' };
+    wb.sheets[0].cells = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { raw: v }]));
+    const dag = buildDag(wb, evaluateWorkbook(wb).values, { sheetId: wb.sheets[0].id, key: 'B2' }, { depth: 3, maxFormulas: 20 })!;
+    const fs = dag.state.formulas as { name: string; tex: string }[];
+    const b1 = fs.find((f) => dag.formulaCell[f.name].key === 'B1')!;
+    const a1 = Object.keys(dag.paramCell).find((p) => dag.paramCell[p].key === 'A1')!;
+    expect(dag.analytic).toEqual([{ id: `${b1.name}f1`, of: b1.name, kind: 'INTEGRATE', symbol: 'f', v: 'x', tex: `\\tangle{${a1}} \\cdot x^{2}`, source: null }]);
+    expect(b1.tex).toBe(`\\int_{0}^{\\tangle{p1}} \\use{${b1.name}f1}(x)\\,dx`);
+    // A1 is only named inside the text, and still a number that can be dragged.
+    const r = dag.recompute({ ...(dag.state.values as Record<string, number>), [a1]: 6 }).outputs[b1.name]!;
+    expect(r).toBeCloseTo(16);
+  });
+
+  it('unfolds a function typed in a cell, and chains one formula’s derivative into another', () => {
+    const wb = newWorkbook('Derivadas');
+    const raw: Record<string, string> = { B4: 'x sen(x)', B6: '2', B7: '=DERIVADA(B4)', B10: '=EVALUAR(B7; B6)' };
+    wb.sheets[0].cells = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { raw: v }]));
+    const dag = buildDag(wb, evaluateWorkbook(wb).values, { sheetId: wb.sheets[0].id, key: 'B10' }, { depth: 3, maxFormulas: 20 })!;
+    const fs = dag.state.formulas as { name: string; tex: string }[];
+    const b7 = fs.find((f) => dag.formulaCell[f.name].key === 'B7')!, b10 = fs.find((f) => dag.formulaCell[f.name].key === 'B10')!;
+    expect(dag.analytic).toHaveLength(1);
+    expect(dag.analytic[0]).toMatchObject({ of: b7.name, kind: 'DERIVATIVE', source: 'B4', tex: 'x \\cdot \\operatorname{sen}\\left(x\\right)' });
+    expect(b7.tex).toBe(`\\frac{d\\use{${b7.name}f1}}{dx}`);
+    // EVALUAR of B7's result: B7's card is the function.
+    expect(b10.tex).toMatch(new RegExp(`^\\\\use\\{${b7.name}\\}\\\\left\\(`));
+  });
 });

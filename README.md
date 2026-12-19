@@ -255,7 +255,7 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   columna, números escritos a mano entre fórmulas, constantes metidas dentro de fórmulas,
   referencias a celdas vacías, vínculos a otros archivos y fórmulas que Cells todavía no calcula.
 
-El dibujo usa FormulaDAG, de [wigglystuff](https://github.com/koaning/wigglystuff) (MIT), en `src/vendor/formula-dag`.
+El dibujo usa `motor-esquemas`, un motor propio (copiado en `src/vendor/motor-esquemas`): tarjetas con su ecuación, datos que se arrastran de costado y cables de colores, con dos pieles (Circuito y Plano técnico) en horizontal o vertical. Las funciones de cálculo (`DERIVADA`, `DERIVAR`, `INTEGRAR`, `EVALUAR`) se despliegan en un nodo propio, f(x) = …, alimentado por las celdas que nombra su texto. El orden de las filas sigue adaptado de FormulaDAG, de [wigglystuff](https://github.com/koaning/wigglystuff) (MIT, © Vincent D. Warmerdam): su aviso está en `THIRD_PARTY.md`.
 
 ## Lienzo de funciones
 
