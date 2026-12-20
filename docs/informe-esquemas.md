@@ -1,5 +1,73 @@
 # Informe: el Esquema de ecuaciones (pestaña 06) y el motor de esquemas
 
+> **Versión 2 (20/12/2026)**, entregada aparte como PDF con figuras (no está en el repositorio porque usa capturas y datos de un libro privado de la persona usuaria). Suma las decisiones de la persona usuaria, la jerarquía de lo general a lo particular, las matrices formadas por muchas celdas y el caso de estudio de un libro real (torre de 7 hojas y 4.081 fórmulas). Abajo, el resumen de lo nuevo; después, la versión 1 completa.
+
+## Versión 2: lo nuevo
+
+### Decisiones
+| Pregunta | Respuesta |
+|---|---|
+| Notación de libro o de planilla | Un interruptor («Como en el libro / Como en la planilla») |
+| Cambiar datos desde el esquema | Por ahora, solo desde las celdas (arrastrar en el esquema es una prueba y no escribe la celda); no se descarta para más adelante |
+| Dónde se guardan los acomodos | En el navegador (`localStorage`), lo más simple posible |
+| Motor compartido | Sí: las piezas nuevas se hacen en `motor-esquemas` y Cells y Tower copian esa versión |
+
+### Jerarquía (lo más importante)
+- **Cinco niveles**, como un fractal con zoom semántico (Pad++, Bederson y Hollan; «vista general, zoom y filtro, detalle a pedido», Shneiderman):
+  1. **Libro:** una tarjeta por hoja; los cables son las referencias entre hojas.
+  2. **Hoja:** zonas (marcos con nombre).
+  3. **Zona:** sus bloques, es decir, las fórmulas copiadas, cada una dibujada una vez con índice.
+  4. **Bloque:** la fórmula con índice y sus vectores.
+  5. **Celda:** la cuenta con números.
+- **Se navega** con el zoom (pasado un umbral, una tarjeta se abre en las del nivel de abajo), con doble toque y con una ruta arriba del esquema: Libro › viento › Presiones de diseño › P5:P58 › P53.
+- **Alcance:** es un eje aparte (libro, hoja completa, selección o celda), según qué se elige en la hoja.
+- **Jerarquías que se cruzan con los niveles:**
+  - de cálculo: de los resultados finales (celdas que nadie usa) a los datos;
+  - algebraica: matriz → fila o columna → elemento;
+  - didáctica: capítulos propuestos desde los títulos de la hoja.
+- **Se arma con código, sin dibujar a mano.** Las piezas son las referencias entre hojas, `copiedBlock` (la «localidad tabular» de TACO), las zonas (separadas por filas vacías, títulos o cadenas de cálculo), los resultados y los datos. Conviene poder corregir los nombres de las zonas y los bloques 2D que juntan variables distintas.
+
+### Matrices formadas por muchas celdas
+| Qué se elige en la hoja | Qué muestra el esquema |
+|---|---|
+| El rango de una matriz (o una celda + «Toda la matriz») | **A.** La matriz como objeto, con una píldora de matriz y su dimensión en los cables |
+| Una celda de una matriz | **B.** El elemento (K₂,₃ = Σₖ A₂,ₖ Bₖ,₃), con la fila y la columna de origen resaltadas y su lugar en K |
+| Una celda de una matriz armada celda por celda | Su fórmula, y la matriz a la que pertenece con la fórmula que la usa entera |
+| Una celda de un bloque 2D copiado | **C.** La regla (estencil) con los vecinos marcados, y ↻ si es iterativo |
+
+Cómo se reconoce cada caso:
+- **Fórmula matricial:** `spills`.
+- **Matriz armada celda por celda:** un rango que alguna fórmula lee entero en un argumento de matriz.
+- **Bloque 2D:** `copiedBlock` con índice en filas y columnas, con una regla nueva: **las columnas con encabezados distintos son variables distintas**.
+
+### Caso de estudio: el libro de la torre
+**Estructura:** 7 hojas, 4.081 fórmulas, 146 bloques copiados y 547 fórmulas sueltas. La hoja «viento» (871 fórmulas) entra en 11 tarjetas. Las hojas de rototraslación (~180 fórmulas sueltas cada una) necesitan el nivel zona.
+
+**Verificación contra Excel:** 4.081 de 4.081 fórmulas dan el mismo valor que guardó Excel (tolerancia relativa 1e-9), y ninguna usó el valor de Excel como respaldo.
+
+**Arreglos que salieron del libro:**
+1. `C5:G55` (V, K_d, I, z_g, α copiados hacia abajo) aparece como una sola matriz `[C5:G55]_{i,j}`: separar por columna, y mostrar como escalar «copiado en n pisos» si todos sus valores son iguales.
+2. La unidad «ton/m2» se lee como el símbolo `t_on`: no tomar unidades conocidas como símbolo.
+3. Aparece el índice doble `W_{i,i}`: si el encabezado ya termina en i (Wi, Qi, Mi), no agregar otro índice.
+4. Una referencia a otra hoja con desplazamiento (`i+1`) debería decir de qué hoja viene.
+5. Los títulos de las tarjetas son muy largos (encabezados de tres renglones).
+6. Las filas de pisos sin uso dan 0: avisarlo y proponer la primera fila con datos.
+7. Comparar la fórmula escrita en el encabezado (`Kz=2,01(Z/Zg)2/a`) con la fórmula real.
+
+### Plan reordenado
+1. Base de la pestaña 06.
+2. **Jerarquía** (niveles, zonas, ruta, zoom semántico, grupos que se abren, cables agregados, vistas de matrices, arreglos del libro).
+3. Registro de notación con las dos escrituras.
+4. Objetos algebraicos en el motor.
+5. Para enseñar (deslizador oscilante, detalle, acomodos en el navegador).
+6. Verificación contra Excel en la app.
+
+Elementos nuevos para el motor: J1 tarjeta de grupo que se abre, J2 zoom semántico, J3 cables agregados. Para Cells: J4 ruta y J5 zonas automáticas.
+
+---
+
+# Versión 1 (19/12/2026)
+
 Cells v4.27 · 19/12/2026 · revisión del Esquema, de cómo se escriben las funciones, de la pestaña 06 Ecuación, de lo que le falta al motor `motor-esquemas` y de cómo verificar un libro completo.
 
 **Objetivo del Esquema.** Mostrar cómo se relacionan las celdas, las ecuaciones y los objetos algebraicos de la planilla (rangos, matrices, bloques copiados, funciones de cálculo), con nombres o con direcciones de celda. Sirve para enseñar y para verificar que la planilla funciona como sistema de cálculo, como los esquemas de ecuaciones de Tower for College.
