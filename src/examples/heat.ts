@@ -1,6 +1,6 @@
 import type { Workbook } from '../model/types';
 import type { View3DSpec } from '../view3d/types';
-import { FIELD, HEAT_SCALE, SheetDraft, at, col, workbook } from './draft';
+import { FIELD, HEAT_SCALE, SheetDraft, at, col, heatScaleBetween, workbook } from './draft';
 
 // Steady heat conduction: Laplace's equation ∂²T/∂x² + ∂²T/∂y² = 0, solved with finite
 // differences. Each inside cell is the average of its four neighbours, so the cells depend on
@@ -42,7 +42,7 @@ export function heatPlate(): Workbook {
     }
   const inside = `${at(r0 + 1, c0 + 1)}:${at(r1 - 1, c1 - 1)}`;
   s.variable(inside, 'T', 'Temperatura de la placa (°C)');
-  s.conditional(`${at(r0, c0)}:${at(r1, c1)}`, HEAT_SCALE);
+  s.conditional(`${at(r0, c0)}:${at(r1, c1)}`, heatScaleBetween('$B$5:$B$8'));
   s.width('B', 'B', 110).width(col(c0), col(c1), 46);
 
   s.set(at(r1 + 2, 0), 'Temperatura media (°C)').set(at(r1 + 2, 4), `=PROMEDIO(${inside})`, { numFmtCode: '0.00', bold: true });
@@ -60,7 +60,7 @@ export function heatPlate(): Workbook {
       s.set(at(r, c), raw, FIELD);
     }
   const plateA = `${at(r0, c0)}:${at(r1, c1)}`, plateB = `${at(b0, c0)}:${at(b1, c1)}`;
-  s.conditional(plateB, HEAT_SCALE);
+  s.conditional(plateB, heatScaleBetween('$D$5:$D$8'));
   s.set(at(r1 + 2, 6), `=PROMEDIO(${at(b0 + 1, c0 + 1)}:${at(b1 - 1, c1 - 1)})`, { numFmtCode: '0.00', bold: true });
   s.set(at(r1 + 1, 4), 'A', { bold: true }).set(at(r1 + 1, 6), 'B', { bold: true });
   const views: View3DSpec[] = [
@@ -95,7 +95,7 @@ export function hotDuct(): Workbook {
       else s.set(at(r, c), stencil(r, c), FIELD);
     }
   s.variable(`${at(r0 + 1, c0 + 1)}:${at(r1 - 1, c1 - 1)}`, 'T', 'Temperatura del aislante (°C)');
-  s.conditional(`${at(r0, c0)}:${at(r1, c1)}`, HEAT_SCALE);
+  s.conditional(`${at(r0, c0)}:${at(r1, c1)}`, heatScaleBetween('$B$5:$B$6'));
   s.width('B', 'B', 110).width(col(c0), col(c1), 48);
   return workbook('Conducto con caño caliente', s);
 }

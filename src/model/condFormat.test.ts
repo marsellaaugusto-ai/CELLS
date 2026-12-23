@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PALETTES, STYLES, addRules, bandRules, conditionalLooks, customScale, describe as say, kindRule, legendFor,
-  moveRule, orderedRules, paletteNamed, patchRule, rectsOf, removeRule, scaleRule, toExcelRules, type CfBlock,
+  moveRule, orderedRules, paletteNamed, patchRule, rectsOf, removeRule, scaleRule, scaleStops, toExcelRules, type CfBlock, type CfRule,
 } from './condFormat';
 import type { Value } from './types';
 
@@ -111,5 +111,16 @@ describe('atípicos', () => {
     const r = kindRule('atipicos', { r0: 0, c0: 0, r1: 4, c1: 0 }, STYLES[0].style, '3');
     expect(r.formulae![0]).toBe('AND(ISNUMBER(A1),ABS(A1-AVERAGE($A$1:$A$5))>3*STDEV($A$1:$A$5))');
     expect(say({ ...r, priority: 1 })).toBe('Atípicos: a más de 3 desvíos del promedio');
+  });
+});
+
+describe('a color scale with every stop at the same value', () => {
+  it('paints every cell with the middle color, not a leftover as the top', () => {
+    const rule = { type: 'colorScale', cfvo: [{ type: 'formula', value: 'MIN(B5:B8)' }, { type: 'formula', value: '0' }, { type: 'formula', value: 'MAX(B5:B8)' }], color: [{ argb: 'FF2C7BB6' }, { argb: 'FFFFFFBF' }, { argb: 'FFD7191C' }] } as CfRule;
+    const s = scaleStops(rule, [0, 0.0005, 0.00096], () => 0)!;
+    const yellow = s.paint(0);
+    expect(s.paint(0.00096)).toEqual(yellow);
+    expect(s.paint(0)).toEqual(yellow);
+    expect(yellow).toEqual([0xff, 0xff, 0xbf]);
   });
 });
