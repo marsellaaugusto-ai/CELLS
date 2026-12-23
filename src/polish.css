@@ -143,3 +143,25 @@
 .level-sep { margin: 0 2px; }
 .cm-summary { font-size: 13px; color: var(--me-suave); font-style: normal; }
 .cm-nivel { cursor: pointer; }
+
+/* Matrices in the diagram: the strip over it (where the entry is, and where it comes from), the
+   small grids of numbers (or heat maps) and the pills of whole matrices. */
+.matrix-strip { padding: 8px 12px 4px; border-bottom: 1px solid var(--line); }
+.matrix-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.matrix-head b { font: italic 700 15px 'STIX Two Text', serif; color: var(--text); }
+.matrix-head .pill { margin-left: auto; }
+.matrix-grids { display: flex; gap: 18px; flex-wrap: wrap; padding: 6px 0 4px; }
+.matrix-grids figure { margin: 0; }
+.matrix-grids figcaption { font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
+.matrix-loose { font: 11px var(--mono, monospace); color: var(--text); }
+.cm-grid { border-collapse: separate; border-spacing: 2px; background: var(--well); border-radius: 6px; padding: 2px; }
+.cm-grid td { min-width: 30px; height: 18px; padding: 0 4px; text-align: right; font: 10.5px var(--mono, monospace); color: var(--muted); background: var(--card); border-radius: 2px; white-space: nowrap; }
+:root[data-theme='light'] .cm-grid td { background: #fff; }
+.cm-grid-heat td { min-width: 9px; height: 9px; padding: 0; }
+.cm-grid td.cm-g-self { background: #b8650a !important; color: #fff; font-weight: 600; }
+.cm-grid td.cm-g-a { background: #7b4fc9 !important; color: #fff; }
+.cm-grid td.cm-g-b { background: #1b8a5a !important; color: #fff; }
+.cm-g-cut { font-size: 10.5px; color: var(--muted); }
+.cm-matrix-pill { flex-direction: column; align-items: flex-start; gap: 4px; }
+.cm-matrix-name { display: inline-flex; gap: 6px; align-items: baseline; }
+.cm-matrix-name small { font: 11px var(--mono, monospace); color: var(--me-suave); }

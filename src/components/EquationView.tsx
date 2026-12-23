@@ -14,6 +14,8 @@ import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
 import { setLive, exportPicture } from '../equations/exportDiagrams';
 import { mountMotor, readLook, saveLook, type MotorLook } from '../equations/motorMount';
+import { mountMatrix } from '../equations/matrixMount';
+import { MatrixStrip, useMatrixView } from './MatrixStrip';
 import type { Esquema } from '../vendor/motor-esquemas';
 import { usePinchZoom } from './Zoom';
 import { useDiagramNav } from './useDiagramNav';
@@ -110,6 +112,25 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   const relayout = useRef<() => void>(() => {});
   const [pick, setPick] = useState<Pick | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; kind: 'card' | 'chip'; name: string } | null>(null);
+
+  // A cell that is an entry of a matrix: the strip over the diagram (where it is and where it
+  // comes from), and the whole matrix when asked for or when the whole matrix is selected.
+  const { ms: matrices, view: matrixView } = useMatrixView(wb, evaluation, root.sheetId, root.key);
+  const [wholeAsked, setWholeAsked] = useState(false);
+  useEffect(() => setWholeAsked(false), [matrixView?.matrix.id]);
+  const selectedWhole = useMemo(() => {
+    if (!roots?.length || !matrixView) return false;
+    const rs = roots.map((c) => parseKey(c.key));
+    const r = { r0: Math.min(...rs.map((x) => x.r)), r1: Math.max(...rs.map((x) => x.r)), c0: Math.min(...rs.map((x) => x.c)), c1: Math.max(...rs.map((x) => x.c)) };
+    const m = matrixView.matrix.rect;
+    return r.r0 >= m.r0 && r.r1 <= m.r1 && r.c0 >= m.c0 && r.c1 <= m.c1 && (r.r1 - r.r0) + (r.c1 - r.c0) > 0;
+  }, [roots, matrixView]);
+  const whole = !!matrixView && (wholeAsked || selectedWhole);
+  const wholeSlot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!whole || !matrixView || !wholeSlot.current) return;
+    return mountMatrix(wholeSlot.current, wb, evaluation.values, matrices, matrixView.matrix, readLook());
+  }, [whole, matrixView, matrices, wb, evaluation]);
 
   useEffect(() => onLayout?.({ crossings: dag?.crossings ?? 0 }), [dag, onLayout]);
   useEffect(() => setPick(null), [dag]);
@@ -285,7 +306,29 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
     return () => clearTimeout(t);
   }, [shownKey, slots]);
 
-  if (!dag) return <p className="empty eq-empty">Elegí una celda con fórmula para ver su ecuación y de dónde salen sus datos; el esquema se abre solo.</p>;
+  const strip = matrixView ? <MatrixStrip evaluation={evaluation} view={matrixView} whole={whole} setWhole={(v) => setWholeAsked(v)} /> : null;
+  if (whole)
+    return (
+      <>
+        {strip}
+        <div className="dag-zoom matrix-whole" style={zoom === 1 ? undefined : { transform: `scale(${zoom})`, transformOrigin: '0 0', width: `${100 / zoom}%` }}>
+          <div ref={wholeSlot} className="equation-dag" />
+        </div>
+      </>
+    );
+  if (!dag)
+    return (
+      <>
+        {strip}
+        <p className="empty eq-empty">
+          {matrixView?.matrix.anchor
+            ? `Esta entrada la escribe la fórmula de ${matrixView.matrix.anchor}: arriba se ve de qué sale; elegí ${matrixView.matrix.anchor} para ver su ecuación, o «Ver toda la matriz».`
+            : matrixView
+              ? 'Esta entrada es un dato: arriba se ve dónde está en su matriz.'
+              : 'Elegí una celda con fórmula para ver su ecuación y de dónde salen sus datos; el esquema se abre solo.'}
+        </p>
+      </>
+    );
   const nameOfParam = (p: string) => (params[p] ? texToPlain(params[p].symbol) : '');
   // The color the engine gave the formula (its cables and symbol), for its small chart.
   const colorOf = (f: Formula) => {
@@ -300,6 +343,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
 
   return (
     <>
+      {strip}
       <div ref={zoomBox} className="dag-zoom" style={zoom === 1 ? undefined : { height: innerH * zoom }}>
         <div
           ref={slot}

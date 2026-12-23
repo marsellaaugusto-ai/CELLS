@@ -103,7 +103,12 @@ export function sheetLevel(wb: Workbook, values: Record<string, Record<string, V
 
 /** The equation of a block, written once with its index (from the cell diagram of its first cell). */
 function unitEquation(wb: Workbook, values: Record<string, Record<string, Value>>, u: Unit): { symbol: string; tex: string; label: string } | null {
-  const dag = buildDag(wb, values, { sheetId: u.sheetId, key: u.key }, { depth: 1, maxFormulas: 2 });
+  return cellEquation(wb, values, u.sheetId, u.key);
+}
+
+/** A cell's equation, with the names of what it reads (and the index of its block, if copied). */
+export function cellEquation(wb: Workbook, values: Record<string, Record<string, Value>>, sheetId: string, key: string): { symbol: string; tex: string; label: string } | null {
+  const dag = buildDag(wb, values, { sheetId, key }, { depth: 1, maxFormulas: 2 });
   if (!dag) return null;
   const formulas = dag.state.formulas as { name: string; lhs: string; tex: string; label: string }[];
   const params = dag.state.parameters as Record<string, { symbol: string }>;
