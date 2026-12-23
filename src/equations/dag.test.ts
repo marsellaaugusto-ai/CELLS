@@ -208,3 +208,17 @@ describe('a diagram of formulas in a loop', () => {
     expect(b10.tex).toMatch(new RegExp(`^\\\\use\\{${b7.name}\\}\\\\left\\(`));
   });
 });
+
+describe('a value copied down a column', () => {
+  it('is one datum with its origin, not a chain of cards', () => {
+    const wb = newWorkbook('C');
+    const s = wb.sheets[0];
+    s.cells = { O5: { raw: '0,18' }, O6: { raw: '=O5' }, O7: { raw: '=O6' }, O8: { raw: '=O7' }, P8: { raw: '=O8*2' } };
+    const dag = buildDag(wb, evaluateWorkbook(wb).values, { sheetId: s.id, key: 'P8' }, { depth: 3, maxFormulas: 20 })!;
+    expect(Object.values(dag.formulaCell).map((c) => c.key)).toEqual(['P8']);
+    const [p] = Object.entries(dag.paramCell).find(([, c]) => c.key === 'O8')!;
+    const params = (dag.state as { parameters: Record<string, { label: string; value: number }> }).parameters;
+    expect(params[p]).toMatchObject({ value: 0.18 });
+    expect(params[p].label).toContain('copia de O5: el mismo valor en 4 celdas');
+  });
+});
