@@ -1,20 +1,12 @@
 import type { Node } from '../equations/parse';
 import { rectOfRange } from './pieces';
+import { MATRIX_FUNCTIONS } from './registry';
 
 // Matrices in the notation. A range read as a whole matrix (the argument of MINVERSA, MMULT,
 // TRANSPONER, MDETERM, or any block of several rows and columns) is written in bold, the way
 // textbooks write matrices and vectors: K·u = F, A⁻¹, Bᵀ. The cell that spills a matrix stands
 // for the whole matrix too, so its equation reads  X = A⁻¹·B  and not  E1 = …
 
-/** Functions whose arguments are whole matrices. */
-const MATRIX_FUNCTIONS = new Set([
-  'MMULT', 'MINVERSE', 'TRANSPOSE', 'MDETERM', 'MRANK', 'MNULLITY', 'MTRACE', 'MNORM', 'MPOWER', 'RREF', 'NULLSPACE',
-  'EIGENVALUES', 'EIGENVECTORS', 'CHARPOLY', 'MINPOLY', 'JORDAN', 'SIGNATURE',
-  'ISSYMMETRIC', 'ISINVERTIBLE', 'ISORTHOGONAL', 'ISDIAGONALIZABLE', 'ISPOSDEF',
-  'CONICTYPE', 'CONICCENTER', 'CONICREDUCED', 'SYSTEMTYPE', 'SOLVE',
-  'GAUSSSTEPS', 'GAUSSSTEP', 'GAUSSOP', 'LUDECOMP', 'QRDECOMP', 'CHOLESKY', 'SVD', 'SINGULARVALUES', 'GRAMSCHMIDT', 'LEASTSQUARES',
-  'DOT', 'CROSS', 'VECANGLE', 'PROJECT', 'ITERATE', 'STEADYSTATE',
-]);
 
 /** The range nodes of a formula that stand for a whole matrix (or vector). */
 export function matrixRanges(tree: Node): Set<Node> {

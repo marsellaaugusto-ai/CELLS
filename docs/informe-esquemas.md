@@ -365,9 +365,9 @@ Al tocar una tarjeta se baja un nivel. Esto permite explicar un libro completo e
 - [ ] Reordenar el panel: Flechas dentro de Exportar, ayuda a la Guía, Créditos al final.
 
 **Etapa 2 · Registro de notación** (Cells; la notación del motor, también para Tower)
-- [ ] `notation/registry.ts` con prueba de cobertura sobre `SPANISH_FUNCTIONS`.
-- [ ] Las funciones de la tabla 3.3, en orden de frecuencia (trigonométricas, lógica, agregados, redondeo, búsqueda…).
-- [ ] La auditoría de la sección 2 como prueba: que las llamadas genéricas en los ejemplos no suban.
+- [x] `notation/registry.ts` con prueba de cobertura sobre todas las funciones del motor (v4.31).
+- [x] Las funciones de la tabla 3.3, en orden de frecuencia (trigonométricas, lógica, agregados, redondeo, estadística, números). Búsqueda y texto quedan con su nombre hasta que el motor tenga la tarjeta de tabla.
+- [x] La auditoría de la sección 2 como prueba: las llamadas genéricas en los ejemplos bajaron de 1.911 a 298 y no pueden subir.
 
 **Etapa 3 · Objetos algebraicos** (motor y Cells)
 - [ ] Píldora de rango o vector, píldora de matriz, dimensiones en los cables, puertos según el tipo.
