@@ -85,6 +85,20 @@ export function symbolFromHeader(text: string): string | null {
 
 const isText = (v: Value | undefined): v is string => typeof v === 'string' && v.trim() !== '' && !isError(v as Value);
 
+// Units a header row may hold on its own (ton/m2, N/m², kN·m, m/seg, °C): words of two or more
+// letters, or units joined by / · *, with powers. A single letter (m, s, J, V) is left out: in a
+// header it is far more often a symbol than a unit.
+const UNIT_WORD = '(?:t|ton|tf|kg|kgf|g|N|kN|MN|daN|Pa|kPa|MPa|GPa|m|cm|mm|km|s|seg|min|h|K|°C|ºC|W|kW|J|kJ|rad|l|L)';
+const UNIT_RE = new RegExp(`^\\(?\\s*${UNIT_WORD}[0-9²³]*(?:\\s*[/·*.]\\s*${UNIT_WORD}[0-9²³]*)*\\s*\\)?$`);
+
+/** A header that is only a unit («ton/m2», «(kN·m)»): it names no variable, the one above does. */
+export function isUnitHeader(text: string): boolean {
+  const t = text.trim();
+  if (!UNIT_RE.test(t)) return false;
+  const bare = t.replace(/[()\s]/g, '');
+  return bare.length > 1 && (/[/·*.²³0-9]/.test(bare) || /^(ton|tf|kg|kgf|kN|MN|daN|Pa|kPa|MPa|GPa|cm|mm|km|seg|min|°C|ºC|kW|kJ|rad)$/.test(bare));
+}
+
 /**
  * Text that is math, not a header: a function typed for DERIVADA or a canvas ("x sen(x)",
  * "e^(-x^2)", "A1*x"). A header that names its own formula ("J=b*h3/12") still counts.
@@ -96,7 +110,7 @@ export function headerFor(sheet: Sheet, values: Record<string, Value>, key: stri
   const { r, c } = parseKey(key);
   for (let rr = r - 1; rr >= Math.max(0, r - 40); rr--) {
     const v = values[toKey(rr, c)];
-    if (isText(v) && isMathText(v)) continue;
+    if (isText(v) && (isMathText(v) || isUnitHeader(v))) continue;
     if (isText(v)) {
       // Two stacked header rows ("ANCHO DEL ALMA" over "b (m)") read best together.
       const above = rr > 0 ? values[toKey(rr - 1, c)] : undefined;

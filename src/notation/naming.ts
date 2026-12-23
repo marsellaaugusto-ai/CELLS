@@ -1,7 +1,7 @@
 import { colName, toKey, type Rect } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
-import { blockVarId, cellVarId, colVarId, headerFor, rowVarId, symbolFromHeader, symbolToTex } from '../equations/names';
+import { blockVarId, cellVarId, colVarId, headerFor, isUnitHeader, rowVarId, symbolFromHeader, symbolToTex } from '../equations/names';
 
 // What a column, a row or a block of cells is called in the notation.
 //
@@ -33,6 +33,7 @@ const STOPWORDS = /^(de|del|la|el|en|y|a|al|por|con|las|los|un|una|para)$/i;
  * "Precio unitario ($)" → Precio. Null when nothing in the header looks like a name.
  */
 export function proposeFromHeader(header: string): string | null {
+  if (isUnitHeader(header)) return null; // «ton/m2» is a unit, not a name (it gave t_on)
   const short = symbolFromHeader(header);
   if (short) return short;
   const words = header.replace(/\([^)]*\)/g, ' ').split(/[\s·:/,;]+/).filter((w) => /^[A-Za-zÁÉÍÓÚÑáéíóúñα-ωΑ-Ω][\wÁÉÍÓÚÑáéíóúñ']*$/.test(w) && !STOPWORDS.test(w));
@@ -76,6 +77,9 @@ export function blockName(wb: Workbook, sheet: Sheet, rect: Rect): LineName {
 export function withIndex(tex: string, index: string): string {
   if (!index) return tex;
   const sub = /^(.*)_\{([^{}]*)\}$/.exec(tex);
+  // A header that already carries the index («Wi», «Qi»: W_i) takes it once, not twice (W_{i,i}).
+  const letter = /^([ij])([+-]\d+)?$/.exec(index)?.[1];
+  if (sub && letter && sub[2] === letter) return `${sub[1]}_{${index}}`;
   return sub ? `${sub[1]}_{${sub[2]},${index}}` : `{${tex}}_{${index}}`;
 }
 

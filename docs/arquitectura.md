@@ -306,7 +306,7 @@ Abre y guarda con ExcelJS, e intenta **no perder nada en el viaje de ida y vuelt
 |---|---|---|
 | `engine/exact.ts` y `exact/` | Modo Exacto: muestra resultados como 1/3, π/4 o √2/2. Las funciones `*.EXACTO` calculan con racionales BigInt | `exactText`, `exactValueText`; el interruptor global es `setExactDisplay` |
 | `notation/` | La fórmula como matemática: niveles Celdas, Nombres y Matemática; índices T<sub>i,j</sub> de fórmulas copiadas | `notation.ts`, README |
-| `equations/` | Esquema: grafo de dependencias (`dag.ts`), desplegado de funciones de cálculo (`analytic.ts`), lo que dibuja el motor (`motorModel.ts`, `motorMount.ts`), nombres de variables (`names.ts`), revisión de defectos (`audit.ts`), exportar a PDF | `dag.ts` |
+| `equations/` | Esquema: grafo de dependencias (`dag.ts`), desplegado de funciones de cálculo (`analytic.ts`), niveles Libro/Hoja/Zona (`hierarchy.ts`, `levels.ts`, `levelMount.ts`, zonas en `zoneSettings.ts`), lo que dibuja el motor (`motorModel.ts`, `motorMount.ts`), nombres de variables (`names.ts`), revisión de defectos (`audit.ts`), exportar a PDF | `dag.ts` |
 | `canvas/` | Lienzos de funciones: expresiones, muestreo, cónicas, transformaciones, cálculo, álgebra lineal | `types.ts`, `layers.ts` |
 | `view3d/` y `components/view3d` | Superficies, nubes de puntos y barras 3D con three.js | `types.ts` |
 | `programs/` | Programas con nodos: `run.ts` ejecuta con traza y un límite de 1 s; cada programa es una función de la hoja | README propio |
