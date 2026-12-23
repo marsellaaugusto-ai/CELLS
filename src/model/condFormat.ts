@@ -382,7 +382,12 @@ export function scaleStops(rule: CfRule, sorted: number[], formulaAt: (i: number
   const at = colors.map((_, i) => stopValue(rule.cfvo?.[i], sorted, i === 0 ? sorted[0] : sorted[sorted.length - 1], formulaAt(i)));
   // With more colors than stops (a palette), each segment between stops gets its share of them.
   const full = rule.cellsColors && rule.cellsColors.length > colors.length ? rule.cellsColors : null;
+  // Every stop at the same value (a scale read from edges that are all equal): nothing to tell
+  // apart, so every cell gets the middle color instead of a leftover of a few thousandths
+  // painting itself as the top of the scale.
+  const flat = at.every((x) => Math.abs(x - at[0]) <= 1e-12 * Math.max(1, Math.abs(at[0])));
   const paint = (v: number): RGB => {
+    if (flat) return full ? along(full, 0.5) : colors.length > 2 ? rgb(colors[Math.floor(colors.length / 2)]) : mix(rgb(colors[0]), rgb(colors[1]), 0.5);
     if (!(v > at[0])) return full ? along(full, 0) : rgb(colors[0]);
     for (let i = 1; i < at.length; i++)
       if (v <= at[i]) {

@@ -160,5 +160,20 @@ export const HEAT_SCALE = {
   color: [{ argb: 'FF2C7BB6' }, { argb: 'FFFFFFBF' }, { argb: 'FFD7191C' }],
 };
 
+/**
+ * The heat colors on a fixed range, read from the fixed temperatures (edges, a pipe): blue at the
+ * coldest, red at the hottest. Laplace's solution never goes past its boundary values, so this is
+ * the physical range; a scale read from the data would blow a leftover of the iteration
+ * (thousandths of a degree) up to full red when every edge is at the same temperature.
+ */
+export const heatScaleBetween = (cells: string) => ({
+  ...HEAT_SCALE,
+  cfvo: [
+    { type: 'formula', value: `MIN(${cells})` },
+    { type: 'formula', value: `(MIN(${cells})+MAX(${cells}))/2` },
+    { type: 'formula', value: `MAX(${cells})` },
+  ],
+});
+
 /** Cells for a field, with one decimal: small, but with a type size that still reads. */
 export const FIELD: CellFormat = { numFmtCode: '0.0', fontSize: 10, align: 'center' };
