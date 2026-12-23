@@ -65,6 +65,13 @@ export const EXAMPLES: Example[] = [
     build: () => import('./truss').then((m) => m.trussBridge()),
   },
   {
+    id: 'viga',
+    title: 'Viga continua',
+    subject: 'Estructuras',
+    about: 'Método de rigidez con las matrices armadas celda por celda: k₁ y k₂ de cada tramo, la K de la viga sumando sus entradas, el sistema de los giros libres, reacciones y controles que verifican.',
+    build: () => import('./beam').then((m) => m.continuousBeam()),
+  },
+  {
     id: 'cafe',
     title: 'Un café que se enfría',
     subject: 'Ecuaciones diferenciales',
