@@ -16,6 +16,7 @@ import { setLive, exportPicture } from '../equations/exportDiagrams';
 import { mountMotor, readLook, saveLook, type MotorLook } from '../equations/motorMount';
 import { mountMatrix } from '../equations/matrixMount';
 import { MatrixStrip, useMatrixView } from './MatrixStrip';
+import { useTexStyle } from './NotationSwitch';
 import type { Esquema } from '../vendor/motor-esquemas';
 import { usePinchZoom } from './Zoom';
 import { useDiagramNav } from './useDiagramNav';
@@ -86,9 +87,10 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   // The diagram is drawn at 100 % and scaled; its box takes the scaled height.
   const [innerH, setInnerH] = useState(0);
   const rootsKey = roots?.map((c) => `${c.sheetId}!${c.key}`).join(',') ?? '';
+  const style = useTexStyle();
   const dag = useMemo(
-    () => buildDag(wb, evaluation.values, roots?.length ? roots : root, { depth, maxFormulas: roots && roots.length > 1 ? 40 : 30, spills: evaluation.spills }),
-    [wb, evaluation, root.sheetId, root.key, rootsKey, depth], // eslint-disable-line react-hooks/exhaustive-deps
+    () => buildDag(wb, evaluation.values, roots?.length ? roots : root, { depth, maxFormulas: roots && roots.length > 1 ? 40 : 30, spills: evaluation.spills, style }),
+    [wb, evaluation, root.sheetId, root.key, rootsKey, depth, style], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Measured again whenever the diagram's box appears: with no formula chosen there is no box,
   // and a box measured never stays 0 px tall (invisible) once a zoom other than 100 % applies.
@@ -129,8 +131,8 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   const wholeSlot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!whole || !matrixView || !wholeSlot.current) return;
-    return mountMatrix(wholeSlot.current, wb, evaluation.values, matrices, matrixView.matrix, readLook());
-  }, [whole, matrixView, matrices, wb, evaluation]);
+    return mountMatrix(wholeSlot.current, wb, evaluation.values, matrices, matrixView.matrix, readLook(), style);
+  }, [whole, matrixView, matrices, wb, evaluation, style]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => onLayout?.({ crossings: dag?.crossings ?? 0 }), [dag, onLayout]);
   useEffect(() => setPick(null), [dag]);

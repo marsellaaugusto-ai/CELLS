@@ -6,6 +6,7 @@ import { bookLevel, sheetLevel, zoneLevel, type Level, type Target } from '../eq
 import { mountLevel } from '../equations/levelMount';
 import { readLook } from '../equations/motorMount';
 import { zoneName } from '../equations/zoneSettings';
+import { useTexStyle } from './NotationSwitch';
 import { useZoneSettings } from './useZoneSettings';
 import { useHierarchies } from './useHierarchies';
 
@@ -24,6 +25,7 @@ export function LevelView({ wb, evaluation, level, sheetId, zoneId, onOpen, zoom
 }) {
   const slot = useRef<HTMLDivElement>(null);
   const settings = useZoneSettings();
+  const style = useTexStyle();
   const hs = useHierarchies(wb, evaluation);
   const name = (id: string, proposed: string) => zoneName(wb.name, id, proposed);
   const model = useMemo(() => {
@@ -32,9 +34,9 @@ export function LevelView({ wb, evaluation, level, sheetId, zoneId, onOpen, zoom
     if (!h) return null;
     if (level === 'hoja') return sheetLevel(wb, evaluation.values, h, name);
     const z = zoneId && h.zones.some((x) => x.id === zoneId) ? zoneId : h.zones[0]?.id;
-    return z ? zoneLevel(wb, evaluation.values, h, z, name) : null;
+    return z ? zoneLevel(wb, evaluation.values, h, z, name, style) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hs, level, sheetId, zoneId, settings.names]);
+  }, [hs, level, sheetId, zoneId, settings.names, style]);
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
 

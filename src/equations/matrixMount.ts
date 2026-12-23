@@ -11,6 +11,7 @@ import { cellEquation } from './levels';
 import { elementSources, matrixValues, type Matrix } from './matrixModel';
 import { dims, gridHtml } from './matrixGrid';
 import type { MotorLook } from './motorMount';
+import type { TexStyle } from '../notation/tex';
 
 const KIND: Record<Matrix['kind'], string> = {
   formula: 'fórmula matricial',
@@ -34,7 +35,7 @@ export function matrixInputs(wb: Workbook, ms: Matrix[], m: Matrix): { matrices:
   return { matrices: [...found], loose: [...loose].slice(0, 12) };
 }
 
-export function mountMatrix(slot: HTMLElement, wb: Workbook, values: Record<string, Record<string, Value>>, ms: Matrix[], m: Matrix, look: MotorLook): () => void {
+export function mountMatrix(slot: HTMLElement, wb: Workbook, values: Record<string, Record<string, Value>>, ms: Matrix[], m: Matrix, look: MotorLook, style: TexStyle = 'libro'): () => void {
   const box = document.createElement('div');
   box.className = 'cm-diagram';
   slot.replaceChildren(box);
@@ -45,7 +46,7 @@ export function mountMatrix(slot: HTMLElement, wb: Workbook, values: Record<stri
     const tex = (t: string) => texToHtml(katex, t, false);
     const { matrices, loose } = matrixInputs(wb, ms, m);
     const first = m.anchor ?? `${m.range.split(':')[0]}`;
-    const eq = cellEquation(wb, values, m.sheetId, first);
+    const eq = cellEquation(wb, values, m.sheetId, first, style);
     const vals = values[m.sheetId] ?? {};
     const datos: DefDato[] = [
       ...matrices.map((x) => {

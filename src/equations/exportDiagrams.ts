@@ -6,6 +6,7 @@ import { caption, checkDag, fileName, safeFileName, summaryCsv, type Caption, ty
 import { PALETTES, rasterize, summaryPages, toPng, withCaption, type SummaryRow } from './snapshot';
 import { makePdf } from './pdf';
 import { mountMotor, readLook } from './motorMount';
+import { texStyle } from './texStyle';
 
 type Theme = 'light' | 'dark';
 
@@ -120,7 +121,7 @@ export async function exportMany(
       if (opts.cancelled?.()) break;
       opts.onProgress?.(i, cells.length);
       const cell = cells[i];
-      const dag = buildDag(wb, evaluation.values, cell, { depth: opts.depth, maxFormulas: 30, spills: evaluation.spills });
+      const dag = buildDag(wb, evaluation.values, cell, { depth: opts.depth, maxFormulas: 30, spills: evaluation.spills, style: texStyle() });
       if (!dag) {
         skipped++;
         continue;
