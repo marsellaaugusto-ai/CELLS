@@ -35,7 +35,16 @@ export const functionLabel = (f: string) => ENGLISH_TO_SPANISH[f] ?? f;
 /** Which factor a decomposition gives: LU(A; "U") → U. */
 const texPart = (n: Node, def: string) => (n.t === 'str' && /^[A-ZΣ]$/i.test(n.v.trim()) ? n.v.trim().toUpperCase() : def);
 
-export function formulaTex(tree: Node, w: TexWriter): string {
+/**
+ * How functions and division are written. «libro»: as a textbook does (√x, a/b as a fraction,
+ * K⁻¹, cases for SI). «planilla»: as the cell says, with the spreadsheet's Spanish names and
+ * semicolons (RAIZ(x), a / b, MINVERSA(K), SI(c; a; b)), the names of the cells kept: the bridge
+ * between the formula a student typed and the math it stands for.
+ */
+export type TexStyle = 'libro' | 'planilla';
+
+export function formulaTex(tree: Node, w: TexWriter, style: TexStyle = 'libro'): string {
+  const sheetLike = style === 'planilla';
   // Parentheses where the math needs them, and only there.
   const wrap = (n: Node) => {
     const s = go(n);
@@ -60,7 +69,7 @@ export function formulaTex(tree: Node, w: TexWriter): string {
       case 'pct': return `${wrap(n.a)}\\%`;
       case 'op': {
         const { o, a, b } = n;
-        if (o === '/') return `\\frac{${inner(a)}}{${inner(b)}}`;
+        if (o === '/') return sheetLike ? `${go(a)} / ${go(b)}` : `\\frac{${inner(a)}}{${inner(b)}}`;
         if (o === '^') return `${base(a)}^{${inner(b)}}`;
         const side = (x: Node) => (o === '*' && x.t === 'op' && (x.o === '+' || x.o === '-') ? `\\left(${go(x)}\\right)` : go(x));
         const sym: Record<string, string> = { '*': '\\cdot', '<>': '\\neq', '<=': '\\leq', '>=': '\\geq', '&': '\\mathbin{\\&}' };
@@ -72,6 +81,7 @@ export function formulaTex(tree: Node, w: TexWriter): string {
         const args = n.args;
         // An argument that may be missing while the formula is being typed.
         const at = (i: number): Node => args[i] ?? { t: 'str', v: '…' };
+        if (sheetLike) return `\\operatorname{${functionLabel(n.f).replace(/\./g, '{.}').replace(/_/g, '\\_')}}\\left(${args.map(go).join(';\\ ')}\\right)`;
         switch (n.f) {
           case 'POWER': return `${base(args[0])}^{${inner(args[1])}}`;
           case 'SQRT': return `\\sqrt{${go(args[0])}}`;

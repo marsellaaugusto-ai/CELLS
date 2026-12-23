@@ -5,6 +5,7 @@
 // levelMount.ts.
 
 import { rectLabel, type Rect } from '../model/address';
+import type { TexStyle } from '../notation/tex';
 import type { Value, Workbook } from '../model/types';
 import { buildDag } from './dag';
 import { nameOf, texToPlain } from './names';
@@ -102,13 +103,13 @@ export function sheetLevel(wb: Workbook, values: Record<string, Record<string, V
 }
 
 /** The equation of a block, written once with its index (from the cell diagram of its first cell). */
-function unitEquation(wb: Workbook, values: Record<string, Record<string, Value>>, u: Unit): { symbol: string; tex: string; label: string } | null {
-  return cellEquation(wb, values, u.sheetId, u.key);
+function unitEquation(wb: Workbook, values: Record<string, Record<string, Value>>, u: Unit, style: TexStyle): { symbol: string; tex: string; label: string } | null {
+  return cellEquation(wb, values, u.sheetId, u.key, style);
 }
 
 /** A cell's equation, with the names of what it reads (and the index of its block, if copied). */
-export function cellEquation(wb: Workbook, values: Record<string, Record<string, Value>>, sheetId: string, key: string): { symbol: string; tex: string; label: string } | null {
-  const dag = buildDag(wb, values, { sheetId, key }, { depth: 1, maxFormulas: 2 });
+export function cellEquation(wb: Workbook, values: Record<string, Record<string, Value>>, sheetId: string, key: string, style: TexStyle = 'libro'): { symbol: string; tex: string; label: string } | null {
+  const dag = buildDag(wb, values, { sheetId, key }, { depth: 1, maxFormulas: 2, style });
   if (!dag) return null;
   const formulas = dag.state.formulas as { name: string; lhs: string; tex: string; label: string }[];
   const params = dag.state.parameters as Record<string, { symbol: string }>;
@@ -120,7 +121,7 @@ export function cellEquation(wb: Workbook, values: Record<string, Record<string,
 }
 
 /** A zone: a card per block or formula, its data as pills, and what comes from elsewhere. */
-export function zoneLevel(wb: Workbook, values: Record<string, Record<string, Value>>, h: SheetHierarchy, zoneId: string, zoneName: (id: string, proposed: string) => string): LevelModel {
+export function zoneLevel(wb: Workbook, values: Record<string, Record<string, Value>>, h: SheetHierarchy, zoneId: string, zoneName: (id: string, proposed: string) => string, style: TexStyle = 'libro'): LevelModel {
   const sheet = wb.sheets.find((s) => s.id === h.sheetId)!;
   const vals = values[h.sheetId] ?? {};
   const inZone = h.units.filter((u) => u.zone === zoneId);
@@ -149,7 +150,7 @@ export function zoneLevel(wb: Workbook, values: Record<string, Record<string, Va
       });
       continue;
     }
-    const eq = unitEquation(wb, values, u);
+    const eq = unitEquation(wb, values, u, style);
     const inputs: { id: string; label: string }[] = [];
     for (const e of h.edges) {
       if (e.to !== u.id) continue;

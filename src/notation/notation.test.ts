@@ -5,6 +5,8 @@ import { copiedBlock } from './blocks';
 import { notationOf, type Level, type VarStyle } from './notation';
 import { stepVariable } from './patterns';
 import { proposeFromHeader } from './naming';
+import { formulaTex } from './tex';
+import { parseFormula } from '../equations/parse';
 
 function book(raw: Record<string, string>, vars?: Workbook['vars']): Workbook {
   const wb = newWorkbook('Prueba');
@@ -248,5 +250,17 @@ describe('matrices', () => {
     const raw = { A1: '1', B1: '2', C1: '3', A2: '4', B2: '5', C2: '6', E1: '7', F1: '8', G1: '9', H1: '=SUMAPRODUCTO(A1:C1;$E$1:$G$1)', H2: '=SUMAPRODUCTO(A2:C2;$E$1:$G$1)' };
     const tex = write(raw, 'H2', { 'blk:A1:C2': { symbol: 'B' }, 'blk:E1:G1': { symbol: 'u' }, 'col:H': { symbol: 'y' } });
     expect(tex).toBe('{y}_{i} = \\sum_{k=1}^{3} {B}_{i,k} \\cdot {u}_{k}');
+  });
+});
+
+describe('«como en la planilla»: functions as the cell writes them', () => {
+  const w = { ref: (n: { key: string }) => n.key, range: (n: { from: string; to: string }) => `${n.from}{:}${n.to}` };
+  const tex = (f: string, style?: 'libro' | 'planilla') => formulaTex(parseFormula(f), w as never, style);
+  it('Spanish names and semicolons, a / b inline', () => {
+    expect(tex('=SQRT(A1)/B1', 'planilla')).toBe('\\operatorname{RAIZ}\\left(A1\\right) / B1');
+    expect(tex('=IF(A1>0;MINVERSE(B1:C2);0)', 'planilla')).toBe('\\operatorname{SI}\\left(A1 > 0;\\ \\operatorname{MINVERSA}\\left(B1{:}C2\\right);\\ 0\\right)');
+  });
+  it('the textbook stays the default', () => {
+    expect(tex('=SQRT(A1)/B1')).toBe('\\frac{\\sqrt{A1}}{B1}');
   });
 });

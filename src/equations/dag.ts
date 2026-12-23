@@ -2,7 +2,7 @@ import { parseKey, toKey } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { evaluateWorkbook, type Computed } from '../engine/evaluate';
-import { formulaTex } from '../notation/tex';
+import { formulaTex, type TexStyle } from '../notation/tex';
 import { blockSize, copiedBlock, relativeForms, type Block } from '../notation/blocks';
 import { readPieces, type Reading } from '../notation/pieces';
 import { blockName, withIndex } from '../notation/naming';
@@ -103,7 +103,7 @@ function niceStep(v: number) {
  * with the formulas that feed it above, linked by arrows. Cells that aren't formulas are left out
  * of the roots; a range with no formula gives null.
  */
-export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell | DagCell[], opts: { depth: number; maxFormulas: number; /** Matrices that spilled: a matrix is drawn as one card. */ spills?: Spills }): Dag | null {
+export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell | DagCell[], opts: { depth: number; maxFormulas: number; /** Matrices that spilled: a matrix is drawn as one card. */ spills?: Spills; /** Functions as a textbook writes them, or as the cell does. */ style?: TexStyle }): Dag | null {
   const byId = new Map(wb.sheets.map((s) => [s.id, s]));
   const byName = new Map(wb.sheets.map((s) => [s.name.toLowerCase(), s]));
   const roots = (Array.isArray(rootOrRoots) ? rootOrRoots : [rootOrRoots]).filter((c) => isFormula(byId.get(c.sheetId)?.cells[c.key]?.raw));
@@ -418,12 +418,12 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
           // The calling formula uses the function like any other producer: \use{c3f1}.
           return callTex(a.kind, `\\use{${a.id}}`, v, args);
         }
-        if (n.f !== 'SUM') return null;
+        if (n.f !== 'SUM' || opts.style === 'planilla') return null;
         const [only] = n.args;
         if (n.args.length === 1 && only.t === 'range' && cellsIn(only.from, only.to).length > SMALL_RANGE) return `\\sum ${go(only)}`;
         return n.args.map(go).join(' + ').replace(/,\\,/g, ' + ');
       },
-    });
+    }, opts.style);
   };
   const analytic: Analytic[] = [];
   const formulas = formulaIds.map((cid) => {

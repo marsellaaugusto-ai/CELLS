@@ -49,6 +49,7 @@ import { PlaceImage, ToSheetButton } from './components/images/placeContext';
 import { useImagePlacer } from './components/images/useImagePlacer';
 import { ZoomControl, clampZoom } from './components/Zoom';
 import { EQ_ZOOM } from './components/eqZoom';
+import { NotationSwitch } from './components/NotationSwitch';
 import { LevelBar } from './components/LevelBar';
 import type { Level as EqLevel } from './equations/levels';
 // The equation map loads when it is first shown: it doesn't weigh on opening the app.
@@ -1291,6 +1292,7 @@ export default function App() {
               if (zone !== undefined) setEqZone(zone);
             }}
           />
+          <NotationSwitch />
           <button
             type="button"
             className="pill"
