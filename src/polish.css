@@ -132,3 +132,14 @@
 .license-text { white-space: pre-wrap; font-size: 10.5px; line-height: 1.4; color: var(--muted); max-height: 180px; overflow: auto; margin: 0; padding: 8px; background: var(--well); border-radius: 6px; }
 /* A finger held on a card or a pill opens Cells' menu, not the system's text callout. */
 .cm-esquema .me-nodo { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* The level of the diagram (Celda · Zona · Hoja · Libro) and the path to it. */
+.level-bar { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.level-seg { display: inline-flex; gap: 2px; }
+.level-path { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; white-space: nowrap; }
+.level-path b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.level-step { background: none; border: 0; padding: 0 2px; color: var(--accent, #4b9ff0); cursor: pointer; font: inherit; }
+.level-step:hover { text-decoration: underline; }
+.level-sep { margin: 0 2px; }
+.cm-summary { font-size: 13px; color: var(--me-suave); font-style: normal; }
+.cm-nivel { cursor: pointer; }

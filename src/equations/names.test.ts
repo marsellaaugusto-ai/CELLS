@@ -45,3 +45,16 @@ describe('variable names', () => {
     expect(nameOf(wb, sheet, values, 'B6').symbol).toBe('x_{0}');
   });
 });
+
+describe('headers that are only a unit', () => {
+  it('are not names: the header above them is', async () => {
+    const { isUnitHeader } = await import('./names');
+    for (const u of ['ton/m2', 'N/m2', 'kN·m', '(kN)', 'm/seg', 'MPa', '°C', 'kg/m³']) expect(isUnitHeader(u)).toBe(true);
+    for (const n of ['m', 'J', 'V', 'Kd', 'Wi', 'p conj', 'Total', 'alfa', 'qz']) expect(isUnitHeader(n)).toBe(false);
+    const wb = newWorkbook('Viento');
+    const sheet = wb.sheets[0];
+    sheet.cells = { S3: { raw: 'p conj' }, S4: { raw: 'ton/m2' }, S5: { raw: '0,15' } };
+    const values = evaluateWorkbook(wb).values[sheet.id];
+    expect(nameOf(wb, sheet, values, 'S5').symbol).not.toMatch(/on/);
+  });
+});

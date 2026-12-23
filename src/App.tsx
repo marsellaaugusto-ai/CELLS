@@ -49,10 +49,13 @@ import { PlaceImage, ToSheetButton } from './components/images/placeContext';
 import { useImagePlacer } from './components/images/useImagePlacer';
 import { ZoomControl, clampZoom } from './components/Zoom';
 import { EQ_ZOOM } from './components/eqZoom';
+import { LevelBar } from './components/LevelBar';
+import type { Level as EqLevel } from './equations/levels';
 // The equation map loads when it is first shown: it doesn't weigh on opening the app.
 const PrintDialog = lazy(() => import('./components/print/PrintDialog').then((m) => ({ default: m.PrintDialog })));
 const ProgramEditor = lazy(() => import('./components/programs/ProgramEditor').then((m) => ({ default: m.ProgramEditor })));
 const EquationView = lazy(() => import('./components/EquationView').then((m) => ({ default: m.EquationView })));
+const LevelView = lazy(() => import('./components/LevelView').then((m) => ({ default: m.LevelView })));
 import { auditWorkbook, sortFindings, type Finding } from './equations/audit';
 import { auditData } from './review/auditData';
 import { pivotLook } from './pivot/look';
@@ -408,6 +411,9 @@ export default function App() {
   const [lastFill, setLastFill] = useState<{ sheetId: string; src: Rect; dest: Rect; before: Sheet['cells']; mode: FillMode; after?: Workbook } | null>(null);
   const [deletingSheet, setDeletingSheet] = useState<string | null>(null);
   const [eqDepth, setEqDepth] = useState(3);
+  // The level of the diagram (Celda · Zona · Hoja · Libro); it opens on the chosen cell.
+  const [eqLevel, setEqLevel] = useState<EqLevel>('celda');
+  const [eqZone, setEqZone] = useState<string | null>(null);
   const [findings, setFindings] = useState<Finding[] | null>(null);
   // The semáforo: the sheet painted by the audit, kept up to date while it's on.
   const [semOn, setSemOn] = useState(false);
@@ -1273,6 +1279,18 @@ export default function App() {
               : `${sheet.name}!${eqRoots ? `${rectLabel(rect)} (${eqRoots.length} ${eqRoots.length === 1 ? 'fórmula' : 'fórmulas'})` : activeKey}`}
             {eqCrossings > 0 && ` · ${eqCrossings} cruce${eqCrossings === 1 ? '' : 's'} de flechas`}
           </span>
+          <LevelBar
+            wb={wb}
+            evaluation={evaluation}
+            sheetId={sheet.id}
+            activeKey={activeKey}
+            level={eqLevel}
+            zoneId={eqZone}
+            setLevel={(level, zone) => {
+              setEqLevel(level);
+              if (zone !== undefined) setEqZone(zone);
+            }}
+          />
           <button
             type="button"
             className="pill"
@@ -1360,6 +1378,26 @@ export default function App() {
           <DisplayControls id="esquema" title="Esquema" displays={displays} inWindow={inWindow} />
         </div>
         <Suspense fallback={<p className="eq-loading">Cargando el esquema…</p>}>
+          {eqLevel !== 'celda' ? (
+            <LevelView
+              wb={wb}
+              evaluation={evaluation}
+              level={eqLevel}
+              sheetId={sheet.id}
+              zoneId={eqZone}
+              zoom={eqZoom}
+              onOpen={(t) => {
+                // Touching a card opens the level below: a sheet, a zone, or a block's first cell.
+                if (t.level === 'hoja') setSheetId(t.sheetId);
+                if (t.level === 'zona') {
+                  setSheetId(t.sheetId);
+                  setEqZone(t.zoneId);
+                }
+                if (t.level === 'celda') goTo(t.sheetId, t.key);
+                setEqLevel(t.level);
+              }}
+            />
+          ) : (
           <EquationView
             wb={wb}
             evaluation={evaluation}
@@ -1378,6 +1416,7 @@ export default function App() {
             zoom={eqZoom}
             setZoom={setEqZoom}
           />
+          )}
         </Suspense>
       </section>
     ) : (

@@ -165,10 +165,41 @@ function field(sheet: Sheet, key: string, formAt: FormAt): Block | null {
 /** The copied block a formula cell belongs to, or null if its formula is written only once. */
 export function copiedBlock(sheet: Sheet, key: string, formAt: FormAt = relativeForms(sheet)): Block | null {
   const around = field(sheet, key, formAt);
-  if (around && withinShare(around)) return around;
+  if (around && withinShare(around)) return byVariable(sheet, key, around);
   const loose = find(sheet, key, formAt, true);
-  if (loose && withinShare(loose)) return loose;
-  return find(sheet, key, formAt, false);
+  if (loose && withinShare(loose)) return byVariable(sheet, key, loose);
+  const strict = find(sheet, key, formAt, false);
+  return strict && byVariable(sheet, key, strict);
+}
+
+/** The nearest text above row `r` in column `c` (a few rows up), or null. */
+function headerAbove(sheet: Sheet, r: number, c: number): string | null {
+  for (let rr = r - 1; rr >= Math.max(0, r - 6); rr--) {
+    const raw = sheet.cells[toKey(rr, c)]?.raw?.trim();
+    if (!raw) continue;
+    if (raw.startsWith('=') || /^-?[\d.,]+(e-?\d+)?%?$/i.test(raw)) continue;
+    return raw;
+  }
+  return null;
+}
+
+/**
+ * A 2D block whose columns have different headers is several variables copied side by side
+ * (V, K_d, I, z_g, α, each copied down from its first row), not one field: it splits into the
+ * column of the cell. A field (the temperatures of a plate) has no header over each column.
+ */
+function byVariable(sheet: Sheet, key: string, b: Block): Block {
+  if (!(b.alongRows && b.alongCols)) return b;
+  const heads = new Set<string>();
+  for (let c = b.rect.c0; c <= b.rect.c1; c++) {
+    const h = headerAbove(sheet, b.rect.r0, c);
+    if (!h) return b;
+    heads.add(h);
+  }
+  if (heads.size < 2) return b;
+  const { c } = parseKey(key);
+  const breaks = b.breaks.filter((k) => parseKey(k).c === c);
+  return { rect: { r0: b.rect.r0, r1: b.rect.r1, c0: c, c1: c }, alongRows: true, alongCols: false, breaks };
 }
 
 /** How many cells a block holds. */

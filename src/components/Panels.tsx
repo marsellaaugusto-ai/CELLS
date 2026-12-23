@@ -25,6 +25,7 @@ import { blockVarId, cellVarId, colVarId, describeVarId, nameOf, texToPlain } fr
 import { spillRect, spillTargets } from '../engine/spill';
 import { supabaseUrl } from '../storage/cloud';
 import { Card, PlayIcon, Toggle } from './ui';
+import { ZonesCard } from './ZonesCard';
 import { afterRelease } from './afterRelease';
 import type { Spacing } from './Grid';
 import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
@@ -1107,6 +1108,7 @@ export function EcuacionPanel(p: PanelProps) {
         </div>
         <p>Desde la celda elegida hacia las fórmulas que la alimentan. Clic en una ecuación lleva a su celda.</p>
       </Card>
+      <ZonesCard wb={p.wb} evaluation={p.evaluation} sheet={p.sheet} activeKey={p.activeKey} />
       <ExportCard {...p} />
       <Card title="Gráficos de la función">
         <Toggle on={p.eqPlot} onChange={p.setEqPlot}>Gráfico grande debajo del diagrama</Toggle>
