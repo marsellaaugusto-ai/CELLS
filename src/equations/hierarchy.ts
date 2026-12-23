@@ -9,6 +9,7 @@
 import { parseKey, rectLabel, toKey, type Rect } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
 import { copiedBlock, relativeForms, blockSize } from '../notation/blocks';
+import { copiedNeighbour } from './copies';
 import { parseFormula, walk, type Node } from './parse';
 
 /** How zones are proposed. Each rule can be turned off. */
@@ -124,13 +125,7 @@ function readsOf(wb: Workbook, sheet: Sheet, raw: string): [Sheet, string][] {
 }
 
 /** A formula that only copies the cell above it or beside it (=C4 in C5): one datum repeated. */
-function copiesNeighbour(raw: string, key: string): boolean {
-  const m = /^=\+?\$?([A-Z]+)\$?(\d+)$/i.exec(raw.trim());
-  if (!m) return false;
-  const { r, c } = parseKey(key);
-  const p = parseKey(`${m[1].toUpperCase()}${m[2]}`);
-  return (p.c === c && p.r === r - 1) || (p.r === r && p.c === c - 1);
-}
+const copiesNeighbour = (raw: string, key: string) => copiedNeighbour(raw, key) !== null;
 
 /** The rows that are section titles: one text on the left and nothing else in the row. */
 function titleRows(sheet: Sheet, values: Record<string, Value>, used: Rect): Map<number, string> {

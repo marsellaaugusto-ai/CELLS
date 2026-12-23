@@ -64,13 +64,20 @@ export function mountMatrix(slot: HTMLElement, wb: Workbook, values: Record<stri
     ];
     const ec = document.createElement('span');
     ec.className = 'cm-ec';
-    ec.innerHTML = tex(eq ? `\\displaystyle ${m.kind === 'formula' ? m.symbol : eq.symbol} = ${eq.tex}` : m.symbol);
+    if (m.kind === 'formula') ec.innerHTML = tex(eq ? `\\displaystyle ${m.symbol} = ${eq.tex}` : m.symbol);
+    else {
+      // Assembled or a field: no one formula for the whole matrix. Say what it is made from,
+      // and give one entry's equation as an example.
+      const from = matrices.map((x) => x.symbol).join(',\\ ');
+      const head = from ? `${m.symbol} \\leftarrow ${from}` : m.symbol;
+      ec.innerHTML = `<div>${tex(`\\displaystyle ${head}`)}</div>${eq ? `<div class="cm-example">por ejemplo ${tex(`${eq.symbol} = ${eq.tex}`)}</div>` : ''}`;
+    }
     const res = document.createElement('span');
     res.className = 'cm-res';
     res.innerHTML = gridHtml(matrixValues(values, m), { maxNumbers: 8 });
     const card: DefTarjeta = {
       id: m.id,
-      titulo: `${m.label || m.range} · ${dims(m.rows, m.cols)} · ${KIND[m.kind]}${m.kind === 'assembled' ? ' (la ecuación es la de la primera entrada)' : ''}`,
+      titulo: `${m.label || m.range} · ${dims(m.rows, m.cols)} · ${KIND[m.kind]}`,
       codigo: m.range,
       entradas: [...matrices.map((x) => ({ id: x.id, html: `${tex(x.symbol)} <small>${dims(x.rows, x.cols)}</small>` })), ...loose.map((k) => ({ id: `cell:${k}`, html: k }))],
       ecuacion: ec,

@@ -12,6 +12,7 @@ import { inRect, rectLabel } from '../model/address';
 import { formulaRows, orderAndRoute } from './layout';
 import { PRODUCER_COLORS } from './lines';
 import { matrixEntryName, nameOf } from './names';
+import { copyOrigin } from './copies';
 import { parseFormula, walk, type Node } from './parse';
 import { hasUnits, inferUnits } from '../units/infer';
 import { cellsIn as cellsInText } from '../canvas/expr';
@@ -228,6 +229,8 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
           inner.add(rid);
           continue;
         }
+        // A value copied down a column (=O5, =O6…) is a datum, not a chain of cards.
+        if (copyOrigin(sheetOf(r), r.key)) continue;
         // A cell of another block that already has its card: an arrow from that card.
         const rb = blockOf(r);
         const drawn = rb ? cardOfBlock.get(blockKey(r, rb)) : undefined;
@@ -314,7 +317,8 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     pname.set(cid, p);
     const step = niceStep(v);
     const digits = Math.max(0, Math.min(6, -Math.floor(Math.log10(step))));
-    const formulaBeyond = isFormula(sheetOf(c).cells[c.key]?.raw);
+    const copy = copyOrigin(sheetOf(c), c.key);
+    const formulaBeyond = !copy && isFormula(sheetOf(c).cells[c.key]?.raw);
     parameters[p] = {
       value: v,
       min_value: v > 0 ? 0 : v < 0 ? v * 3 : -10,
@@ -323,7 +327,7 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
       digits,
       display: 'symbol',
       symbol: indexed.get(cid) ?? names.get(cid)!.symbol,
-      label: names.get(cid)!.label + (formulaBeyond ? ' (fórmula, más arriba)' : ''),
+      label: names.get(cid)!.label + (formulaBeyond ? ' (fórmula, más arriba)' : copy ? ` (copia de ${copy.origin}: el mismo valor en ${copy.count} celdas)` : ''),
       pixels_per_step: 7,
       color: INK,
       order: pname.size - 1,
