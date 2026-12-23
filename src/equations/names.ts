@@ -17,7 +17,7 @@ export interface CellName {
   symbol: string; // LaTeX
   label: string;
   /** Where the name came from, so the panel can say it and offer to correct it. */
-  source: 'cell' | 'column' | 'header' | 'address';
+  source: 'cell' | 'column' | 'header' | 'address' | 'matrix';
 }
 
 export const cellVarId = (sheetId: string, key: string) => `${sheetId}!${key}`;
@@ -126,10 +126,42 @@ export function headerFor(sheet: Sheet, values: Record<string, Value>, key: stri
   return null;
 }
 
+/**
+ * The name of an entry of a matrix that has a name (K, k_1): K_{3,3}, or k^{(1)}_{3,3} when the
+ * matrix's name already has a number below, as textbooks write the matrix of element 1. Null
+ * when the cell is in no named matrix. The smallest named matrix around the cell wins.
+ */
+export function matrixEntryName(wb: Workbook, sheet: Sheet, key: string): { symbol: string; label: string } | null {
+  const { r, c } = parseKey(key);
+  let best: { symbol: string; label: string; size: number } | null = null;
+  const prefix = `${sheet.id}!blk:`;
+  for (const [id, def] of Object.entries(wb.vars ?? {})) {
+    if (!id.startsWith(prefix) || !def?.symbol) continue;
+    const [a, b] = id.slice(prefix.length).split(':');
+    if (!a || !b) continue;
+    const p = parseKey(a), q = parseKey(b);
+    if (r < p.r || r > q.r || c < p.c || c > q.c) continue;
+    const size = (q.r - p.r + 1) * (q.c - p.c + 1);
+    if (best && best.size <= size) continue;
+    const i = r - p.r + 1, j = c - p.c + 1;
+    const idx = q.c === p.c ? `${i}` : q.r === p.r ? `${j}` : `${i},${j}`;
+    const sub = /^([^_\s]+)_\{?([^}]+)\}?$/.exec(def.symbol.trim());
+    const symbol = sub
+      ? /^\d+$/.test(sub[2])
+        ? `${symbolToTex(sub[1])}^{(${sub[2]})}_{${idx}}`
+        : `\\left(${symbolToTex(def.symbol)}\\right)_{${idx}}`
+      : `${symbolToTex(def.symbol)}_{${idx}}`;
+    best = { symbol, label: `${def.label ?? def.symbol} · entrada (${idx})`, size };
+  }
+  return best && { symbol: best.symbol, label: best.label };
+}
+
 /** How a cell is called in an equation. */
 export function nameOf(wb: Workbook, sheet: Sheet, values: Record<string, Value>, key: string): CellName {
   const own = wb.vars?.[cellVarId(sheet.id, key)];
   if (own?.symbol) return { symbol: symbolToTex(own.symbol), label: own.label || own.symbol, source: 'cell' };
+  const entry = matrixEntryName(wb, sheet, key);
+  if (entry) return { ...entry, source: 'matrix' };
   const col = wb.vars?.[colVarId(sheet.id, key)];
   if (col?.symbol) return { symbol: symbolToTex(col.symbol), label: col.label || col.symbol, source: 'column' };
   const header = headerFor(sheet, values, key);

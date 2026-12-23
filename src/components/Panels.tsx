@@ -1004,6 +1004,7 @@ const SOURCE_TEXT = {
   column: 'del diccionario, para toda la columna',
   header: 'leído del encabezado',
   address: 'la dirección de la celda (no hay encabezado que sirva)',
+  matrix: 'una entrada de la matriz con nombre que la contiene',
 } as const;
 
 const KIND_TEXT: Record<Finding['kind'], string> = {

@@ -11,7 +11,7 @@ import { spillRect, spillTargets, spillTouches, type Spills } from '../engine/sp
 import { inRect, rectLabel } from '../model/address';
 import { formulaRows, orderAndRoute } from './layout';
 import { PRODUCER_COLORS } from './lines';
-import { nameOf } from './names';
+import { matrixEntryName, nameOf } from './names';
 import { parseFormula, walk, type Node } from './parse';
 import { hasUnits, inferUnits } from '../units/infer';
 import { cellsIn as cellsInText } from '../canvas/expr';
@@ -271,14 +271,17 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     const block = blocks.get(cid)!;
     const at = cells.get(cid)!;
     const range = rectLabel(block.rect);
-    indexed.set(cid, withIndex(reading.self.name.tex, reading.self.index));
+    // An entry of a named matrix (K, k_1) keeps its matrix name (K_{3,3}), not a block index.
+    const entry = matrixEntryName(wb, sheetOf(at), at.key);
+    indexed.set(cid, entry ? entry.symbol : withIndex(reading.self.name.tex, reading.self.index));
     const n = names.get(cid)!;
     n.label = `${n.label} · fórmula copiada en ${at.sheetId === root.sheetId ? range : `${sheetOf(at).name}!${range}`} (${blockSize(block)} celdas)`;
     for (const [node, piece] of reading.pieces) {
       if (node.t !== 'ref' || (piece.di === null && piece.dj === null)) continue;
       const s = resolve(sheetOf(at), node.sheet);
       const rid = s ? id({ sheetId: s.id, key: node.key }) : '';
-      if (rid && !indexed.has(rid)) indexed.set(rid, withIndex(piece.name.tex, piece.index));
+      const pieceEntry = s ? matrixEntryName(wb, s, node.key) : null;
+      if (rid && !indexed.has(rid)) indexed.set(rid, pieceEntry ? pieceEntry.symbol : withIndex(piece.name.tex, piece.index));
     }
   }
   const bySymbol = new Map<string, string[]>();
@@ -367,8 +370,10 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
           const p = parseKey(n.key), q = parseKey(anchor);
           return `${names.get(aid)!.symbol}_{${p.r - q.r + 1},${p.c - q.c + 1}}`;
         }
-        // Inside a block's card, a neighbour of the block reads with its offset (T_{i-1,j}).
-        const piece = readings.get(id(at))?.pieces.get(n);
+        // Inside a block's card, a neighbour of the block reads with its offset (T_{i-1,j}),
+        // unless it is an entry of a named matrix: then it keeps that name (k^{(1)}_{3,3}).
+        const named = s && matrixEntryName(wb, s, n.key);
+        const piece = named ? undefined : readings.get(id(at))?.pieces.get(n);
         const rid = s ? id({ sheetId: s.id, key: n.key }) : '';
         if (piece && (inner.has(rid) || alias.get(rid) === id(at))) return withIndex(piece.name.tex, piece.index);
         // Another block's card read with an offset (t_{i-1}): keep the offset, the arrow still comes from that card.
