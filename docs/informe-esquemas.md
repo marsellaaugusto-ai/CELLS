@@ -375,10 +375,11 @@ Al tocar una tarjeta se baja un nivel. Esto permite explicar un libro completo e
 - [x] Cable de vuelta para bucles (hasta 4; una placa que se resuelve iterando tiene demasiados y se siguen sacando).
 
 **Etapa 4 · Para enseñar** (motor y Cells)
-- [ ] Deslizador oscilante (y LFO), rango editable, teclado numérico en tablet.
-- [ ] Detalle de la cuenta elegida (qué es, con números, de qué depende, qué la usa, verifica).
-- [ ] Mover tarjetas y guardar acomodos en el libro; marcos con nombre; plegar.
-- [ ] Glosario imprimible; exportar a SVG.
+- [ ] Deslizador oscilante (y LFO): es del motor, está en la lista de `para-motor-esquemas.md`.
+- [x] Rango editable y teclado numérico en tablet, en Cells: «Cambiar el rango…» y «Probar otro valor…» (v4.33).
+- [x] Detalle de la cuenta elegida: qué es, con números, de qué depende, qué la usa, verifica (v4.33).
+- [x] Mover tarjetas y guardar acomodos, en el navegador por celda (v4.33). Marcos con nombre y plegar son del motor: en la lista.
+- [x] Glosario imprimible (PDF) y exportar a SVG (v4.33).
 
 **Etapa 5 · Verificar un libro** (Cells)
 - [ ] «Verificar contra Excel» con `cell.cached`.

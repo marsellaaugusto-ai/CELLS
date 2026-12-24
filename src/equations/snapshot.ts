@@ -80,6 +80,15 @@ const MAX_PIXELS = 36_000_000;
  * on a canvas, at `scale` pixels per CSS pixel.
  */
 export async function rasterize(node: HTMLElement, opts: { crop?: DOMRect; scale?: number; pad?: number; hide?: string } = {}): Promise<HTMLCanvasElement> {
+  const { svg, w, h, scale } = await svgOf(node, opts);
+  return drawSvg(svg, w, h, scale);
+}
+
+/**
+ * The element as an SVG document: the copy inside a <foreignObject>, with its styles and fonts
+ * inlined (an SVG file opens alone, in a browser or a vector editor that reads HTML in SVG).
+ */
+export async function svgOf(node: HTMLElement, opts: { crop?: DOMRect; scale?: number; pad?: number; hide?: string } = {}): Promise<{ svg: string; w: number; h: number; scale: number }> {
   const box = node.getBoundingClientRect();
   // A zoomed diagram sits in a scaled box: measure in its own (unscaled) pixels.
   const k = node.offsetWidth ? box.width / node.offsetWidth : 1;
@@ -123,7 +132,10 @@ export async function rasterize(node: HTMLElement, opts: { crop?: DOMRect; scale
   wrap.append(style, clone);
   const xhtml = new XMLSerializer().serializeToString(wrap);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+  return { svg, w, h, scale };
+}
 
+async function drawSvg(svg: string, w: number, h: number, scale: number): Promise<HTMLCanvasElement> {
   // Fonts inside an SVG image load on their own, after the image is decoded, and text waits for
   // them invisibly: draw once to start them, give them a moment, and use a second copy.
   const src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);

@@ -169,3 +169,40 @@
 /* A range read whole, as the symbol of its vector or matrix pill and as a card's input. */
 .cm-ref { font: 500 12px var(--mono, monospace); color: var(--me-c, inherit); }
 .cm-esquema .me-obj .me-grilla td { font-family: var(--mono, monospace); }
+
+/* ---- Para enseñar: acomodo a mano, probar un valor o un rango, detalle de la cuenta ---- */
+.eq-teach-bar { display: flex; align-items: center; gap: 6px; padding: 4px 12px; flex-wrap: wrap; }
+.eq-teach-bar .hint { font-size: 12px; color: var(--muted); }
+.eq-teach-bar .pill[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.eq-value-form { position: fixed; z-index: 60; width: 300px; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--panel, var(--bg)); color: var(--text); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .25); }
+.eq-value-title { font-weight: 600; font-size: 13px; }
+.eq-value-form label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); flex: 1; min-width: 0; }
+.eq-value-form input { font: 500 14px var(--mono, monospace); padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); width: 100%; }
+.eq-value-row { display: flex; gap: 6px; }
+.eq-value-form .hint { margin: 0; font-size: 11.5px; color: var(--muted); }
+.eq-value-problem { margin: 0; font-size: 12px; color: var(--danger, #c0392b); }
+.eq-value-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.eq-value-buttons .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.eq-detail { margin: 6px 12px 10px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
+.eq-detail > summary { cursor: pointer; font-size: 13px; padding: 2px 0; }
+.eq-detail-cell { font: 500 12px var(--mono, monospace); color: var(--muted); margin-left: 4px; }
+.eq-detail-chip { margin-left: 8px; font: 500 11px var(--mono, monospace); padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ok, #1a7a3a) 15%, transparent); color: var(--ok, #1a7a3a); }
+.eq-detail-chip.is-no { background: color-mix(in srgb, var(--danger, #b3261e) 15%, transparent); color: var(--danger, #b3261e); }
+.eq-detail-body { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 4px 24px; padding: 4px 0 6px; }
+@media (max-width: 760px) { .eq-detail-body { grid-template-columns: 1fr; } }
+.eq-detail h4 { margin: 8px 0 2px; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.eq-detail ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.eq-detail-what { color: var(--muted); font-size: 12px; }
+.eq-detail-res { margin: 4px 0 0; font-size: 13px; }
+.eq-detail-users { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; font: 500 12.5px var(--mono, monospace); }
+.eq-detail .katex-display { margin: 4px 0; text-align: left; }
+.eq-detail .katex-display > .katex { text-align: left; }
+/* The glossary page, drawn off screen for the PDF: always black on white paper. */
+.glossary-sheet { position: fixed; left: -12000px; top: 0; width: 760px; padding: 28px 32px; background: #fff; color: #1b232d; font: 13px var(--sans, system-ui); }
+.glossary-sheet h2 { margin: 0 0 4px; font-size: 17px; }
+.glossary-sheet p { margin: 0 0 12px; color: #55606c; }
+.glossary-sheet table { width: 100%; border-collapse: collapse; }
+.glossary-sheet th { text-align: left; font-size: 11.5px; color: #55606c; border-bottom: 1.5px solid #1b232d; padding: 4px 6px; }
+.glossary-sheet td { border-bottom: 1px solid #d5dbe1; padding: 5px 6px; vertical-align: middle; }
+.glossary-sheet td:nth-child(3), .glossary-sheet td:nth-child(4) { font-family: var(--mono, monospace); white-space: nowrap; }
+.glossary-sheet small { color: #8a949e; margin-left: 4px; }

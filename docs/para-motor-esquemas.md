@@ -127,6 +127,15 @@ Están en orden de prioridad para la etapa 4 («Para enseñar»). Los que dicen 
 10. **Rótulo de dimensión lejos de la aureola** (ver 1.5).
 11. **Casos y tabla, con los datos de quien usa el motor.** Las tarjetas ya están en `objetos.ts`. Para que Cells las use, alcanza con que `casos()` acepte el valor de cada condición desde afuera (ya lo hace con `cumple`). Lo que falta en Cells es calcular qué rama vale y qué fila eligió BUSCARV; eso es de Cells, no del motor.
 
+### Lo que Cells hizo por su cuenta con lo que el motor ya ofrece (v4.33)
+
+Para que quede registrado qué podría pasar al motor más adelante:
+
+- **Probar otro valor y cambiar el rango** de un dato: un formulario de Cells (`ValueForm.tsx`) abierto desde el menú del dato, o tocándolo en una tablet (`alTocar` del dato). El rango se aplica al volver a montar el esquema, con `ValorDato.min/max/paso`. Con los puntos 4 y 5 de la lista, el motor lo haría sin volver a montar.
+- **Mover tarjetas:** usa `mover`, `posiciones` y `alMover`. Al prenderlo o apagarlo, el esquema se vuelve a montar (punto 6).
+- **Detalle de la cuenta:** Cells lo arma con su propio modelo (`cardDetail.ts`), sin `vecinos` (punto 3).
+- **SVG:** Cells lo arma con su copia en `<foreignObject>` (`snapshot.ts`, `svgOf`) (punto 8).
+
 ### Estilos de Cells sobre clases del motor (para revisar al copiar)
 
 En `src/polish.css`, Cells cambia la letra de algunas clases del motor:

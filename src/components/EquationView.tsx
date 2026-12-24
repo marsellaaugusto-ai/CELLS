@@ -21,6 +21,12 @@ import type { Esquema } from '../vendor/motor-esquemas';
 import { usePinchZoom } from './Zoom';
 import { useDiagramNav } from './useDiagramNav';
 import { maxOf, minOf } from '../model/extremes';
+import { motorModel } from '../equations/motorModel';
+import { fromStored, readLayout, saveLayout, toStored } from '../equations/diagramLayout';
+import { readRanges, saveRange, type ParamRange } from '../equations/paramRanges';
+import { cardDetail, valueTexts } from '../equations/cardDetail';
+import { CardDetail } from './CardDetail';
+import { ValueForm, type ValueFormKind } from './ValueForm';
 
 interface Props {
   wb: Workbook;
@@ -114,6 +120,18 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   const relayout = useRef<() => void>(() => {});
   const [pick, setPick] = useState<Pick | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; kind: 'card' | 'chip'; name: string } | null>(null);
+  // Moving cards by hand (kept in this browser by the cell the diagram starts from), a number's
+  // own range, and the small form to type a value or a range.
+  const [moving, setMoving] = useState(false);
+  const layoutKey = roots?.length ? `sel:${rootsKey}` : `${root.sheetId}!${root.key}`;
+  const [layoutVersion, setLayoutVersion] = useState(0);
+  const [rangeVersion, setRangeVersion] = useState(0);
+  const [resetVersion, setResetVersion] = useState(0);
+  const [form, setForm] = useState<{ kind: ValueFormKind; id: string; x: number; y: number } | null>(null);
+  const mounted = useRef<{ setValue(id: string, x: number): void } | null>(null);
+  const touched = useRef(false);
+  const model = useMemo(() => (dag ? motorModel(dag) : null), [dag]);
+  const hasLayout = useMemo(() => !!readLayout(layoutKey), [layoutKey, layoutVersion, moving]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A cell that is an entry of a matrix: the strip over the diagram (where it is and where it
   // comes from), and the whole matrix when asked for or when the whole matrix is selected.
@@ -225,10 +243,28 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
       const v = c ? evaluation.values[c.sheetId]?.[c.key] : null;
       return typeof v === 'string' ? v : null;
     };
+    const ranges: Record<string, ParamRange> = {};
+    const typed = readRanges();
+    for (const [id, c] of Object.entries(dag.paramCell)) if (typed[`${c.sheetId}!${c.key}`]) ranges[id] = typed[`${c.sheetId}!${c.key}`];
+    const stored = model ? readLayout(layoutKey) : null;
     const m = mountMotor(box, dag, {
       look,
       dashes,
       text,
+      move: moving,
+      positions: stored && model ? fromStored(dag, model, stored).pos : undefined,
+      onMoved: (pos) => {
+        if (!model) return;
+        saveLayout(layoutKey, toStored(dag, model, { pos, folded: [] }));
+        setLayoutVersion((v) => v + 1);
+      },
+      ranges,
+      onTapDato: (id) => {
+        // On a tablet, touching a number opens the number keyboard to type a value.
+        if (!touched.current) return;
+        const r = m.esquema()?.nodo(id)?.getBoundingClientRect();
+        if (r) setForm({ kind: 'valor', id, x: r.left, y: r.bottom + 6 });
+      },
       cellValue: (sheetId, key) => evaluation.values[sheetId]?.[key],
       onSelect: (c) => onSelectRef.current(c),
       onLook: (q) => {
@@ -237,6 +273,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
       },
     });
     motor.current = { esquema: m.esquema, colors: m.model.colors };
+    mounted.current = m;
     let alive = true;
     void m.ready.then(() => {
       if (!alive) return;
@@ -271,6 +308,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
       hold = null;
     };
     const onDown = (e: PointerEvent) => {
+      touched.current = e.pointerType === 'touch';
       if (e.pointerType !== 'touch') return;
       cancelHold();
       const target = e.target as Element;
@@ -289,6 +327,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
     return () => {
       alive = false;
       motor.current = null;
+      mounted.current = null;
       setLive(null);
       setSlots({ cards: {}, chips: {} });
       box.removeEventListener('contextmenu', onContext, true);
@@ -300,7 +339,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
       m.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dag, dashKey, lookKey]);
+  }, [dag, dashKey, lookKey, moving, rangeVersion, resetVersion]);
 
   // A chart that appears or goes changes a formula's size: lay the arrows out again.
   const shownKey = [sparksAll, ...charts].join('|');
@@ -344,9 +383,41 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   };
   const cellText = (c: DagCell | undefined) => (c ? `${c.sheetId === root.sheetId ? '' : `${wb.sheets.find((s) => s.id === c.sheetId)?.name}!`}${c.key}` : '');
 
+  const shownText = dag && model ? valueTexts(dag, model) : null;
+  const detail = dag && model && rootName && shownText ? cardDetail(wb, dag, model, rootName, shownText) : null;
+  const formDato = form && model?.datos.find((d) => d.id === form.id);
+  const formCell = formDato ? `${formDato.cell.sheetId}!${formDato.cell.key}` : '';
+  const typedRange = formCell ? readRanges()[formCell] : undefined;
+
   return (
     <>
       {strip}
+      <div className="eq-teach-bar" role="group" aria-label="Acomodo del esquema">
+        <button
+          type="button"
+          className="pill"
+          aria-pressed={moving}
+          title="Arrastrá cualquier tarjeta o dato a otro lugar; el acomodo se guarda en este navegador para esta celda"
+          onClick={() => setMoving((v) => !v)}
+        >
+          {moving ? 'Listo' : 'Mover tarjetas'}
+        </button>
+        {hasLayout && (
+          <button
+            type="button"
+            className="pill"
+            title="Olvida el acomodo hecho a mano y vuelve a acomodar todo solo"
+            onClick={() => {
+              saveLayout(layoutKey, null);
+              setLayoutVersion((v) => v + 1);
+              setResetVersion((v) => v + 1);
+            }}
+          >
+            Acomodo automático
+          </button>
+        )}
+        {moving && <span className="hint">Arrastrá las tarjetas y los datos. Mientras tanto los datos no cambian de valor.</span>}
+      </div>
       <div ref={zoomBox} className="dag-zoom" style={zoom === 1 ? undefined : { height: innerH * zoom }}>
         <div
           ref={slot}
@@ -462,12 +533,32 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
                 </MenuCheck>
                 <button type="button" onClick={() => setPick({ param: p, out, from: '', to: '' })}>Que las curvas de las ecuaciones sigan a {sym}</button>
                 <button type="button" onClick={() => open({ param: p, out: rootName, from: '', to: '' })}>Ampliar: {res} según {sym}</button>
+                <button type="button" onClick={() => setForm({ kind: 'valor', id: p, x: menu.x, y: menu.y })}>Probar otro valor de {sym}…</button>
+                <button type="button" onClick={() => setForm({ kind: 'rango', id: p, x: menu.x, y: menu.y })}>Cambiar el rango de {sym}…</button>
                 {dag.paramCell[p] && <button type="button" onClick={() => onSelect(dag.paramCell[p])}>Ir a la celda {cellText(dag.paramCell[p])}</button>}
               </>
             );
           })()}
           {charts.length > 0 && <button type="button" className="ctx-quiet" onClick={() => setCharts([])}>Quitar todos los gráficos elegidos</button>}
         </ContextMenu>
+      )}
+      {detail && <CardDetail detail={detail} onGo={onSelect} />}
+      {form && formDato && (
+        <ValueForm
+          kind={form.kind}
+          name={texToPlain(formDato.symbol)}
+          x={form.x}
+          y={form.y}
+          value={values[form.id]}
+          range={typedRange ?? { min: formDato.min, max: formDato.max, step: formDato.step }}
+          custom={!!typedRange}
+          onValue={(x) => mounted.current?.setValue(form.id, x)}
+          onRange={(r) => {
+            saveRange(formCell, r);
+            setRangeVersion((v) => v + 1);
+          }}
+          onClose={() => setForm(null)}
+        />
       )}
       {dag.cut > 0 && (
         <p className="empty" style={{ paddingTop: 0 }}>
