@@ -287,3 +287,22 @@ test('Gráfico del programa: elegir y ocultar recorridos, nombres al pasar y los
   await expect(page.locator('[data-image-id]')).toHaveCount(1);
   expect(problems).toEqual([]);
 });
+
+test('Ver en R4 dibuja el programa con el motor de esquemas; tocar un nodo vuelve a editarlo', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'Collatz');
+  const editor = page.locator('.pg-editor');
+  await editor.getByRole('button', { name: 'Ver en R4' }).click();
+  const scene = editor.locator('.pg-scene .esc.r4');
+  await expect(scene).toBeVisible();
+  // the Iterar frame, with its condition (the Alto) and the cards inside it
+  await expect(scene.locator('.mrc')).toHaveCount(1);
+  await expect(scene.locator('.mrc')).toContainText('condición cumplida');
+  await expect(scene.locator('.tj[data-titulo="paso"]')).toBeVisible();
+  await scene.locator('.tj[data-titulo="paso"] .tit').click();
+  await expect(editor.locator('.pg-scene')).toHaveCount(0);
+  await expect(editor.locator('.pg-node.pg-selected')).toContainText('paso');
+  expect(problems).toEqual([]);
+});

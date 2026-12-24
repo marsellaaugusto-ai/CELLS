@@ -20,6 +20,7 @@ import { NodeCard, KIND_NAME } from './NodeCard';
 import { FrameBox, FramePorts } from './FrameBox';
 import type { WireStart } from './PortDot';
 import { Recorrer, type Scrub } from './Recorrer';
+import { ProgramScene } from './ProgramScene';
 import { QuickAdd } from './QuickAdd';
 import { plottable, TrajectoryPanel, type ToSheet } from './TrajectoryPanel';
 import { nameOf, quickNode, quickStep, type QuickFrom } from '../../programs/quick';
@@ -73,6 +74,12 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   const setPlot = (on: boolean) => {
     setPlotPref(on);
     writePref('cells:pgPlot', on);
+  };
+  /** The program drawn by motor-esquemas in R4, in place of the canvas (only to look at). */
+  const [r4, setR4State] = useState(() => readPref<boolean>('cells:pgR4', false));
+  const setR4 = (on: boolean) => {
+    setR4State(on);
+    writePref('cells:pgR4', on);
   };
   /** The Gráfico panel's width (px), set by dragging its edge. */
   const [plotW, setPlotW] = useState(() => readPref<number>('cells:pgPlotW', 380));
@@ -341,6 +348,9 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
         <button type="button" className={`pg-add pg-plot-toggle${plotOpen ? ' pg-on' : ''}`} aria-pressed={plotOpen} title="El recorrido de los valores de un Iterar: cada valor un punto y una flecha al siguiente" onClick={() => setPlot(!plotOpen)}>
           Gráfico
         </button>
+        <button type="button" className={`pg-add pg-r4-toggle${r4 ? ' pg-on' : ''}`} aria-pressed={r4} title="Mirá el programa con el diseño R4 del motor de esquemas. Para editarlo, volvé al lienzo o tocá un nodo." onClick={() => setR4(!r4)}>
+          Ver en R4
+        </button>
         <span className="pg-spacer pg-quick-tip" title="Doble clic en el lienzo, o soltá un cable en el vacío, para crear un nodo escribiendo">
           Doble clic en el lienzo: un nodo nuevo
         </span>
@@ -363,6 +373,11 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
       </div>
       {general.length > 0 && <p className="pg-general pg-bad">{general.join(' · ')}</p>}
       <div className="pg-main" style={{ '--pg-plot-w': `${plotW}px` } as CSSProperties}>
+      {r4 ? (
+        <div className="pg-canvas pg-canvas-r4">
+          <ProgramScene program={program} run={run} theme={theme} onPick={(id) => { setR4(false); setSelected({ node: id }); }} />
+        </div>
+      ) : (
       <div
         className="pg-canvas"
         ref={scrollRef}
@@ -481,6 +496,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
           </div>
         )}
       </div>
+      )}
         {plotOpen && (
           <div
             className="pg-plot-resizer"
