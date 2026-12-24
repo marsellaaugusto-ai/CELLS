@@ -370,9 +370,9 @@ Al tocar una tarjeta se baja un nivel. Esto permite explicar un libro completo e
 - [x] La auditoría de la sección 2 como prueba: las llamadas genéricas en los ejemplos bajaron de 1.961 a 298 y no pueden subir.
 
 **Etapa 3 · Objetos algebraicos** (motor y Cells)
-- [ ] Píldora de rango o vector, píldora de matriz, dimensiones en los cables, puertos según el tipo.
-- [ ] Tarjeta de casos, de control y de tabla.
-- [ ] Cable de vuelta para bucles.
+- [x] Píldora de rango o vector, píldora de matriz, dimensiones en los cables, puertos según el tipo (v4.32; en el motor, `objetos.ts`).
+- [x] Tarjeta de casos, de control y de tabla en el motor. En Cells, el control ya marca «verifica / no verifica»; los casos siguen escritos con KaTeX y la tabla de búsqueda queda para cuando BUSCARV muestre la fila elegida.
+- [x] Cable de vuelta para bucles (hasta 4; una placa que se resuelve iterando tiene demasiados y se siguen sacando).
 
 **Etapa 4 · Para enseñar** (motor y Cells)
 - [ ] Deslizador oscilante (y LFO), rango editable, teclado numérico en tablet.

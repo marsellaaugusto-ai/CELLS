@@ -1,9 +1,12 @@
 // What the equation diagram draws with motor-esquemas, read from a Dag: a pill for each number
 // (it can be dragged), a card for each formula, and a card for each calculus function unfolded
 // from its text (f(x) = …). Pure: the page is built from this in motorMount.ts.
+// A big range a formula reads (SUMA(E2:E80), a matrix) is an object of its own: a vector or
+// matrix pill with its dimension, wired to every card that reads it.
 
 import type { Dag, DagCell } from './dag';
 import { colorear } from '../vendor/motor-esquemas/colores';
+import { parseKey } from '../model/address';
 
 export interface MotorDato {
   id: string;
@@ -36,9 +39,27 @@ export interface MotorCard {
   source?: string | null;
 }
 
+/** A big range read whole: drawn as a vector (one row or column) or a matrix pill. */
+export interface MotorObject {
+  id: string;
+  /** As written: "E2:E8", or "'Hoja 2'!E2:E8". */
+  ref: string;
+  sheetId: string;
+  /** Its cells, row by row. */
+  keys: string[];
+  rows: number;
+  cols: number;
+  kind: 'vector' | 'matriz';
+  /** "n = 7" or "[3×4]". */
+  dim: string;
+}
+
 export interface MotorModel {
   datos: MotorDato[];
   cards: MotorCard[];
+  objects: MotorObject[];
+  /** Inputs that close a loop (an iterative calculation), drawn as dashed return cables: [from, to]. */
+  loops: [string, string][];
   /** Every symbol by id (data, formulas and functions), in LaTeX. */
   symbols: Record<string, string>;
   /** The color (0 to 7) of each id that goes along a cable. */
@@ -88,21 +109,56 @@ export function motorModel(dag: Dag): MotorModel {
     for (const [src, dst] of dag.edges) if (dst === f.name && src !== f.name && !read.includes(src)) read.push(src);
     cards.push({ id: f.name, kind: 'formula', title: f.label, code: dag.formulaCell[f.name]?.key ?? '', symbol: f.lhs, body: f.tex, inputs: read });
   }
-  dropLoops(cards);
+  // Big ranges: one object each (two formulas reading E2:E80 share it), read after the symbols.
+  const objects: MotorObject[] = [];
+  for (const c of cards) {
+    for (const r of dag.ranges[c.id] ?? []) {
+      let o = objects.find((x) => x.sheetId === r.sheetId && x.ref === r.ref);
+      if (!o) {
+        o = { id: `rng${objects.length}`, ref: r.ref, sheetId: r.sheetId, keys: r.keys, ...shapeOf(r.keys) };
+        objects.push(o);
+      }
+      if (!c.inputs.includes(o.id)) c.inputs.push(o.id);
+    }
+  }
+  const dropped = dropLoops(cards);
+  // A few loops are drawn as return cables; many (a field solved by iterating) would only be noise.
+  const loops = dropped.length <= MAX_LOOPS ? dropped : [];
+  for (const [from, to] of loops) cards.find((c) => c.id === to)?.inputs.push(from);
   const symbols: Record<string, string> = {};
   datos.forEach((d) => (symbols[d.id] = d.symbol));
   formulas.forEach((f) => (symbols[f.name] = f.lhs));
   dag.analytic.forEach((a) => (symbols[a.id] = a.symbol));
   const colors = colorear(cards.map((c) => ({ id: c.id, entradas: c.inputs })));
-  return { datos, cards, symbols, colors };
+  return { datos, cards, objects, loops, symbols, colors };
+}
+
+/** At most this many loop inputs are drawn as return cables. */
+export const MAX_LOOPS = 4;
+
+/** Rows, columns, kind and dimension of a range's cells (row by row). */
+export function shapeOf(keys: string[]): Pick<MotorObject, 'rows' | 'cols' | 'kind' | 'dim'> {
+  if (!keys.length) return { rows: 0, cols: 0, kind: 'vector', dim: 'n = 0' };
+  const a = parseKey(keys[0]), b = parseKey(keys[keys.length - 1]);
+  const rows = Math.abs(b.r - a.r) + 1, cols = Math.abs(b.c - a.c) + 1;
+  const vector = rows === 1 || cols === 1;
+  return { rows, cols, kind: vector ? 'vector' : 'matriz', dim: vector ? `n = ${rows * cols}` : `[${rows}×${cols}]` };
+}
+
+/** A grid of at most `max`×`max`, taking evenly spaced rows and columns of a bigger one. */
+export function sampleGrid<T>(grid: T[][], max = 20): T[][] {
+  const pick = (n: number) => (n <= max ? [...Array(n).keys()] : Array.from({ length: max }, (_, i) => Math.round((i * (n - 1)) / (max - 1))));
+  const rows = pick(grid.length), cols = pick(Math.max(0, ...grid.map((r) => r.length)));
+  return rows.map((i) => cols.map((j) => grid[i][j]));
 }
 
 /**
  * Formulas in a loop (a plate, a flow solved by iterating) read each other: the input that
- * closes each loop is left out of the cables (the engine lays cards out by depth, and a loop has
- * none). Its symbol still shows in the equation.
+ * closes each loop is taken out of the inputs and returned. The engine draws a few of them as
+ * return cables; the symbol always shows in the equation.
  */
-function dropLoops(cards: MotorCard[]) {
+function dropLoops(cards: MotorCard[]): [string, string][] {
+  const dropped: [string, string][] = [];
   const byId = new Map(cards.map((c) => [c.id, c]));
   const state = new Map<string, 'open' | 'done'>();
   const visit = (c: MotorCard) => {
@@ -110,11 +166,15 @@ function dropLoops(cards: MotorCard[]) {
     c.inputs = c.inputs.filter((id) => {
       const from = byId.get(id);
       if (!from) return true;
-      if (state.get(id) === 'open') return false; // back to a card still being visited: a loop
+      if (state.get(id) === 'open') {
+        dropped.push([id, c.id]); // back to a card still being visited: a loop
+        return false;
+      }
       if (!state.has(id)) visit(from);
       return true;
     });
     state.set(c.id, 'done');
   };
   for (const c of [...cards].reverse()) if (!state.has(c.id)) visit(c);
+  return dropped;
 }

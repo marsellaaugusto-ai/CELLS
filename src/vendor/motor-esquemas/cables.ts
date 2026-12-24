@@ -56,3 +56,26 @@ export function cablePlano(o: Puerto, l: Puerto, paso: Punto[] = [], eje: 'x' | 
   const lim = pts.filter((p, i) => i === 0 || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 0.3);
   return `M${lim.map(P).join(' L')}`;
 }
+
+/**
+ * cable de vuelta (cierra un ciclo, un cálculo iterativo): sale de `o`, da la vuelta por afuera de las dos
+ * tarjetas (a la altura `afuera`, debajo en el modo horizontal o a la derecha en el vertical) y entra en `l`,
+ * con las esquinas redondeadas. Devuelve el camino y el punto medio del tramo de vuelta (para su rótulo).
+ */
+export function cableVuelta(o: Puerto, l: Puerto, afuera: number, eje: 'x' | 'y' = 'x', sale = 18): { d: string; medio: Punto } {
+  // en un marco (u: flujo, w: transversal); en el vertical se cambian x e y
+  const a = eje === 'x' ? (p: Punto) => p : (p: Punto) => ({ x: p.y, y: p.x });
+  const O = a(o), L = a(l);
+  const u1 = O.x + sale, u2 = Math.max(4, L.x - sale), w = afuera;
+  const pts = [O, { x: u1, y: O.y }, { x: u1, y: w }, { x: u2, y: w }, { x: u2, y: L.y }, L].map(a);
+  const R = 10;
+  let d = `M${P(pts[0])}`;
+  for (let i = 1; i + 1 < pts.length; i++) {
+    const p = pts[i - 1], c = pts[i], n = pts[i + 1];
+    const r1 = Math.min(R, Math.hypot(c.x - p.x, c.y - p.y) / 2), r2 = Math.min(R, Math.hypot(n.x - c.x, n.y - c.y) / 2);
+    const hacia = (de: Punto, b: Punto, r: number) => { const k = Math.hypot(b.x - de.x, b.y - de.y) || 1; return { x: de.x + ((b.x - de.x) / k) * r, y: de.y + ((b.y - de.y) / k) * r }; };
+    d += ` L${P(hacia(c, p, r1))} Q${P(c)} ${P(hacia(c, n, r2))}`;
+  }
+  d += ` L${P(pts[pts.length - 1])}`;
+  return { d, medio: a({ x: (u1 + u2) / 2, y: w }) };
+}
