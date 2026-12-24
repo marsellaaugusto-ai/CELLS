@@ -44,6 +44,27 @@ export function asignarCapas(ids: string[], entradas: Map<string, string[]>, min
   return capa;
 }
 
+/**
+ * las aristas que cierran un ciclo (un cálculo iterativo: x usa y, y usa x), como [de, a]: «a» usa a «de».
+ * Se buscan en profundidad desde cada nodo en el orden dado; sacarlas deja el grafo sin ciclos, así que las capas
+ * se pueden asignar con lo que queda y ellas se dibujan aparte, como cables de vuelta.
+ */
+export function aristasDeVuelta(ids: string[], entradas: Map<string, string[]>): [string, string][] {
+  const out: [string, string][] = [], estado = new Map<string, 1 | 2>(); // 1: en el camino, 2: terminado
+  const visitar = (id: string) => {
+    estado.set(id, 1);
+    for (const x of entradas.get(id) ?? []) {
+      if (!entradas.has(x)) continue;
+      const e = estado.get(x);
+      if (e === 1) out.push([x, id]);
+      else if (e === undefined) visitar(x);
+    }
+    estado.set(id, 2);
+  };
+  ids.forEach(id => { if (!estado.has(id)) visitar(id); });
+  return out;
+}
+
 export interface Capas {
   /** los ids de cada capa, en orden (con los nodos de paso) */
   orden: string[][];

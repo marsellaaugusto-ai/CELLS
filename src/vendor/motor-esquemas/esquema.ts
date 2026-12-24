@@ -15,9 +15,15 @@
  *  - mientras tanto, `revelar` muestra los números en lugar de los símbolos en lo que depende de ese dato;
  *  - al pasar el mouse por un símbolo (marcado con `data-uso`) se iluminan todos sus usos;
  *  - `ponerEstado` marca una tarjeta que verifica o no verifica (y escribe su chip `.me-estado`).
+ *
+ * Objetos algebraicos: un dato o una tarjeta con `tipo` vector o matriz tiene puertos con otra forma (vector: una
+ * barra redondeada; matriz: un cuadrado) y cables más gruesos con su `dim` escrita al medio («[6×6]»).
+ * Un ciclo (un cálculo iterativo) no rompe el esquema: las aristas que lo cierran se dibujan aparte, punteadas y
+ * con «↻», como cables de vuelta.
  */
-import { asignarCapas, claveArista, esPaso, ordenarCapas, posicionTransversal } from './disposicion';
-import { cableCurvo, cablePlano, type Punto, type Puerto } from './cables';
+import { aristasDeVuelta, asignarCapas, claveArista, esPaso, ordenarCapas, posicionTransversal } from './disposicion';
+import type { TipoValor } from './objetos';
+import { cableCurvo, cablePlano, cableVuelta, type Punto, type Puerto } from './cables';
 
 export type Piel = 'circuito' | 'plano';
 export type Modo = 'h' | 'v';
@@ -37,6 +43,10 @@ export interface DefDato {
   ayuda?: string;
   /** un dato que se puede cambiar arrastrándolo de costado: 6 px por paso */
   valor?: ValorDato;
+  /** escalar (por defecto), vector o matriz: la forma de sus puertos y el grosor de sus cables */
+  tipo?: TipoValor;
+  /** la dimensión que se escribe en sus cables: «[6×6]», «n = 7» */
+  dim?: string;
 }
 export interface ValorDato {
   leer(): number;
@@ -62,6 +72,10 @@ export interface DefTarjeta {
   codigo?: string;
   /** capa mínima (0 = la primera) */
   capaMinima?: number;
+  /** lo que sale: escalar (por defecto), vector o matriz */
+  tipo?: TipoValor;
+  /** la dimensión que se escribe en los cables que salen: «[6×6]» */
+  dim?: string;
 }
 export interface Ajuste { modo?: Modo; division?: Division }
 export interface OpcionesEsquema {
@@ -81,6 +95,8 @@ export interface OpcionesEsquema {
   alTocar?(id: string): void;
   /** cambió el modo o la división de una tarjeta desde su menú */
   alAjustar?(id: string, a: Ajuste): void;
+  /** el texto de los cables de vuelta (los que cierran un ciclo); por defecto «↻ iterativo» */
+  textoVuelta?: string;
 }
 export interface Esquema {
   el: HTMLElement;
@@ -154,6 +170,13 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
   tarjetas.forEach(t => entradas.set(t.id, [...new Set(t.entradas.map(x => x.id).filter(x => x !== t.id && (defT.has(x) || defD.has(x))))]));
   const aristas: [string, string][] = [];
   entradas.forEach((u, id) => u.forEach(x => aristas.push([x, id])));
+  // un ciclo (cálculo iterativo): las aristas que lo cierran no entran al acomodo y se dibujan como vuelta
+  const vueltas = aristasDeVuelta([...nodos.keys()], entradas);
+  const esVuelta = (de: string, a: string) => vueltas.some(([x, y]) => x === de && y === a);
+  const entradasAcomodo = new Map([...entradas].map(([id, u]) => [id, u.filter(x => !esVuelta(x, id))]));
+  const aristasAcomodo = aristas.filter(([de, a]) => !esVuelta(de, a));
+  const tipoDe = (id: string): TipoValor => defT.get(id)?.tipo ?? defD.get(id)?.tipo ?? 'escalar';
+  const dimDe = (id: string) => defT.get(id)?.dim ?? defD.get(id)?.dim;
   const grupo = new Map<string, string>();
   [...datos, ...tarjetas].forEach(x => { if (x.grupo) grupo.set(x.id, x.grupo); });
   // un dato sin grupo va con quien lo usa, si todos los que lo usan son del mismo
@@ -199,9 +222,9 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
     const ids = [...nodos.keys()];
     const tam = new Map(ids.map(id => { const b = rel(nodos.get(id)!, z); return [id, { w: b.r - b.l, h: b.b - b.t }]; }));
     const minimo = new Map(tarjetas.filter(t => t.capaMinima !== undefined).map(t => [t.id, t.capaMinima!]));
-    const capa = asignarCapas(ids, entradas, minimo);
+    const capa = asignarCapas(ids, entradasAcomodo, minimo);
     const lugar = (de: string, a: string) => { const e = entradas.get(a) ?? []; return (e.indexOf(de) + 1) / (e.length + 1); };
-    const cs = ordenarCapas(ids, capa, aristas, grupo, lugar);
+    const cs = ordenarCapas(ids, capa, aristasAcomodo, grupo, lugar);
     rutas = cs.rutas;
     const H = modo === 'h';
     const prin = (id: string) => (esPaso(id) ? PASO : H ? tam.get(id)!.w : tam.get(id)!.h);
@@ -244,7 +267,8 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
   const ajustarTamano = () => {
     let r = 0, b = 0;
     nodos.forEach(e => { r = Math.max(r, e.offsetLeft + e.offsetWidth); b = Math.max(b, e.offsetTop + e.offsetHeight); });
-    raiz.style.width = `${r + 24}px`; raiz.style.height = `${b + 24}px`;
+    const extra = vueltas.length ? 34 : 0;
+    raiz.style.width = `${r + 24 + (modo === 'v' ? extra : 0)}px`; raiz.style.height = `${b + 24 + (modo === 'h' ? extra : 0)}px`;
   };
 
   // ---- cables y puertos
@@ -256,23 +280,50 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
     svgCables.replaceChildren(); capaPuertos.replaceChildren();
     const esquina = (id: string) => { const b = rel(nodos.get(id)!, z); return { x: b.l, y: b.t }; };
     const mas = (p: Puerto, c: Punto): Puerto => ({ ...p, x: p.x + c.x, y: p.y + c.y });
-    const puntos = new Map<string, { p: Puerto; c: string; sale: boolean }>();
+    const puntos = new Map<string, { p: Puerto; c: string; sale: boolean; t: TipoValor }>();
+    const eje = modo === 'h' ? 'x' : 'y';
+    /** un cable: su camino, su clase (color y tipo) y, si lleva un vector o una matriz, su dimensión al medio */
+    const cable = (de: string, a: string, d: string, k: string, vuelta: boolean, medio?: Punto) => {
+      const t = tipoDe(de);
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d); p.setAttribute('class', `me-cable ${cl(colorDe(de))}${t === 'escalar' ? '' : ` me-t-${t}`}${vuelta ? ' me-vuelta' : ''}`);
+      p.dataset.de = de; p.dataset.a = a; p.dataset.k = k;
+      svgCables.append(p);
+      const rotulo = vuelta ? op.textoVuelta ?? '↻ iterativo' : t !== 'escalar' ? dimDe(de) : undefined;
+      if (rotulo && (medio || typeof p.getTotalLength === 'function')) {
+        const m = medio ?? p.getPointAtLength(p.getTotalLength() / 2);
+        const tx = document.createElementNS(NS, 'text');
+        tx.setAttribute('x', String(Math.round(m.x))); tx.setAttribute('y', String(Math.round(m.y - 5)));
+        tx.setAttribute('class', `me-rotulo ${cl(colorDe(de))}${vuelta ? ' me-vuelta' : ''}`);
+        tx.textContent = rotulo;
+        svgCables.append(tx);
+      }
+    };
     rutas.forEach((r, k) => {
       const de = r[0], a = r[r.length - 1];
       const o = mas(salidaDe(de, z), esquina(de)), l = mas(entradaDe(a, de, z), esquina(a));
       const libre = movidas.has(de) || movidas.has(a);
       const paso = libre ? [] : r.slice(1, -1).map(id => centroPaso.get(id)!).filter(Boolean);
-      const d = piel === 'plano' ? cablePlano(o, l, paso, modo === 'h' ? 'x' : 'y') : cableCurvo(o, l, paso, modo === 'h' ? 'x' : 'y');
-      const p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', d); p.setAttribute('class', `me-cable ${cl(colorDe(de))}`);
-      p.dataset.de = de; p.dataset.a = a; p.dataset.k = k;
-      svgCables.append(p);
-      puntos.set(`s:${de}`, { p: o, c: cl(colorDe(de)), sale: true });
-      puntos.set(`l:${a}:${de}`, { p: l, c: cl(colorDe(de)), sale: false });
+      cable(de, a, piel === 'plano' ? cablePlano(o, l, paso, eje) : cableCurvo(o, l, paso, eje), k, false);
+      puntos.set(`s:${de}`, { p: o, c: cl(colorDe(de)), sale: true, t: tipoDe(de) });
+      puntos.set(`l:${a}:${de}`, { p: l, c: cl(colorDe(de)), sale: false, t: tipoDe(de) });
     });
-    puntos.forEach(({ p, c, sale }) => {
+    // los cables de vuelta: de la salida de lo que se calcula después a la entrada de lo que se calculó antes
+    vueltas.forEach(([de, a]) => {
+      const o = mas(salidaDe(de, z), esquina(de)), l = mas(entradaDe(a, de, z), esquina(a));
+      // por afuera de las dos tarjetas: debajo (horizontal) o a la derecha (vertical)
+      // debajo de todo lo que está entre las dos puntas (no solo de las dos tarjetas)
+      const H = modo === 'h', lo = Math.min(H ? l.x : l.y, H ? o.x : o.y) - 20, hi = Math.max(H ? l.x : l.y, H ? o.x : o.y) + 20;
+      const cajas = [...nodos.keys()].map(id => rel(nodos.get(id)!, z)).filter(c => (H ? c.r > lo && c.l < hi : c.b > lo && c.t < hi));
+      const afuera = Math.max(...cajas.map(c => (H ? c.b : c.r))) + 22;
+      const v = cableVuelta(o, l, afuera, eje);
+      cable(de, a, v.d, claveArista(de, a), true, v.medio);
+      puntos.set(`s:${de}`, { p: o, c: cl(colorDe(de)), sale: true, t: tipoDe(de) });
+      puntos.set(`l:${a}:${de}`, { p: l, c: cl(colorDe(de)), sale: false, t: tipoDe(de) });
+    });
+    puntos.forEach(({ p, c, sale, t }) => {
       const i = document.createElement('i');
-      i.className = `me-pt ${c}${sale ? ' me-sale' : ''}`;
+      i.className = `me-pt ${c}${sale ? ' me-sale' : ''}${t === 'escalar' ? '' : ` me-pt-${t}`}`;
       i.style.left = `${p.x}px`; i.style.top = `${p.y}px`;
       capaPuertos.append(i);
     });

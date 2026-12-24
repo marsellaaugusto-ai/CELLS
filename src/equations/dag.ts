@@ -60,7 +60,7 @@ export interface Dag {
   /** Every arrow, from where a value is made to the formula that reads it (also when it reads it with an offset, T_{i-1}). */
   edges: [string, string][];
   /** Values of every formula with these data values (diagram names → value). */
-  recompute(params: Record<string, number>): { outputs: Record<string, number | null>; errors: Record<string, string> };
+  recompute(params: Record<string, number>): { outputs: Record<string, number | null>; errors: Record<string, string>; verdicts: Record<string, boolean> };
 }
 
 export interface Analytic {
@@ -515,13 +515,16 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     const out = evaluateWorkbook(mini).values;
     const outputs: Record<string, number | null> = {};
     const errors: Record<string, string> = {};
+    // A formula that answers VERDADERO or FALSO is a check: its card says if it holds.
+    const verdicts: Record<string, boolean> = {};
     for (const f of formulas) {
       const c = cells.get(f.cid)!;
       const v = out[c.sheetId]?.[c.key] ?? null;
       outputs[f.name] = typeof v === 'number' ? v : null;
+      if (typeof v === 'boolean') verdicts[f.name] = v;
       if (isError(v)) errors[f.name] = v.error;
     }
-    return { outputs, errors };
+    return { outputs, errors, verdicts };
   };
 
   const first = recompute(values);
@@ -547,6 +550,7 @@ export function buildDag(wb: Workbook, computed: Computed, rootOrRoots: DagCell 
     outputs: first.outputs,
     committed_outputs: first.outputs,
     output_errors: first.errors,
+    verdicts: first.verdicts,
     dragging: false,
     legend: true,
     theme: 'auto',

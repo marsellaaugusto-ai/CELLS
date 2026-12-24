@@ -4,12 +4,15 @@
 // used. The equations are written with KaTeX; each symbol carries its color and data-uso, so
 // the engine lights up every use of a symbol and shows numbers in place of symbols while a
 // number is dragged. Values come from Cells' engine (Dag.recompute).
+// A big range read whole is a vector or matrix pill (bars, or a small grid or heat map) with its
+// dimension on its cables; a formula that answers VERDADERO/FALSO says if it holds; inputs that
+// close a loop are dashed return cables.
 
 import '../vendor/motor-esquemas/esquema.css';
-import { crearEsquema, barraEsquema, type DefDato, type DefTarjeta, type Esquema, type Piel, type Modo, type Division } from '../vendor/motor-esquemas';
+import { crearEsquema, barraEsquema, pildoraMatriz, pildoraVector, type DefDato, type DefTarjeta, type Esquema, type Piel, type Modo, type Division } from '../vendor/motor-esquemas';
 import { loadKatex, texToHtml } from '../notation/katex';
 import type { Dag, DagCell } from './dag';
-import { motorModel, type MotorModel } from './motorModel';
+import { motorModel, sampleGrid, type MotorModel, type MotorObject } from './motorModel';
 import { diagramNumber } from './numbers';
 import { texToPlain } from './names';
 import { nextFrames } from './snapshot';
@@ -70,7 +73,11 @@ export interface MountOptions {
   onLook?(look: MotorLook): void;
   /** Draw the bar above the diagram (not when exporting). */
   bar?: boolean;
+  /** A cell's value in the sheet (to draw the ranges read whole). */
+  cellValue?(sheetId: string, key: string): unknown;
 }
+
+const VERDICT = { si: 'verifica', no: 'no verifica', nada: '' };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -85,11 +92,13 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
   const values = { ...(dag.state.values as Record<string, number>) };
   let outputs = { ...(dag.state.outputs as Record<string, number | null>) };
   let errors = { ...((dag.state.output_errors ?? {}) as Record<string, string>) };
+  let verdicts = { ...((dag.state.verdicts ?? {}) as Record<string, boolean>) };
   const digitsOf = new Map(model.datos.map((d) => [d.id, d.digits]));
 
   const shown = (id: string): string => {
     if (id in values) return diagramNumber(values[id], digitsOf.get(id) ?? 3);
     if (errors[id]) return errors[id];
+    if (id in verdicts) return verdicts[id] ? 'VERDADERO' : 'FALSO';
     const v = outputs[id];
     if (v !== null && v !== undefined && Number.isFinite(v)) return diagramNumber(v, 3);
     return opts.text?.(id) ?? '—';
@@ -137,6 +146,21 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
       };
     });
 
+    // The ranges read whole: a vector or a matrix pill, with their values in the sheet.
+    datos.push(...model.objects.map((o): DefDato => {
+      const read = (key: string) => {
+        const v = opts.cellValue?.(o.sheetId, key);
+        return typeof v === 'number' ? v : null;
+      };
+      const simbolo = `<span class="cm-ref">${esc(o.ref)}</span>`;
+      const formato = (x: number) => diagramNumber(x, 3);
+      const grid = gridOf(o, read);
+      const el = o.kind === 'vector'
+        ? pildoraVector({ simbolo, valores: grid.flat().map((x) => x ?? NaN), formato })
+        : pildoraMatriz({ simbolo, valores: sampleGrid(grid), formato });
+      return { id: o.id, el, color: color(o.id) ?? null, tipo: o.kind, dim: o.dim, ayuda: `${o.ref}: ${o.kind === 'vector' ? 'un rango' : 'una matriz'} de ${o.rows} × ${o.cols}, que se usa entero.` };
+    }));
+
     const tarjetas: DefTarjeta[] = model.cards.map((c) => {
       const ec = span('cm-ec', tex(`\\displaystyle ${sym(c.id)} = ${withSymbols(c.body)}`));
       const res = document.createElement('span');
@@ -147,12 +171,16 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
         const spark = span('cm-spark', '');
         spark.dataset.spark = c.id;
         res.append(spark);
+        if (c.id in verdicts) res.append(span('me-estado', ''));
       }
       return {
         id: c.id,
         titulo: c.title,
         codigo: c.code,
-        entradas: c.inputs.map((id) => ({ id, html: tex(model.symbols[id] ?? '?') })),
+        entradas: c.inputs.map((id) => {
+          const o = model.objects.find((x) => x.id === id);
+          return { id, html: o ? `<span class="cm-ref">${esc(o.ref)}</span>` : tex(model.symbols[id] ?? '?') };
+        }),
         ecuacion: ec,
         resultado: res,
         salida: tex(model.symbols[c.id] ?? '?'),
@@ -167,7 +195,8 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
       division: opts.look.division,
       clase: `cm-esquema${opts.dashes.some(Boolean) ? ' cm-dashes' : ''}`,
       alTocar: (id) => {
-        const cell = dag.formulaCell[id];
+        const o = model.objects.find((x) => x.id === id);
+        const cell = dag.formulaCell[id] ?? (o && { sheetId: o.sheetId, key: o.keys[0] });
         if (cell) opts.onSelect?.(cell);
       },
     });
@@ -176,6 +205,7 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
     model.cards.forEach((c) => {
       if (errors[c.id]) esq!.ponerEstado(c.id, 'no-verifica', { si: '', no: errors[c.id], nada: '' });
     });
+    paintVerdicts();
     if (opts.dashes.some(Boolean)) {
       const style = document.createElement('style');
       style.textContent = opts.dashes.map((d, i) => (d ? `.cm-dashes .me-cable.me-c${i} { stroke-dasharray: ${d}; }` : '')).join('\n');
@@ -197,11 +227,18 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
     const r = dag.recompute(values);
     outputs = r.outputs;
     errors = r.errors;
+    verdicts = r.verdicts;
+    paintVerdicts();
     box.querySelectorAll<HTMLElement>('[data-val]').forEach((b) => (b.textContent = shown(b.dataset.val!)));
     if (!esq) return;
     esq.revelar(end ? new Set() : esq.dependientes(id), shown);
     esq.redibujar();
   };
+
+  /** A check's card: verifica or no verifica, with the values it has now. */
+  function paintVerdicts() {
+    for (const [id, ok] of Object.entries(verdicts)) esq?.ponerEstado(id, ok ? 'verifica' : 'no-verifica', VERDICT);
+  }
 
   return {
     el: box,
@@ -214,4 +251,9 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
       box.remove();
     },
   };
+}
+
+/** A range's values, row by row (null: not a number). */
+function gridOf(o: MotorObject, read: (key: string) => number | null): (number | null)[][] {
+  return Array.from({ length: o.rows }, (_, i) => o.keys.slice(i * o.cols, (i + 1) * o.cols).map(read));
 }

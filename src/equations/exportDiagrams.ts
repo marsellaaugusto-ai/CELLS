@@ -131,7 +131,7 @@ export async function exportMany(
         const v = c ? evaluation.values[c.sheetId]?.[c.key] : null;
         return typeof v === 'string' ? v : null;
       };
-      const m = mountMotor(stage, dag, { look: readLook(), dashes: opts.dashes, text, bar: false });
+      const m = mountMotor(stage, dag, { look: readLook(), dashes: opts.dashes, text, bar: false, cellValue: (sheetId, key) => evaluation.values[sheetId]?.[key] });
       try {
         await m.ready;
         const d = describe(wb, evaluation, dag, cell);

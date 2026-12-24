@@ -172,3 +172,58 @@
 [data-uso].me-revelado { font: 500 .62em 'IBM Plex Mono', ui-monospace, monospace; color: var(--me-num); background: color-mix(in srgb, var(--me-num) 12%, transparent); padding: 0 2px; }
 .me-estado.me-nada { background: color-mix(in srgb, var(--me-tinta) 8%, transparent); color: var(--me-tenue); }
 .me-tarjeta.me-no-verifica .me-ec { background: color-mix(in srgb, var(--me-malf) 70%, transparent); }
+
+/* ---------- objetos algebraicos: puertos y cables según el tipo, cables de vuelta ---------- */
+.me-pt.me-pt-vector { width: 15px; height: 8px; margin: -4px 0 0 -7.5px; border-radius: 4px; transform: none; }
+.me-pt.me-pt-matriz { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 1px; transform: none; }
+.me-mv .me-pt.me-pt-vector { width: 8px; height: 15px; margin: -7.5px 0 0 -4px; }
+.me-cable.me-t-vector { stroke-width: 3; }
+.me-cable.me-t-matriz { stroke-width: 4.2; }
+.me-enfocado .me-cable.me-activo.me-t-vector { stroke-width: 3.6; }
+.me-enfocado .me-cable.me-activo.me-t-matriz { stroke-width: 4.8; }
+.me-cable.me-vuelta { stroke-dasharray: 5 5; stroke-width: 1.6; }
+.me-rotulo { font: 500 10.5px 'IBM Plex Mono', ui-monospace, monospace; fill: var(--me-c); paint-order: stroke; stroke: var(--me-lienzo); stroke-width: 3px; text-anchor: middle; }
+.me-enfocado .me-rotulo { opacity: .35; }
+
+/* ---------- píldoras de vector y de matriz ---------- */
+.me-obj { display: inline-flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.me-obj-cab { display: inline-flex; align-items: baseline; gap: 6px; }
+.me-obj-sim { font: italic 700 15px 'STIX Two Text', 'Times New Roman', serif; }
+.me-dim { font: 500 10.5px 'IBM Plex Mono', ui-monospace, monospace; color: var(--me-suave); }
+.me-barras { display: block; }
+.me-barras rect { fill: var(--me-c, var(--me-pg)); opacity: .8; }
+.me-barras line { stroke: var(--me-tenue); stroke-width: 1; }
+.me-grilla { border-collapse: separate; border-spacing: 2px; background: color-mix(in srgb, var(--me-tinta) 6%, transparent); border-radius: 5px; padding: 1px; }
+.me-grilla td { min-width: 30px; height: 17px; padding: 0 4px; text-align: right; font: 10.5px 'IBM Plex Mono', ui-monospace, monospace; color: var(--me-suave); background: var(--me-lienzo); border-radius: 2px; white-space: nowrap; }
+/* mapa de calor de un solo tono (el color de la variable): sin rojo ni azul */
+.me-grilla.me-calor td { min-width: 8px; width: 8px; height: 8px; padding: 0; background: color-mix(in srgb, var(--me-c, var(--me-num)) calc(var(--t) * 100%), var(--me-lienzo)); }
+.me-grilla td.me-g-yo { background: var(--me-num); color: var(--me-lienzo); font-weight: 600; }
+.me-grilla td.me-g-a { background: var(--me-p2); color: var(--me-lienzo); }
+.me-grilla td.me-g-b { background: var(--me-p0); color: var(--me-lienzo); }
+
+/* ---------- casos ---------- */
+.me-casos { display: inline-flex; align-items: stretch; gap: 6px; vertical-align: middle; }
+.me-llave { width: 8px; border: 1.6px solid currentColor; border-right: 0; border-radius: 8px 0 0 8px; }
+.me-ramas { display: inline-flex; flex-direction: column; gap: 2px; }
+.me-rama { display: inline-flex; gap: 14px; align-items: baseline; padding: 1px 6px; border-radius: 6px; opacity: .55; }
+.me-rama.me-activa { opacity: 1; background: color-mix(in srgb, var(--me-num) 14%, transparent); }
+.me-rama-c { font-size: .85em; color: var(--me-suave); }
+.me-cumple { margin-left: 5px; font: 600 11px 'IBM Plex Mono', ui-monospace, monospace; color: var(--me-ok); }
+.me-cumple.me-no { color: var(--me-tenue); }
+
+/* ---------- control ---------- */
+.me-control { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.me-que-hacer { flex-basis: 100%; font-size: 12px; color: var(--me-mal); }
+.me-que-hacer::before { content: 'Si no verifica: '; font-weight: 600; }
+
+/* ---------- tabla de búsqueda ---------- */
+.me-tabla { border-collapse: collapse; font: 11px 'IBM Plex Mono', ui-monospace, monospace; color: var(--me-suave); }
+.me-tabla caption { caption-side: bottom; font-size: 10px; color: var(--me-tenue); padding-top: 2px; text-align: left; }
+.me-tabla th, .me-tabla td { padding: 1px 6px; text-align: right; border-bottom: 1px solid var(--me-hilo); }
+.me-tabla th { font-weight: 600; color: var(--me-tinta); }
+.me-tabla .me-t-fila td { background: color-mix(in srgb, var(--me-p2) 14%, transparent); color: var(--me-tinta); }
+.me-tabla .me-t-col { background: color-mix(in srgb, var(--me-p0) 12%, transparent); }
+.me-tabla td.me-t-cruce { background: var(--me-num); color: var(--me-lienzo); font-weight: 600; }
+/* un dato que es un vector o una matriz: esquinas más chicas, para que la grilla no se corte */
+.me-dato:has(.me-obj) { border-radius: 12px; }
+.me-plano .me-dato:has(.me-obj) { border-radius: 0; }

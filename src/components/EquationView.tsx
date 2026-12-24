@@ -229,6 +229,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
       look,
       dashes,
       text,
+      cellValue: (sheetId, key) => evaluation.values[sheetId]?.[key],
       onSelect: (c) => onSelectRef.current(c),
       onLook: (q) => {
         saveLook(q);
@@ -255,7 +256,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
       const num = target.closest?.('.me-dato') as HTMLElement | null;
       const card = target.closest?.('.me-tarjeta[data-node]') as HTMLElement | null;
       const name = card?.dataset.node;
-      const pick = num ? { kind: 'chip' as const, name: num.dataset.id! } : name && dag.formulaCell[name] ? { kind: 'card' as const, name } : null;
+      const pick = num && dag.paramCell[num.dataset.id!] ? { kind: 'chip' as const, name: num.dataset.id! } : name && dag.formulaCell[name] ? { kind: 'card' as const, name } : null;
       if (!pick) return false;
       e.preventDefault();
       e.stopPropagation();
