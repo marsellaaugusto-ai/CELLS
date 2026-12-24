@@ -1,0 +1,149 @@
+/* Tipografía de ecuaciones armada por el motor. Todo se mide en em, así una expresión
+   se ve igual a cualquier tamaño. Los trazos SVG no se deforman al estirarse
+   (vector-effect: non-scaling-stroke) y su grosor sigue al tamaño de letra. */
+
+.mt {
+  --trazo: 0.06em;
+  font-family: var(--fuente-mat, 'STIX Two Math'), 'STIX Two Math', 'Noto Sans Math', serif;
+  font-size: var(--tam-ec, 22px);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  font-variant-numeric: lining-nums;
+  color: inherit;
+}
+.mt * { box-sizing: border-box; }
+.mt .m-fila, .mt .m-base, .mt .m-color, .mt .m-centro { display: inline-flex; align-items: center; }
+.mt .m-l, .mt .m-n, .mt .m-fn, .mt .m-etq, .mt .m-sim, .mt .m-txt, .mt .m-op, .mt .m-rel { white-space: pre; }
+.mt .m-op { margin: 0 0.222em; }
+.mt .m-op.m-unario { margin: 0 0.04em 0 0; }
+.mt .m-rel { margin: 0 0.278em; }
+.mt .m-coma { margin-right: 0.17em; }
+.mt .m-txt { margin: 0 0.2em; }
+.mt .m-fn + .m-delim { margin-left: 0.02em; }
+.mt .m-esp { display: inline-block; height: 1px; }
+.mt .m-prima { align-self: flex-start; margin-left: 0.04em; line-height: 1; }
+
+/* ---------- índices: dos lugares fijos (arriba y abajo) que se estiran con la base */
+.mt .m-ind { display: inline-flex; align-items: center; }
+.mt .m-scr {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  font-size: 0.7em;
+  line-height: 1.15;
+  margin-left: 0.06em;
+}
+.mt .m-scr .m-scr { font-size: 0.8em; }
+.mt .m-pre { margin: 0 0.06em 0 0; align-items: flex-end; }
+.mt .m-sup, .mt .m-sub { display: flex; align-items: center; min-height: 1.15em; }
+.mt .m-sup { margin-bottom: -0.3em; }
+
+/* ---------- fracciones */
+.mt .m-frac { display: inline-flex; flex-direction: column; align-items: center; margin: 0 0.1em; }
+.mt .m-frac .m-frac { font-size: 0.88em; }
+.mt .m-fn-num, .mt .m-fn-den { display: flex; justify-content: center; padding: 0 0.16em; }
+.mt .m-fbarra { align-self: stretch; border-top: var(--trazo) solid currentColor; margin: 0.1em 0; }
+.mt .m-binom .m-fbarra { border: 0; margin: 0.06em 0; }
+
+/* ---------- SVG estirables */
+.mt .m-trazo { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mt .m-trazo path, .mt .m-punta path, .mt .m-gancho path, .mt .m-diagonal path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--trazo);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- delimitadores: se estiran con el contenido */
+.mt .m-delim { display: inline-flex; align-items: stretch; }
+.mt .m-cuerpo { display: inline-flex; align-items: center; padding: 0.06em 0.04em; }
+.mt .m-d { position: relative; flex: none; min-height: 1.15em; }
+.mt .m-d-par { width: 0.36em; }
+.mt .m-d-cor, .mt .m-d-dcor { width: 0.3em; }
+.mt .m-d-lla { width: 0.42em; }
+.mt .m-d-bar { width: 0.24em; }
+.mt .m-d-dbar { width: 0.34em; }
+.mt .m-d-ang { width: 0.34em; }
+
+/* ---------- raíces */
+.mt .m-raiz { display: inline-flex; align-items: stretch; }
+.mt .m-radical { position: relative; width: 0.62em; flex: none; }
+.mt .m-radicando { display: inline-flex; align-items: center; border-top: var(--trazo) solid currentColor; padding: 0.14em 0.1em 0 0.04em; }
+.mt .m-indice { font-size: 0.55em; align-self: flex-start; margin: 0.3em -0.7em 0 0.1em; position: relative; z-index: 1; }
+
+/* ---------- operadores grandes */
+.mt .m-grande { display: inline-flex; align-items: center; margin: 0 0.12em; }
+.mt .m-debajo { flex-direction: column; }
+.mt .m-gop { font-size: 1.55em; line-height: 1.05; }
+.mt .m-integral { font-size: 1.9em; line-height: 1.15; }
+.mt .m-lim { font-size: 0.7em; line-height: 1.1; display: flex; justify-content: center; }
+.mt .m-costado .m-scr-int { align-self: stretch; margin-left: -0.1em; }
+.mt .m-costado .m-scr-int .m-sup { margin-bottom: 0; }
+
+/* ---------- matrices y casos */
+.mt .m-mat { display: inline-grid; gap: 0.3em 0.9em; padding: 0.1em 0.25em; align-items: center; }
+.mt .m-mat-chica { font-size: 0.7em; gap: 0.15em 0.5em; }
+.mt .m-celda { display: flex; align-items: center; }
+.mt .m-al-c { justify-content: center; }
+.mt .m-al-l { justify-content: flex-start; }
+.mt .m-al-r { justify-content: flex-end; }
+.mt .m-sep { border-left: var(--trazo) solid currentColor; padding-left: 0.45em; margin-left: -0.45em; align-self: stretch; }
+.mt .m-casos { display: inline-grid; grid-template-columns: auto auto; gap: 0.25em 1.1em; padding-left: 0.25em; align-items: center; }
+
+/* ---------- acentos */
+.mt .m-acento { display: inline-flex; flex-direction: column; align-items: stretch; }
+.mt .m-marca { display: flex; justify-content: center; align-items: flex-end; height: 0.32em; }
+/* sobre una letra itálica, la marca se corre hacia la derecha con la inclinación (sin cambiar medidas) */
+.mt .m-sesgo > .m-marca > * { transform: translateX(0.1em); }
+.mt .m-marca .m-fh { width: 100%; min-width: 0.55em; height: 0.3em; }
+.mt .m-marca .m-punta { width: 0.22em; height: 0.22em; margin-left: -0.2em; }
+.mt .m-sombrero { position: relative; width: 100%; min-width: 0.45em; height: 0.24em; }
+.mt .m-barra-ac { width: 100%; border-top: 0.05em solid currentColor; margin: 0 0.04em 0.06em; }
+.mt .m-puntos { font-size: 0.9em; line-height: 0.3em; height: 0.3em; }
+.mt .m-subr { border-top: 0.05em solid currentColor; margin-top: 0.06em; }
+.mt .m-llave-h { position: relative; width: 100%; height: 0.38em; }
+.mt .m-ac-llave-arriba > .m-chica, .mt .m-ac-llave-abajo > .m-chica { font-size: 0.7em; display: flex; justify-content: center; }
+
+/* ---------- apilar y flechas */
+.mt .m-apilar { display: inline-flex; flex-direction: column; align-items: center; }
+.mt .m-chica { font-size: 0.7em; line-height: 1.1; display: flex; justify-content: center; min-height: 0.1em; }
+.mt .m-fh { display: inline-flex; align-items: center; min-width: 1.5em; height: 0.5em; position: relative; }
+.mt .m-asta { flex: 1; border-top: var(--trazo) solid currentColor; }
+.mt .m-asta-doble { border-top: 0.2em double currentColor; }
+.mt .m-punta { width: 0.32em; height: 0.32em; flex: none; margin-left: -0.3em; overflow: visible; }
+.mt .m-punta.m-izq { transform: scaleX(-1); margin: 0 -0.3em 0 0; }
+.mt .m-tope { align-self: stretch; border-left: var(--trazo) solid currentColor; margin: 0.08em 0; }
+.mt .m-gancho { width: 0.3em; height: 0.36em; flex: none; margin-right: -0.04em; overflow: visible; }
+.mt .m-iso-marca { position: absolute; left: 0; right: 0; top: -0.55em; text-align: center; font-size: 0.8em; }
+.mt .m-horizontal { display: inline-flex; flex-direction: column; align-items: stretch; margin: 0 0.25em; vertical-align: middle; }
+.mt .m-fantasma { visibility: hidden; }
+.mt .m-horizontal > .m-chica { padding: 0 0.25em; }
+.mt .m-vertical { display: inline-flex; align-items: stretch; justify-content: center; }
+.mt .m-fv { display: inline-flex; flex-direction: column; align-items: center; min-height: 1.6em; width: 0.4em; }
+.mt .m-asta-v { flex: 1; border-left: var(--trazo) solid currentColor; }
+.mt .m-punta.m-aba { transform: rotate(90deg); margin: -0.3em 0 0 0; }
+.mt .m-punta.m-arr { transform: rotate(-90deg); margin: 0 0 -0.3em 0; }
+.mt .m-lado { font-size: 0.7em; display: flex; align-items: center; padding: 0 0.25em; flex: 1 1 0; }
+.mt .m-lado:first-child { justify-content: flex-end; }
+.mt .m-diag { display: inline-flex; }
+.mt .m-diagonal { width: 1.1em; height: 1.1em; overflow: visible; }
+.mt .m-diagrama { display: inline-grid; gap: 0.3em 0.35em; align-items: center; justify-items: center; }
+.mt .m-celda-flecha { align-self: stretch; justify-self: stretch; justify-content: center; }
+.mt .m-celda-flecha .m-horizontal { flex: 1; }
+
+/* ---------- colores de variables (nunca rojo ni azul) */
+.mt .c0 { color: var(--g0); }
+.mt .c1 { color: var(--g1); }
+.mt .c2 { color: var(--g2); }
+.mt .c3 { color: var(--g3); }
+.mt .c4 { color: var(--g4); }
+.mt .c5 { color: var(--g5); }
+/* casos (SI): la rama que vale se resalta y las otras quedan tenues (lo pone el esquema, ver evaluarCasos) */
+.m-casos .m-inactiva { opacity: 0.42; }
+.m-casos .m-activa.m-cond { text-decoration: underline 1.5px; text-underline-offset: 0.22em; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }

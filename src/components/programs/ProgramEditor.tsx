@@ -407,8 +407,6 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
                   <g key={w.id} className={`pg-wire${back ? ' pg-wire-back' : ''}${selected.wire === w.id ? ' pg-selected' : ''}`}>
                     <path d={d} className="pg-wire-hit" onPointerDown={(e) => { e.stopPropagation(); setSelected({ wire: w.id }); }} />
                     <path d={shown} className="pg-wire-line" style={style} markerEnd={c ? `url(#${colors.marker(c)})` : undefined} />
-                    {/* The light inside of the tube (R4 «Eslabones»: wires drawn as tubes, like the bands). */}
-                    <path d={shown} className="pg-wire-core" style={style?.strokeDasharray ? { strokeDasharray: style.strokeDasharray } : undefined} />
                   </g>
                 );
               })}

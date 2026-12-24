@@ -1,4 +1,4 @@
-import { useState, type PointerEvent as ReactPointerEvent, type ReactNode, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type CSSProperties } from 'react';
 import { Field } from '../canvas/Field';
 import { headPorts, portSpots, nodeWidth } from '../../programs/layout';
 import { formulasOf, formulaVars, variableProblem } from '../../programs/ports';
@@ -242,6 +242,7 @@ export function NodeCard(p: NodeViewProps) {
         ))}
       </div>
       <div className="pg-body">{body}</div>
+      <Joints />
       {problems.length > 0 && (
         <ul className="pg-problems">
           {problems.map((m) => (
@@ -250,6 +251,39 @@ export function NodeCard(p: NodeViewProps) {
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * The R4 look's joints: a line from each corner of the window (the formula) to the card's corner,
+ * stopping where the card's round corner begins. Measured, since the window's size follows its math.
+ */
+function Joints() {
+  const ref = useRef<SVGSVGElement>(null);
+  const [lines, setLines] = useState<[number, number, number, number][]>([]);
+  useEffect(() => {
+    const svg = ref.current, card = svg?.parentElement, win = card?.querySelector<HTMLElement>('.pg-body');
+    if (!svg || !card || !win) return;
+    const measure = () => {
+      const W = card.clientWidth, H = card.clientHeight;
+      const l = win.offsetLeft, t = win.offsetTop, r = l + win.offsetWidth, b = t + win.offsetHeight;
+      // The card's corners are rounded (20 px): the joint ends on the curve, not at the box's corner.
+      const k = 20 * (1 - Math.SQRT1_2) + 1.5;
+      const next: [number, number, number, number][] = [[l, t, k, k], [r, t, W - k, k], [l, b, k, H - k], [r, b, W - k, H - k]];
+      setLines((old) => (old.length && old.every((o, i) => o.every((v, j) => Math.abs(v - next[i][j]) < 0.5)) ? old : next));
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(card);
+    ro.observe(win);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <svg ref={ref} className="pg-joints" aria-hidden="true">
+      {lines.map(([x1, y1, x2, y2], i) => (
+        <line key={i} className="pg-joint" x1={x1} y1={y1} x2={x2} y2={y2} />
+      ))}
+    </svg>
   );
 }
 

@@ -1,0 +1,366 @@
+// Editor de nodos: un esquema que se arma escribiendo. Los nodos se agregan con el cuadro rápido
+// (doble clic en el fondo, la tecla N o el botón +), se editan y se borran con el clic derecho, y las
+// entradas se conectan solas por nombre o arrastrando un cable desde una salida hasta una tarjeta.
+// Cada cambio se calcula en vivo y se puede deshacer (Ctrl+Z) y rehacer (Ctrl+Y).
+
+import { normalizarConfig, type Configuracion } from '../config/configuracion';
+import { abrirMenu, type SeccionMenu } from '../menu/menu';
+import { crearEscena, type Escena, type OpcionesEscena } from '../tarjeta/escena';
+import { formatoDe } from '../tarjeta/tarjeta';
+import { dibujar as dibujarNotacion } from '../notacion/render';
+import { ErrorFormula, leerFormula, simbolo } from './formula';
+import { aEscena, leerCondicion, nuevoId, type MarcoEditor, type NodoEditor, type Programa, type Problema } from './programa';
+
+export interface OpcionesEditor extends Omit<OpcionesEscena, 'edicion'> {
+  /** se llama con cada cambio (para guardar el programa) */
+  alCambiar?: (p: Programa) => void;
+  /** el título del esquema: lo usan el PDF, la revisión y los lectores de pantalla; se conserva al editar */
+  titulo?: string;
+}
+
+export interface Editor {
+  raiz: HTMLElement;
+  programa(): Programa;
+  /** agrega un nodo escrito como texto («x = 3», «y = 2x + 1»); devuelve el error, si lo hay */
+  agregar(texto: string, extra?: Partial<NodoEditor>): string | null;
+  deshacer(): void;
+  rehacer(): void;
+  redibujar(): void;
+  escena(): Escena;
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, clase = '', ...hijos: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (clase) e.className = clase;
+  e.append(...hijos);
+  return e;
+}
+
+export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): Editor {
+  const { alCambiar, titulo, ...resto } = opciones;
+  let config: Configuracion = normalizarConfig(resto).config;
+  let programa: Programa = structuredClone(inicial);
+  const historia: string[] = [JSON.stringify(programa)];
+  let posicion = 0;
+  let escena: Escena;
+
+  const raiz = el('div', 'edt');
+  raiz.tabIndex = -1;
+  const barra = el('div', 'edt-barra');
+  barra.setAttribute('role', 'toolbar');
+  barra.setAttribute('aria-label', 'Editor de nodos');
+  const boton = (ic: SVGSVGElement, nombre: string, accion: () => void) => {
+    const b = el('button', 'edt-boton', ic);
+    b.type = 'button';
+    b.dataset.globo = nombre;
+    b.setAttribute('aria-label', nombre);
+    b.onclick = accion;
+    return b;
+  };
+  const icono2 = (d: string) => {
+    const s = document.createElementNS(SVG, 'svg');
+    s.setAttribute('viewBox', '0 0 16 16');
+    s.setAttribute('class', 'grf-icono');
+    const p = document.createElementNS(SVG, 'path');
+    p.setAttribute('d', d);
+    s.append(p);
+    return s;
+  };
+  const bMas = boton(icono2('M8 3v10M3 8h10'), 'Agregar un nodo (N)', () => abrirRapido());
+  const bDes = boton(icono2('M5.5 4 2.5 7l3 3M3 7h7a3.5 3.5 0 0 1 0 7H8'), 'Deshacer (Ctrl+Z)', () => deshacer());
+  const bReh = boton(icono2('M10.5 4l3 3-3 3M13 7H6a3.5 3.5 0 0 0 0 7h2'), 'Rehacer (Ctrl+Y)', () => rehacer());
+  barra.append(bMas, bDes, bReh);
+  const lugar = el('div', 'edt-esquema');
+  const avisos = el('ul', 'edt-problemas');
+  avisos.setAttribute('aria-live', 'polite');
+  const mensaje = el('p', 'edt-mensaje');
+  mensaje.setAttribute('aria-live', 'polite');
+  raiz.append(barra, lugar, mensaje, avisos);
+
+  // ---------------------------------------------------------------- cambios con historia
+  function cambiar(nuevo: Programa): string | null {
+    try {
+      aEscena(nuevo, config.notaciones, formatoDe(config.notaciones));
+    } catch (e) {
+      const m = e instanceof ErrorFormula ? e.message : 'no se pudo aplicar el cambio';
+      mensaje.textContent = `No se hizo el cambio: ${m}.`;
+      return m;
+    }
+    programa = nuevo;
+    historia.splice(posicion + 1);
+    historia.push(JSON.stringify(programa));
+    posicion = historia.length - 1;
+    mensaje.textContent = '';
+    dibujar();
+    alCambiar?.(programa);
+    return null;
+  }
+  const conNodo = (id: string, f: (n: NodoEditor) => NodoEditor | null) => {
+    let borrado = false;
+    const nodos = programa.nodos.flatMap((n) => {
+      if (n.id !== id) return [n];
+      const r = f({ ...n });
+      borrado = !r;
+      return r ? [r] : [];
+    });
+    const marcos = borrado ? (programa.marcos ?? []).map((m) => ({ ...m, nodos: m.nodos.filter((x) => x !== id) })).filter((m) => m.nodos.length) : programa.marcos;
+    return cambiar({ ...programa, nodos, marcos });
+  };
+  const conMarcos = (f: (ms: MarcoEditor[]) => MarcoEditor[]) => cambiar({ ...programa, marcos: f(structuredClone(programa.marcos ?? [])).filter((m) => m.nodos.length) });
+
+  function deshacer() {
+    if (posicion === 0) return;
+    posicion--;
+    programa = JSON.parse(historia[posicion]);
+    dibujar();
+    alCambiar?.(programa);
+  }
+  function rehacer() {
+    if (posicion >= historia.length - 1) return;
+    posicion++;
+    programa = JSON.parse(historia[posicion]);
+    dibujar();
+    alCambiar?.(programa);
+  }
+
+  function agregar(texto: string, extra: Partial<NodoEditor> = {}): string | null {
+    try {
+      leerFormula(texto);
+    } catch (e) {
+      const m = e instanceof Error ? e.message : 'no se pudo leer';
+      mensaje.textContent = `No se agregó: ${m}.`;
+      return m;
+    }
+    return cambiar({ ...programa, nodos: [...programa.nodos, { id: nuevoId(), texto, ...extra }] });
+  }
+
+  // ---------------------------------------------------------------- menús de cada nodo y del fondo
+  const nombreDe = (n: NodoEditor) => {
+    try {
+      return leerFormula(n.texto).nombre;
+    } catch {
+      return null;
+    }
+  };
+  function menuNodo(id: string): SeccionMenu[] {
+    const n = programa.nodos.find((x) => x.id === id);
+    if (!n) return [];
+    let l: ReturnType<typeof leerFormula> | null = null;
+    try {
+      l = leerFormula(n.texto);
+    } catch {
+      /* se puede corregir desde el campo */
+    }
+    const dato = l?.constante !== null && l?.constante !== undefined;
+    const items: SeccionMenu['items'] = [
+      { tipo: 'texto', etiqueta: dato ? 'Dato' : 'Fórmula', valor: n.texto, ayuda: dato ? 'x = 3' : 'y = 2·x + 1', alCambiar: (t) => conNodo(id, (m) => ({ ...m, texto: t })) },
+    ];
+    if (!dato) items.push({ tipo: 'texto', etiqueta: 'Título', valor: n.titulo ?? '', alCambiar: (t) => conNodo(id, (m) => ({ ...m, titulo: t || undefined })) });
+    items.push({ tipo: 'texto', etiqueta: 'Unidad', valor: n.unidad ?? '', ayuda: 'm, t/m, kN…', alCambiar: (t) => conNodo(id, (m) => ({ ...m, unidad: t || undefined })) });
+    const secciones: SeccionMenu[] = [{ titulo: 'Editar', items }];
+    // entradas: cada variable, conectada por nombre o a mano
+    if (l && !dato && l.variables.length) {
+      const otros = programa.nodos.filter((x) => x.id !== id).map((x) => [x.id, `${nombreDe(x) ?? '?'}  (${x.texto})`] as [string, string]);
+      secciones.push({ titulo: 'Entradas', items: l.variables.map((x) => ({
+        tipo: 'lista' as const, etiqueta: x, valor: n.vinculos?.[x] ?? '', opciones: [['', 'por nombre'] as [string, string], ...otros],
+        alCambiar: (de: string) => conNodo(id, (m) => {
+          const v = { ...(m.vinculos ?? {}) };
+          if (de) v[x] = de;
+          else delete v[x];
+          return { ...m, vinculos: Object.keys(v).length ? v : undefined };
+        }),
+      })) });
+    }
+    // marcos Iterar: meter o sacar la ecuación
+    if (l && !dato) {
+      const marcos = programa.marcos ?? [];
+      const suyo = marcos.find((m) => m.nodos.includes(id));
+      const items: SeccionMenu['items'] = suyo
+        ? [{ tipo: 'accion', etiqueta: suyo.titulo ? `Sacar del marco «${suyo.titulo}»` : 'Sacar del marco', accion: () => conMarcos((ms) => ms.map((m) => ({ ...m, nodos: m.nodos.filter((x) => x !== id) }))) }]
+        : [
+            { tipo: 'accion', etiqueta: 'Meter en un marco Iterar nuevo', accion: () => conMarcos((ms) => [...ms, { id: nuevoId(), nodos: [id], tolerancia: 1e-9, maximo: 100 }]) },
+            ...marcos.map((m) => ({ tipo: 'accion' as const, etiqueta: m.titulo ? `Meter en el marco «${m.titulo}»` : `Meter en el marco de ${m.nodos.map((x) => nombreDe(programa.nodos.find((n) => n.id === x)!) ?? '?').join(', ')}`, accion: () => conMarcos((ms) => ms.map((x) => (x.id === m.id ? { ...x, nodos: [...x.nodos, id] } : x))) })),
+          ];
+      items.push({ tipo: 'nota', texto: 'Adentro de un marco, una ecuación que vuelve a calcular una variable de afuera (x = (x + a/x)/2, con x = 1 afuera) es un estado: se repite vuelta tras vuelta.' });
+      secciones.push({ titulo: 'Iterar', items });
+    }
+    secciones.push({ items: [{ tipo: 'accion', etiqueta: 'Borrar este nodo', accion: () => conNodo(id, () => null) }] });
+    return secciones;
+  }
+  function menuMarco(id: string): SeccionMenu[] {
+    const m = (programa.marcos ?? []).find((x) => x.id === id);
+    if (!m) return [];
+    const con = (f: (x: MarcoEditor) => MarcoEditor) => conMarcos((ms) => ms.map((x) => (x.id === id ? f(x) : x)));
+    return [{ titulo: 'Editar el marco', items: [
+      { tipo: 'texto', etiqueta: 'Título', valor: m.titulo ?? '', alCambiar: (t) => con((x) => ({ ...x, titulo: t || undefined })) },
+      { tipo: 'texto', etiqueta: 'Hasta que', valor: m.condicion ?? '', ayuda: 'n = 1   ·   abs(x − 2) < 0,001', alCambiar: (t) => {
+        if (t.trim()) {
+          try {
+            leerCondicion(t);
+          } catch (e) {
+            mensaje.textContent = `No se cambió la condición: ${e instanceof Error ? e.message : 'no se entiende'}.`;
+            return;
+          }
+        }
+        con((x) => ({ ...x, condicion: t.trim() || undefined }));
+      } },
+      { tipo: 'numero', etiqueta: 'Tolerancia', valor: m.tolerancia ?? null, min: 0, vacio: 'no mirar', alCambiar: (z) => con((x) => ({ ...x, tolerancia: z })) },
+      { tipo: 'numero', etiqueta: 'Máximo de vueltas', valor: m.maximo ?? 100, min: 1, max: 1000, paso: 1, alCambiar: (z) => con((x) => ({ ...x, maximo: z ?? 100 })) },
+      { tipo: 'accion', etiqueta: 'Deshacer el marco (dejar sus ecuaciones afuera)', accion: () => conMarcos((ms) => ms.filter((x) => x.id !== id)) },
+    ] }];
+  }
+  function menuFondo(x: number, y: number): SeccionMenu[] {
+    return [{ titulo: 'Editor', items: [
+      { tipo: 'accion', etiqueta: 'Agregar un nodo aquí…', accion: () => abrirRapido(x, y) },
+      { tipo: 'accion', etiqueta: 'Deshacer', accion: deshacer },
+      { tipo: 'accion', etiqueta: 'Rehacer', accion: rehacer },
+    ] }];
+  }
+
+  // ---------------------------------------------------------------- cuadro rápido
+  function abrirRapido(x?: number, y?: number) {
+    raiz.querySelector('.edt-rapido')?.remove();
+    const caja = el('form', 'edt-rapido');
+    const campo = el('input');
+    campo.type = 'text';
+    campo.placeholder = 'x = 3   ·   y = 2x + 1   ·   f = q_v·H^4/(8·E·ΣJ)';
+    campo.setAttribute('aria-label', 'Nuevo nodo: un dato (x = 3) o una ecuación (y = 2x + 1)');
+    const ayuda = el('p', 'edt-ayuda', 'Enter agrega; Escape cierra. Las variables se conectan solas con el nodo que se llama igual.');
+    caja.append(campo, ayuda);
+    const R = raiz.getBoundingClientRect();
+    if (x !== undefined && y !== undefined) {
+      caja.style.left = `${Math.max(8, Math.min(x - R.left, R.width - 380))}px`;
+      caja.style.top = `${Math.max(48, y - R.top)}px`;
+    }
+    caja.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!campo.value.trim()) return;
+      const error = agregar(campo.value.trim());
+      if (error) ayuda.textContent = `No se agregó: ${error}.`;
+      else caja.remove();
+    });
+    campo.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        caja.remove();
+        raiz.focus();
+      }
+    });
+    raiz.append(caja);
+    campo.focus();
+  }
+
+  // ---------------------------------------------------------------- arrastrar un cable para conectar
+  function conectar(desde: string, haciaTarjeta: string, x: number, y: number) {
+    const destino = programa.nodos.find((n) => n.id === haciaTarjeta);
+    const origen = programa.nodos.find((n) => n.id === desde);
+    if (!destino || !origen || desde === haciaTarjeta) return;
+    let vars: string[] = [];
+    try {
+      vars = leerFormula(destino.texto).variables;
+    } catch {
+      return;
+    }
+    const nombre = nombreDe(origen);
+    const elegir = (variable: string) => conNodo(haciaTarjeta, (m) => ({ ...m, vinculos: { ...(m.vinculos ?? {}), [variable]: desde } }));
+    if (nombre && vars.includes(nombre)) return elegir(nombre);
+    if (vars.length === 1) return elegir(vars[0]);
+    if (!vars.length) {
+      mensaje.textContent = 'Esa tarjeta no tiene variables para conectar.';
+      return;
+    }
+    // varias variables: se elige cuál
+    abrirMenu(x, y, 'Conectar a…', [{ items: vars.map((v) => ({ tipo: 'accion' as const, etiqueta: '', antes: dibujarNotacion(simbolo(v), config.notaciones), accion: () => elegir(v) })) }], escena.raiz);
+  }
+  let arrastre: { desde: string; linea: SVGLineElement; capa: SVGSVGElement } | null = null;
+  raiz.addEventListener('pointerdown', (e) => {
+    const pt = (e.target as Element).closest?.('.pt.sale') as SVGElement | null;
+    if (!pt || !pt.dataset.nodo) return;
+    e.preventDefault();
+    const capa = document.createElementNS(SVG, 'svg');
+    capa.setAttribute('class', 'edt-arrastre');
+    const linea = document.createElementNS(SVG, 'line');
+    const b = pt.getBoundingClientRect();
+    const R = raiz.getBoundingClientRect();
+    const [x0, y0] = [(b.left + b.right) / 2 - R.left, (b.top + b.bottom) / 2 - R.top];
+    for (const [k, v] of Object.entries({ x1: x0, y1: y0, x2: x0, y2: y0 })) linea.setAttribute(k, String(v));
+    linea.setAttribute('stroke', pt.getAttribute('stroke') ?? 'currentColor');
+    capa.append(linea);
+    raiz.append(capa);
+    arrastre = { desde: pt.dataset.nodo, linea, capa };
+    raiz.setPointerCapture(e.pointerId);
+  });
+  raiz.addEventListener('pointermove', (e) => {
+    if (!arrastre) return;
+    const R = raiz.getBoundingClientRect();
+    arrastre.linea.setAttribute('x2', String(e.clientX - R.left));
+    arrastre.linea.setAttribute('y2', String(e.clientY - R.top));
+  });
+  raiz.addEventListener('pointerup', (e) => {
+    if (!arrastre) return;
+    const a = arrastre;
+    arrastre = null;
+    a.capa.remove();
+    const debajo = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('.tj');
+    if (debajo?.dataset.n) conectar(a.desde, debajo.dataset.n, e.clientX, e.clientY);
+  });
+
+  // ---------------------------------------------------------------- teclado y doble clic
+  raiz.addEventListener('keydown', (e) => {
+    const enCampo = (e.target as HTMLElement).closest('input, textarea, select');
+    if (enCampo) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) rehacer();
+      else deshacer();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      rehacer();
+    } else if (e.key === 'n' || e.key === 'N') {
+      e.preventDefault();
+      abrirRapido();
+    } else if (e.key === 'Delete') {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('.tj, .dato')?.dataset;
+      const nodo = id?.n ?? id?.out;
+      if (nodo) conNodo(nodo, () => null);
+    }
+  });
+  raiz.addEventListener('dblclick', (e) => {
+    if ((e.target as HTMLElement).closest('.tj, .dato, .grf-marco, .mrc, input, button')) return;
+    abrirRapido(e.clientX, e.clientY);
+  });
+
+  // ---------------------------------------------------------------- dibujo
+  function dibujar() {
+    const r = aEscena(programa, config.notaciones, formatoDe(config.notaciones));
+    escena = crearEscena(r.escena, {
+      ...config,
+      edicion: { menuNodo, menuFondo, menuMarco },
+      alCambiarConfig: (c) => (config = c),
+    });
+    // cada cambio arma el esquema de nuevo: conserva su título
+    if (titulo) escena.raiz.dataset.titulo = titulo;
+    lugar.replaceChildren(escena.raiz);
+    mostrarProblemas(r.problemas);
+    bDes.disabled = posicion === 0;
+    bReh.disabled = posicion >= historia.length - 1;
+    if (raiz.isConnected) requestAnimationFrame(() => escena.redibujar());
+  }
+  function mostrarProblemas(ps: Problema[]) {
+    avisos.replaceChildren(...ps.map((p) => el('li', '', p.texto)));
+    ps.forEach((p) => escena.raiz.querySelector(`[data-n="${p.nodo}"], [data-out="${p.nodo}"]`)?.classList.add('con-problema'));
+    if (!programa.nodos.length) avisos.append(el('li', 'edt-vacio', 'Doble clic en el fondo (o la tecla N) para agregar el primer nodo: un dato como «x = 3» o una ecuación como «y = 2x + 1».'));
+  }
+  dibujar();
+
+  return {
+    raiz,
+    programa: () => programa,
+    agregar,
+    deshacer,
+    rehacer,
+    redibujar: () => escena.redibujar(),
+    escena: () => escena,
+  };
+}

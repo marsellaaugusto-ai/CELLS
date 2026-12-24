@@ -56,6 +56,7 @@ import type { Level as EqLevel } from './equations/levels';
 const PrintDialog = lazy(() => import('./components/print/PrintDialog').then((m) => ({ default: m.PrintDialog })));
 const ProgramEditor = lazy(() => import('./components/programs/ProgramEditor').then((m) => ({ default: m.ProgramEditor })));
 const EquationView = lazy(() => import('./components/EquationView').then((m) => ({ default: m.EquationView })));
+const MotorView = lazy(() => import('./components/MotorView').then((m) => ({ default: m.MotorView })));
 const LevelView = lazy(() => import('./components/LevelView').then((m) => ({ default: m.LevelView })));
 import { auditWorkbook, sortFindings, type Finding } from './equations/audit';
 import { auditData } from './review/auditData';
@@ -444,6 +445,17 @@ export default function App() {
     writePref('cells:eqPlot', v);
   };
   // Small charts in the diagram: in every formula and number, or only the ones chosen with a right click.
+  // The new Esquema, drawn by motor-esquemas' main, in R2 or R3 (kept in this browser).
+  const [eqMotor, setEqMotorState] = useState(() => readPref('cells:eqMotor', false));
+  const setEqMotor = (v: boolean) => {
+    setEqMotorState(v);
+    writePref('cells:eqMotor', v);
+  };
+  const [eqPiel, setEqPielState] = useState<'r2' | 'r3'>(() => (readPref<string>('cells:eqPiel', 'r3') === 'r2' ? 'r2' : 'r3'));
+  const setEqPiel = useCallback((v: 'r2' | 'r3') => {
+    setEqPielState(v);
+    writePref('cells:eqPiel', v);
+  }, []);
   const [eqSparksAll, setEqSparksAllState] = useState(() => readPref('cells:eqSparksAll', false));
   const setEqSparksAll = (v: boolean) => {
     setEqSparksAllState(v);
@@ -1337,7 +1349,32 @@ export default function App() {
                 if (z) setEqZoom(clampZoom(z, EQ_ZOOM.min, EQ_ZOOM.max));
               }}
             />
+            {eqMotor && eqLevel === 'celda' && (
+              <span className="eq-piel" role="group" aria-label="Piel del esquema">
+                {(['r2', 'r3'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className="pill"
+                    aria-pressed={eqPiel === p}
+                    title={p === 'r2' ? 'R2 «Plano técnico»: tarjetas de líneas finas y cables rectos.' : 'R3 «Circuito»: tarjetas con bandas de color y cables curvos.'}
+                    onClick={() => setEqPiel(p)}
+                  >
+                    {p.toUpperCase()}
+                  </button>
+                ))}
+              </span>
+            )}
             <StripMore narrow={eqNarrow} label="del esquema">
+            <button
+              type="button"
+              className="pill"
+              aria-pressed={eqMotor}
+              title="Dibuja el esquema con la versión nueva del motor de esquemas (pieles R2 y R3, notación propia, proceso de cálculo, panel «Personalizar»). Apagado: el esquema de siempre."
+              onClick={() => setEqMotor(!eqMotor)}
+            >
+              Esquema nuevo
+            </button>
             <button
               type="button"
               className="pill"
@@ -1433,6 +1470,19 @@ export default function App() {
                 if (t.level === 'celda') goTo(t.sheetId, t.key);
                 setEqLevel(t.level);
               }}
+            />
+          ) : eqMotor ? (
+            <MotorView
+              wb={wb}
+              evaluation={evaluation}
+              root={eqFixedCell ?? { sheetId: sheet.id, key: activeKey }}
+              roots={eqFixedCell ? undefined : eqRoots}
+              depth={eqDepth}
+              theme={theme}
+              findings={findings}
+              onSelect={(cell) => goTo(cell.sheetId, cell.key)}
+              piel={eqPiel}
+              onPiel={setEqPiel}
             />
           ) : (
           <EquationView
