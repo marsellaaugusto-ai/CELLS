@@ -265,3 +265,55 @@
   scrollbar-color: color-mix(in srgb, var(--muted) 70%, transparent) color-mix(in srgb, var(--line) 45%, transparent);
 }
 .pg-canvas:hover, .display.equation:hover { scrollbar-color: var(--muted) color-mix(in srgb, var(--line) 45%, transparent); }
+
+/* ---------- v4.37: the program's nodes in the R4 «Eslabones» look (motor-esquemas'
+   esquemas-en-dos-modos, R4). A card is four rounded bands linked at the corners around its
+   formula: the title on top, a band down each side that carries the ports, and one at the
+   bottom; Entrada, Valor and Salida are pills with an ink outline, as the data are there; the
+   wires are tubes. Only drawn: every band sits on the card's edges, so ports and wires don't
+   move. ---------- */
+.pg-canvas {
+  --pg-ink: color-mix(in srgb, var(--text) 62%, transparent);
+  --pg-k: 8px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--text) 20%, transparent) 1px, transparent 1.3px) 0 0 / 22px 22px;
+}
+.pg-node:not(.pg-chip) {
+  --pg-band: color-mix(in srgb, var(--pg-c, var(--mode)) 12%, var(--card));
+  /* Its own stacking: the bands go under its card, not under the frame or the other nodes. */
+  isolation: isolate;
+  background: var(--card); border: 1.5px solid var(--pg-ink); border-radius: 3px; box-shadow: none;
+}
+.pg-node-stop:not(.pg-chip) { --pg-c: var(--bad); }
+/* The side bands, under the card (the card covers their inner half), and the bottom band over it. */
+.pg-node:not(.pg-chip) > .pg-ports::before,
+.pg-node:not(.pg-chip) > .pg-ports::after,
+.pg-node:not(.pg-chip)::after {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  border: 1.5px solid var(--pg-ink); border-radius: 999px; background: var(--pg-band);
+}
+.pg-node:not(.pg-chip) > .pg-ports::before,
+.pg-node:not(.pg-chip) > .pg-ports::after { top: calc(var(--pg-k) * -0.5); bottom: calc(var(--pg-k) * -0.5); width: calc(var(--pg-k) * 2); }
+.pg-node:not(.pg-chip) > .pg-ports::before { left: calc(var(--pg-k) * -1); }
+.pg-node:not(.pg-chip) > .pg-ports::after { right: calc(var(--pg-k) * -1); }
+.pg-node:not(.pg-chip)::after { z-index: 0; left: calc(var(--pg-k) * -0.5); right: calc(var(--pg-k) * -0.5); bottom: calc(var(--pg-k) * -0.5); height: calc(var(--pg-k) * 1.6); }
+/* The title band: over the side bands, a little wider than the card. */
+.pg-node:not(.pg-chip) > .pg-head {
+  position: relative; z-index: 1; margin: -2px calc(var(--pg-k) * -0.5) 0; height: 30px;
+  border: 1.5px solid var(--pg-ink); border-radius: 999px; background: var(--pg-band); padding: 0 8px 0 14px;
+}
+.pg-node:not(.pg-chip) > .pg-body { position: relative; z-index: 1; padding-bottom: calc(var(--pg-k) * 1.6); }
+.pg-node:not(.pg-chip) .pg-kind { color: var(--text); }
+.pg-node-stop:not(.pg-chip) .pg-kind { color: var(--bad); }
+.pg-node:not(.pg-chip).pg-selected { outline: 2px solid var(--accent); outline-offset: calc(var(--pg-k) + 2px); }
+/* The pills: Entrada, Valor and Salida. */
+.pg-node.pg-chip, .pg-node.pg-chip.pg-node-input, .pg-node.pg-chip.pg-node-output {
+  border: 1.5px solid var(--pg-ink); box-shadow: none; background: var(--card);
+}
+.pg-node.pg-chip.pg-node-input { background: color-mix(in srgb, var(--tint-blue, #4b9ff0) 9%, var(--card)); }
+.pg-node.pg-chip.pg-node-output { background: color-mix(in srgb, var(--ok) 9%, var(--card)); }
+/* Ports: on the middle line of the side bands, with a light ring so they read on them. */
+.pg-dot { box-shadow: 0 0 0 1.5px var(--card); }
+/* Tubes: a wide colored stroke with a light line inside. */
+.pg-wire-line { stroke-width: 4.4; stroke-linecap: round; }
+.pg-wire-core { fill: none; stroke: var(--card); stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
+.pg-wire.pg-selected .pg-wire-line { stroke-width: 5.5; }

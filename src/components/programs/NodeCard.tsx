@@ -1,4 +1,4 @@
-import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useState, type PointerEvent as ReactPointerEvent, type ReactNode, type CSSProperties } from 'react';
 import { Field } from '../canvas/Field';
 import { headPorts, portSpots, nodeWidth } from '../../programs/layout';
 import { formulasOf, formulaVars, variableProblem } from '../../programs/ports';
@@ -209,7 +209,7 @@ export function NodeCard(p: NodeViewProps) {
   return (
     <div
       className={`pg-node pg-node-${n.kind}${p.selected ? ' pg-selected' : ''}`}
-      style={{ left: p.at.x, top: p.at.y, width: nodeWidth(n) }}
+      style={{ left: p.at.x, top: p.at.y, width: nodeWidth(n), ...(p.tint ? { '--pg-c': p.tint } : {}) } as CSSProperties}
       onPointerDown={(e) => {
         e.stopPropagation();
         p.select();
