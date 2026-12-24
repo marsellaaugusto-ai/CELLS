@@ -2,25 +2,38 @@
 
 /* Panel heads: a soft tint of the panel's color; the number and the title carry the full color. */
 .mode-head {
-  background: color-mix(in srgb, var(--mode-strong) 26%, var(--card));
+  --head-bg: color-mix(in srgb, var(--mode-strong) 26%, var(--card));
+  background: var(--head-bg);
   color: var(--mode);
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--mode-strong) 70%, transparent);
 }
 .mode-head .num { background: var(--mode-strong); color: #fff; }
 .mode-head h1 { color: var(--mode); }
 .mode-head .mode-collapse { background: transparent; color: var(--mode); }
 .mode-head .mode-collapse:hover { background: color-mix(in srgb, var(--mode-strong) 30%, transparent); }
-:root[data-theme='light'] .mode-head { background: var(--mode-tint); }
+:root[data-theme='light'] .mode-head { --head-bg: var(--mode-tint); }
 /* The right panel: each tab its own color (the same as its icon on the rail). */
 .mode-head.dock-head {
   --dock-ink: var(--dock-c, #e9b326);
-  background: color-mix(in srgb, var(--dock-ink) 20%, var(--card));
+  --head-bg: color-mix(in srgb, var(--dock-ink) 20%, var(--card));
   color: var(--dock-ink);
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--dock-ink) 70%, transparent);
 }
 .mode-head.dock-head h1, .mode-head.dock-head .mode-collapse { color: var(--dock-ink); }
 .mode-head.dock-head .mode-collapse:hover { background: color-mix(in srgb, var(--dock-ink) 25%, transparent); }
-:root[data-theme='light'] .mode-head.dock-head { --dock-ink: color-mix(in srgb, var(--dock-c, #e9b326) 62%, #000); background: color-mix(in srgb, var(--dock-c, #e9b326) 16%, #fff); }
+:root[data-theme='light'] .mode-head.dock-head { --dock-ink: color-mix(in srgb, var(--dock-c, #e9b326) 62%, #000); --head-bg: color-mix(in srgb, var(--dock-c, #e9b326) 16%, #fff); }
+
+/* v4.35: the panel's head stays on top while the panel scrolls. Its color is drawn by ::after
+   (rounded) over ::before, a square of the page's color that fades out below it: what scrolls
+   under the head doesn't peek out at its round corners, and isn't cut in the middle of a line. */
+.panel > .mode-head { background: none; box-shadow: none; }
+.panel > .mode-head::before, .panel > .mode-head::after { content: ''; position: absolute; pointer-events: none; }
+.panel > .mode-head::before {
+  z-index: -2; left: -2px; right: -2px; top: -8px; bottom: -14px;
+  background: linear-gradient(var(--bg) calc(100% - 14px), transparent);
+}
+.panel > .mode-head::after {
+  z-index: -1; inset: 0; border-radius: inherit; background: var(--head-bg);
+  box-shadow: 0 4px 10px -6px rgba(0, 0, 0, 0.35);
+}
 
 /* The bar on top: the two chips alike (same letter, border and height); the short date. */
 .app-head .head-chip {
@@ -206,3 +219,23 @@
 .glossary-sheet td { border-bottom: 1px solid #d5dbe1; padding: 5px 6px; vertical-align: middle; }
 .glossary-sheet td:nth-child(3), .glossary-sheet td:nth-child(4) { font-family: var(--mono, monospace); white-space: nowrap; }
 .glossary-sheet small { color: #8a949e; margin-left: 4px; }
+
+/* v4.35, phone: the book's name gets the room (the Exacto chip keeps only ⅓, its name stays for
+   screen readers), the right panel's tools come right under the left ones and not at the page's
+   foot, and a rail that scrolls sideways fades at its end so it shows that more icons follow. */
+@media (max-width: 560px) {
+  .app-head .app-head-file { flex: 1 1 auto; max-width: none; }
+  .exact-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 900px) {
+  .right-rail { order: 1; }
+  .rail:not(.right-rail) { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+}
+
+/* v4.35, the right panel's cards look like the left panel's sections: the title on the card's
+   own color over a thin line (no grey strip), and × the same size and shape as its buttons. */
+.right-panel .cv-head { background: transparent; box-shadow: inset 0 -1px 0 var(--line); }
+.cv-head .icon-btn { min-width: 24px; min-height: 24px; width: 24px; height: 24px; padding: 0; border-radius: 999px; border: 1px solid var(--line); line-height: 1; }
+/* «Nueva hoja»: a dashed outline, so it reads as a button to add one and not as a blank tab. */
+.tab[aria-label='Nueva hoja'] { background: transparent; box-shadow: none; border: 1px dashed var(--line); color: var(--muted); }
+.tab[aria-label='Nueva hoja']:hover { color: var(--text); border-color: var(--muted); background: var(--hover); }

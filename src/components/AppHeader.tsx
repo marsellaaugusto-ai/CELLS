@@ -77,7 +77,7 @@ export function AppHeader({ fileName, onRename, scale, exact }: {
           onClick={exact.toggle}
         >
           {/* A switch, not a value: the same words on and off, the border says which. */}
-          <span aria-hidden="true">⅓</span> Exacto{exact.on ? ' ✓' : ''}
+          <span aria-hidden="true">⅓</span> <span className="exact-word">Exacto</span>{exact.on ? ' ✓' : ''}
         </button>
       )}
       <AppScale {...scale} />
