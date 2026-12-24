@@ -507,10 +507,13 @@ body.painting .grid, body.painting .cell { cursor: copy; }
 .find-flag { display: inline-flex; align-items: center; gap: 4px; }
 
 /* ---------- equation panel ---------- */
-.display.equation { flex: 1.2; min-height: 260px; overflow-y: auto; }
+.display.equation { flex: 1.2; min-height: 260px; overflow: auto; }
 .display.equation > * { flex-shrink: 0; }
-.display.equation > .display-strip { position: sticky; top: 0; z-index: 4; }
-.equation-dag { overflow-x: auto; padding: 8px 12px; }
+/* One scroller for the diagram, both ways: what isn't the diagram stays in view when it scrolls
+   sideways (the strip stays on top too). */
+.display.equation > :not(.dag-zoom) { position: sticky; left: 0; }
+.display.equation > .display-strip { position: sticky; top: 0; left: 0; z-index: 4; }
+.equation-dag { width: max-content; padding: 8px 12px; }
 .findings { max-height: 420px; overflow-y: auto; }
 .finding {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
@@ -653,7 +656,7 @@ body.resizing iframe { pointer-events: none; }
 .zoom button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .zoom button:disabled { opacity: 0.4; cursor: default; }
 .zoom .zoom-pct { min-width: 52px; font-variant-numeric: tabular-nums; }
-.dag-zoom { position: relative; overflow: hidden; }
+.dag-zoom { position: relative; overflow: hidden; min-width: 100%; }
 @media (max-width: 900px) {
   .panel-resizer, .split-resizer, .panel-reopen { display: none; }
   .panel { flex-basis: 100%; }
@@ -2108,15 +2111,15 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
    buttons and menus. It's apart from the app's size (zoom), which scales everything alike. */
 :root {
   --d-fs: 12px; --d-fs-s: 11.5px; --d-fs-h: 13px; --d-btn: 24px; --d-px: 8px; --d-field: 26px;
-  --d-pad: 8px 10px; --d-gap: 6px; --d-panel-gap: 6px; --d-menu-py: 3px;
+  --d-pad: 8px 10px; --d-pad-x: 10px; --d-gap: 6px; --d-panel-gap: 6px; --d-menu-py: 3px;
 }
 :root[data-density='comoda'] {
   --d-fs: 13px; --d-fs-s: 12px; --d-fs-h: 14px; --d-btn: 30px; --d-px: 12px; --d-field: 34px;
-  --d-pad: 12px 14px; --d-gap: 10px; --d-panel-gap: 8px; --d-menu-py: 6px;
+  --d-pad: 12px 14px; --d-pad-x: 14px; --d-gap: 10px; --d-panel-gap: 8px; --d-menu-py: 6px;
 }
 :root[data-density='densa'] {
   --d-fs: 11px; --d-fs-s: 11px; --d-fs-h: 12px; --d-btn: 20px; --d-px: 6px; --d-field: 22px;
-  --d-pad: 5px 8px; --d-gap: 4px; --d-panel-gap: 4px; --d-menu-py: 2px;
+  --d-pad: 5px 8px; --d-pad-x: 8px; --d-gap: 4px; --d-panel-gap: 4px; --d-menu-py: 2px;
 }
 body { font-size: var(--d-fs); }
 .card { padding: var(--d-pad); gap: var(--d-gap); border-radius: 10px; }
@@ -2133,6 +2136,8 @@ body { font-size: var(--d-fs); }
 .mode-head { padding: 6px 10px; border-radius: 10px; }
 .mode-head h1 { font-size: 16px; }
 .mode-about { font-size: var(--d-fs-s); }
+/* The panel's description starts where the text inside its sections does. */
+.panel > .mode-about { margin-left: var(--d-pad-x); margin-right: var(--d-pad-x); }
 
 /* The bar on top, from side to side, over the rails and the panels. */
 .app { flex-direction: column; gap: 6px; padding: 6px; }
@@ -2182,7 +2187,12 @@ body { font-size: var(--d-fs); }
 .card:hover .card-pin, .card-pin:focus-visible, .card-pin[aria-pressed='true'] { opacity: 1; }
 .card-pin[aria-pressed='true'] { color: var(--mode); }
 .card-pin:hover { background: var(--hover); color: var(--text); }
-@media (hover: none) { .card-pin { opacity: 0.6; } }
+/* On a touch screen (no hover to reveal it): only on the open section, or a pinned one, and big
+   enough for a finger; on the folded ones it would be a row of faint dots. */
+@media (hover: none) {
+  .card-pin { opacity: 0.85; width: 32px; height: 32px; margin: -6px -6px -6px 0; }
+  .card.folded .card-pin:not([aria-pressed='true']) { display: none; }
+}
 
 /* Menus drawn over everything follow the app's size (they used to stay at 100 %). */
 .ctx-menu { zoom: var(--ui-scale, 1); min-width: 180px; padding: 3px; border-radius: 8px; }

@@ -106,14 +106,18 @@ export function FinancePlot({ kind, data, width: W, height: H, fmt }: Props) {
         </defs>
         <line x1={M.left - 8} x2={M.left + iw + 8} y1={axis} y2={axis} className="plot-zero" strokeWidth={1.5} />
         {flows.map((f, i) => {
-          const up = f.value >= 0, l = Math.max(6, len(f.value));
+          const up = f.value >= 0, l = Math.max(12, len(f.value));
           const tipY = up ? axis - l : axis + l;
+          // The arrowhead is drawn past the line's end (half its 10 units × 0.7 × the stroke):
+          // the line stops short, so the head's point lands on tipY and not on the amount.
+          const HEAD = 5 * 0.7 * 2.5;
+          const lineEnd = up ? tipY + HEAD : tipY - HEAD;
           return (
             <g key={i} onMouseMove={() => setHover(i)} opacity={hover !== null && hover !== i ? 0.55 : 1}>
               <rect x={x(i) - step / 2} y={M.top} width={step} height={ih} fill="transparent" />
-              {f.value !== 0 && <line x1={x(i)} x2={x(i)} y1={axis} y2={tipY} stroke={up ? UP : DOWN} strokeWidth={2.5} markerEnd={`url(#cf-${up ? 'up' : 'down'})`} />}
+              {f.value !== 0 && <line x1={x(i)} x2={x(i)} y1={axis} y2={lineEnd} stroke={up ? UP : DOWN} strokeWidth={2.5} markerEnd={`url(#cf-${up ? 'up' : 'down'})`} />}
               <circle cx={x(i)} cy={axis} r={2.5} fill="var(--text)" />
-              <text x={x(i)} y={up ? tipY - 8 : tipY + 16} textAnchor="middle" className="plot-tick">{fmt(f.value)}</text>
+              <text x={x(i)} y={up ? tipY - 5 : tipY + 14} textAnchor="middle" className="plot-tick">{fmt(f.value)}</text>
               <text x={x(i) + 4} y={up ? axis + 14 : axis - 6} textAnchor="start" className="plot-tick" opacity={0.75}>{f.label}</text>
             </g>
           );

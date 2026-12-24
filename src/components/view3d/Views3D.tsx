@@ -93,7 +93,7 @@ export function View3DFrame({ spec, index, values, dark, change, actions, condit
                 </span>
               )}
             </div>
-            <div className="v3-hint">Arrastrá para girar · rueda: acercar · botón derecho: mover · con el teclado: flechas, + y −</div>
+            <div className="v3-hint">Arrastrá para girar · Ctrl + rueda: acercar · botón derecho: mover · con el teclado: flechas, + y −</div>
           </>
         )}
       </div>

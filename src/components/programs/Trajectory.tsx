@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { WheelHint, useWheelHint, wheelZooms } from '../WheelHint';
 import { complexLabel as decimalLabel, type Complex } from '../../engine/complex';
 import { exactDisplay, onExactDisplay, shownComplex, toggleExactDisplay } from '../../engine/exact';
 import { exactComplexLabel, parseExactComplex } from '../../exact/complexText';
@@ -137,11 +138,14 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
   // Other paths drawn: all of them in view again.
   const shape = series.map((s) => `${s.label}:${s.trajectory.points.length}`).join('|');
   useEffect(() => setRange(null), [shape, complex]);
-  // The wheel zooms around the pointer (a native listener, so the page doesn't scroll).
+  // Ctrl (⌘) + wheel zooms around the pointer (a native listener, so the page doesn't scroll);
+  // the wheel alone scrolls the panel, with a notice of how to zoom.
+  const [hint, pokeHint] = useWheelHint();
   useEffect(() => {
     const el = svgRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if (!wheelZooms(e)) return pokeHint();
       e.preventDefault();
       const r = el.getBoundingClientRect();
       if (!r.width) return;
@@ -207,15 +211,16 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
   };
   return (
     <figure className="pg-plot" ref={figRef}>
+      <WheelHint shown={hint} />
       <figcaption className="pg-plot-title">
         <MathTex tex={varTex(state, 'k')} display={false} className="pg-inline-tex" />
         {complex ? ' en el plano complejo' : ' en cada vuelta'}
         <span className="pg-plot-count">{series.length > 1 ? `${series.length} recorridos` : `${n} ${n === 1 ? 'valor' : 'valores'}`}</span>
         <span className="pg-plot-zoom" role="group" aria-label="Zoom del gráfico">
-          <button type="button" aria-label="Alejar el gráfico" title="Alejar (o la rueda sobre el gráfico)" onClick={() => setRange(zoomAt(v, W / 2, H / 2, 1.5, W, H, PAD))}>
+          <button type="button" aria-label="Alejar el gráfico" title="Alejar (o Ctrl + rueda sobre el gráfico)" onClick={() => setRange(zoomAt(v, W / 2, H / 2, 1.5, W, H, PAD))}>
             −
           </button>
-          <button type="button" aria-label="Acercar el gráfico" title="Acercar (o la rueda sobre el gráfico, donde está el puntero)" onClick={() => setRange(zoomAt(v, W / 2, H / 2, 1 / 1.5, W, H, PAD))}>
+          <button type="button" aria-label="Acercar el gráfico" title="Acercar (o Ctrl + rueda sobre el gráfico, donde está el puntero)" onClick={() => setRange(zoomAt(v, W / 2, H / 2, 1 / 1.5, W, H, PAD))}>
             +
           </button>
           <button type="button" className="pg-plot-all" disabled={!range} onClick={() => setRange(null)}>
@@ -303,7 +308,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
         onPointerLeave={() => setHover(null)}
         className={`pg-plot-svg${range ? ' pg-plot-moved' : ''}`}
       >
-        <title>Arrastrá para moverlo · rueda, + y − o pellizco para acercar · doble clic o 0: ver todo · flechas: mover</title>
+        <title>Arrastrá para moverlo · Ctrl + rueda, + y − o pellizco para acercar · doble clic o 0: ver todo · flechas: mover</title>
         <defs>
           <clipPath id="pg-plot-area">
             <rect x={PAD} y={PAD} width={W - 2 * PAD} height={H - 2 * PAD} />
@@ -397,7 +402,7 @@ export function TrajectoryPlot({ series, state, current, onPick, focus, setFocus
         )}
         <FractionToggle />
       </div>
-      <p className="pg-plot-hint">Rueda o dos dedos: acercar o alejar · arrastrar: mover · doble clic: ver todo · clic en un punto: elegir ese recorrido y verlo en Recorrer, en esa vuelta · clic en el vacío: ver todos.</p>
+      <p className="pg-plot-hint">Ctrl + rueda o dos dedos: acercar o alejar · arrastrar: mover · doble clic: ver todo · clic en un punto: elegir ese recorrido y verlo en Recorrer, en esa vuelta · clic en el vacío: ver todos.</p>
       {main.trajectory.skipped > 0 && <p className="pg-plot-note">{main.trajectory.skipped} valores no son números y no se dibujan.</p>}
       {!arrows && <p className="pg-plot-note">Son muchas vueltas: se dibujan las líneas sin flechas.</p>}
     </figure>
