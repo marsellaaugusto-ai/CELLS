@@ -507,10 +507,13 @@ body.painting .grid, body.painting .cell { cursor: copy; }
 .find-flag { display: inline-flex; align-items: center; gap: 4px; }
 
 /* ---------- equation panel ---------- */
-.display.equation { flex: 1.2; min-height: 260px; overflow-y: auto; }
+.display.equation { flex: 1.2; min-height: 260px; overflow: auto; }
 .display.equation > * { flex-shrink: 0; }
-.display.equation > .display-strip { position: sticky; top: 0; z-index: 4; }
-.equation-dag { overflow-x: auto; padding: 8px 12px; }
+/* One scroller for the diagram, both ways: what isn't the diagram stays in view when it scrolls
+   sideways (the strip stays on top too). */
+.display.equation > :not(.dag-zoom) { position: sticky; left: 0; }
+.display.equation > .display-strip { position: sticky; top: 0; left: 0; z-index: 4; }
+.equation-dag { width: max-content; padding: 8px 12px; }
 .findings { max-height: 420px; overflow-y: auto; }
 .finding {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
@@ -653,7 +656,7 @@ body.resizing iframe { pointer-events: none; }
 .zoom button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .zoom button:disabled { opacity: 0.4; cursor: default; }
 .zoom .zoom-pct { min-width: 52px; font-variant-numeric: tabular-nums; }
-.dag-zoom { position: relative; overflow: hidden; }
+.dag-zoom { position: relative; overflow: hidden; min-width: 100%; }
 @media (max-width: 900px) {
   .panel-resizer, .split-resizer, .panel-reopen { display: none; }
   .panel { flex-basis: 100%; }

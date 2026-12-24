@@ -27,7 +27,7 @@
 .panel > .mode-head { background: none; box-shadow: none; }
 .panel > .mode-head::before, .panel > .mode-head::after { content: ''; position: absolute; pointer-events: none; }
 .panel > .mode-head::before {
-  z-index: -2; left: -2px; right: -2px; top: -8px; bottom: -14px;
+  z-index: -2; left: 0; right: 0; top: -8px; bottom: -14px;
   background: linear-gradient(var(--bg) calc(100% - 14px), transparent);
 }
 .panel > .mode-head::after {
@@ -239,3 +239,29 @@
 /* «Nueva hoja»: a dashed outline, so it reads as a button to add one and not as a blank tab. */
 .tab[aria-label='Nueva hoja'] { background: transparent; box-shadow: none; border: 1px dashed var(--line); color: var(--muted); }
 .tab[aria-label='Nueva hoja']:hover { color: var(--text); border-color: var(--muted); background: var(--hover); }
+
+/* v4.36: the notice over a chart after a plain wheel turn (components/WheelHint). */
+.wheel-hint {
+  position: absolute; left: 50%; top: 50%; z-index: 5; transform: translate(-50%, -50%);
+  padding: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.72); color: #fff;
+  font-size: 12.5px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.2s;
+}
+.wheel-hint.shown { opacity: 1; }
+
+/* v4.36: a narrow Programa display (at the sheet's right, with a panel open) puts the Gráfico
+   under the nodes, as a narrow window does: side by side the nodes got 220 px. */
+.pg-editor { container: pg-editor / inline-size; }
+@container pg-editor (max-width: 680px) {
+  .pg-main { flex-direction: column; }
+  /* A height of its own (not from what it holds), so the drawing fits in it whole and what is
+     under the drawing scrolls inside the panel. */
+  .pg-main > .pg-plot-panel { width: auto; max-width: none; flex: 0 0 auto; height: clamp(360px, 50%, 560px); max-height: none; min-height: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .pg-main > .pg-plot-resizer { display: none; }
+}
+
+/* v4.36: the scrollbars of the drawings (program, diagram) are easy to find: a lighter thumb on a
+   track of their own, over a background that has dots or cards under it. */
+.pg-canvas, .display.equation {
+  scrollbar-color: color-mix(in srgb, var(--muted) 70%, transparent) color-mix(in srgb, var(--line) 45%, transparent);
+}
+.pg-canvas:hover, .display.equation:hover { scrollbar-color: var(--muted) color-mix(in srgb, var(--line) 45%, transparent); }

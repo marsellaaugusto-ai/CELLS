@@ -3,6 +3,7 @@ import { FormulaRunner } from './formula';
 import { isMatrix } from './formula';
 import type { PValue } from './types';
 import { exactDisplay, exactValueText } from '../engine/exact';
+import { complexLabel, parseComplex } from '../engine/complex';
 
 // The values the editor tries a program with: what is written in each input node's «prueba»
 // field, read like a cell (7, 2,5, 1+2i, VERDADERO) or as a formula ({1;2;3}, =PI()/4).
@@ -34,6 +35,8 @@ export function shortValue(v: PValue | undefined, max = 18): string {
   if (typeof v === 'object') return v.error;
   if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO';
   const exact = exactDisplay() ? exactValueText(v) : null;
-  const s = exact ? exact : typeof v === 'number' ? (Math.abs(v) >= 1e15 || (v !== 0 && Math.abs(v) < 1e-6) ? v.toExponential(4).replace('.', ',') : num.format(v)) : v;
+  // A complex number (a text such as "0.2626953125+0.474609375i"): both parts, with a decimal comma.
+  const z = !exact && typeof v === 'string' ? parseComplex(v) : null;
+  const s = exact ? exact : z && z.im !== 0 ? complexLabel(z, 6) : typeof v === 'number' ? (Math.abs(v) >= 1e15 || (v !== 0 && Math.abs(v) < 1e-6) ? v.toExponential(4).replace('.', ',') : num.format(v)) : v;
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }

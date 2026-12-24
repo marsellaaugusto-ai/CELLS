@@ -1,5 +1,7 @@
 # Revisión de los displays (v4.34)
 
+> **Estado:** todo corregido en la v4.36. P4 resultó ser casi todo un error de medición: la prueba medía la esquina del nodo, no el punto bajo el puntero. Igual, ahora los saltos rápidos de la rueda se suman.
+
 Revisé los dos displays de la app: **Esquema** (Ecuación) y **Programa** (Programas). Son los paneles que se muestran abajo de la hoja, a su derecha o en una ventana aparte.
 
 También revisé:

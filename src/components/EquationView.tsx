@@ -20,6 +20,7 @@ import { useTexStyle } from './NotationSwitch';
 import type { Esquema } from '../vendor/motor-esquemas';
 import { usePinchZoom } from './Zoom';
 import { useDiagramNav } from './useDiagramNav';
+import { useScaledBox } from './scaledBox';
 import { maxOf, minOf } from '../model/extremes';
 import { motorModel } from '../equations/motorModel';
 import { fromStored, readLayout, saveLayout, toStored } from '../equations/diagramLayout';
@@ -90,24 +91,15 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   const zoomBox = useRef<HTMLDivElement>(null);
   // Pinching on a touch screen zooms; Ctrl + wheel (at the pointer), dragging and double click are useDiagramNav's.
   usePinchZoom(zoomBox, zoom, (z) => setZoom?.(z), EQ_ZOOM.min, EQ_ZOOM.max, false, undefined, false);
-  // The diagram is drawn at 100 % and scaled; its box takes the scaled height.
-  const [innerH, setInnerH] = useState(0);
   const rootsKey = roots?.map((c) => `${c.sheetId}!${c.key}`).join(',') ?? '';
   const style = useTexStyle();
   const dag = useMemo(
     () => buildDag(wb, evaluation.values, roots?.length ? roots : root, { depth, maxFormulas: roots && roots.length > 1 ? 40 : 30, spills: evaluation.spills, style }),
     [wb, evaluation, root.sheetId, root.key, rootsKey, depth, style], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  // Measured again whenever the diagram's box appears: with no formula chosen there is no box,
-  // and a box measured never stays 0 px tall (invisible) once a zoom other than 100 % applies.
-  useEffect(() => {
-    const el = slot.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setInnerH(el.offsetHeight));
-    ro.observe(el);
-    setInnerH(el.offsetHeight);
-    return () => ro.disconnect();
-  }, [!!dag]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The diagram is drawn at 100 % and scaled; its box takes the scaled size, measured again
+  // whenever the diagram's box appears (with no formula chosen there is no box).
+  const scaled = useScaledBox(slot, zoom, !!dag);
   useDiagramNav(zoomBox, zoom, setZoom, EQ_ZOOM.min, EQ_ZOOM.max, !!dag);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
@@ -147,6 +139,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   }, [roots, matrixView]);
   const whole = !!matrixView && (wholeAsked || selectedWhole);
   const wholeSlot = useRef<HTMLDivElement>(null);
+  const wholeScaled = useScaledBox(wholeSlot, zoom, whole);
   useEffect(() => {
     if (!whole || !matrixView || !wholeSlot.current) return;
     return mountMatrix(wholeSlot.current, wb, evaluation.values, matrices, matrixView.matrix, readLook(), style);
@@ -353,8 +346,8 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
     return (
       <>
         {strip}
-        <div className="dag-zoom matrix-whole" style={zoom === 1 ? undefined : { transform: `scale(${zoom})`, transformOrigin: '0 0', width: `${100 / zoom}%` }}>
-          <div ref={wholeSlot} className="equation-dag" />
+        <div className="dag-zoom matrix-whole" style={wholeScaled.outer}>
+          <div ref={wholeSlot} className="equation-dag" style={wholeScaled.inner} />
         </div>
       </>
     );
@@ -418,12 +411,8 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
         )}
         {moving && <span className="hint">Arrastrá las tarjetas y los datos. Mientras tanto los datos no cambian de valor.</span>}
       </div>
-      <div ref={zoomBox} className="dag-zoom" style={zoom === 1 ? undefined : { height: innerH * zoom }}>
-        <div
-          ref={slot}
-          className="equation-dag"
-          style={zoom === 1 ? undefined : { transform: `scale(${zoom})`, transformOrigin: '0 0', width: `${100 / zoom}%` }}
-        />
+      <div ref={zoomBox} className="dag-zoom" style={scaled.outer}>
+        <div ref={slot} className="equation-dag" style={scaled.inner} />
       </div>
       {formulas.map((f) => {
         const el = slots.cards[f.name];

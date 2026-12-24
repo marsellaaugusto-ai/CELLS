@@ -108,9 +108,10 @@ export function ZoomControl({ value, onChange, min = 0.5, max = 2, onFit, fitLab
 /**
  * Ctrl + wheel and two-finger pinch over an element change the zoom instead of the page's. With
  * `anchor` (the element scrolls its own zoomed content), the point under the pointer stays put,
- * and the top-left corner for any other change of zoom.
+ * and the top-left corner for any other change of zoom; with 'center', the middle of the view
+ * (a drawing that is looked at around its middle, not read from its corner as a sheet is).
  */
-export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, setZoom: (z: number) => void, min: number, max: number, anchor = false, watch?: unknown, wheel = true) {
+export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, setZoom: (z: number) => void, min: number, max: number, anchor: boolean | 'center' = false, watch?: unknown, wheel = true) {
   const current = useRef(zoom);
   current.current = zoom;
   // Where the pointer was when the zoom changed: the next render scrolls to keep it still.
@@ -129,8 +130,9 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, s
     pending.current = null;
     shown.current = zoom;
     if (!el || !anchor || from === zoom) return;
-    el.scrollLeft = scrollForZoom(el.scrollLeft, p?.x ?? 0, from, zoom);
-    el.scrollTop = scrollForZoom(el.scrollTop, p?.y ?? 0, from, zoom);
+    const mid = anchor === 'center';
+    el.scrollLeft = scrollForZoom(el.scrollLeft, p?.x ?? (mid ? el.clientWidth / 2 : 0), from, zoom);
+    el.scrollTop = scrollForZoom(el.scrollTop, p?.y ?? (mid ? el.clientHeight / 2 : 0), from, zoom);
   }, [zoom, ref]);
   useEffect(() => {
     const el = ref.current;
@@ -140,7 +142,10 @@ export function usePinchZoom(ref: RefObject<HTMLElement | null>, zoom: number, s
       e.preventDefault();
       const next = clampZoom(current.current * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), min, max);
       const box = el.getBoundingClientRect();
-      if (next !== current.current) set.current(next, css(e.clientX - box.left), css(e.clientY - box.top));
+      if (next === current.current) return;
+      // Several notches can come before the next render: each one goes on from the last.
+      current.current = next;
+      set.current(next, css(e.clientX - box.left), css(e.clientY - box.top));
     };
     let pinch: { d: number; z: number } | null = null;
     const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);

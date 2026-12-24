@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { WheelHint, useWheelHint, wheelZooms } from '../WheelHint';
 import type { Axes } from '../../canvas/types';
 import { layerColor } from '../../canvas/types';
 import type { Ready } from '../../canvas/layers';
@@ -421,6 +422,7 @@ export function CanvasPlot({ ready, axes, view, setView, marks, morph, onMovePoi
   const boxRef = useRef(box);
   boxRef.current = box;
   const told = useRef(false);
+  const [hint, pokeHint] = useWheelHint();
 
   useEffect(() => {
     const el = host.current;
@@ -434,8 +436,10 @@ export function CanvasPlot({ ready, axes, view, setView, marks, morph, onMovePoi
       }
     });
     ro.observe(el);
-    // The wheel zooms around the pointer (a listener that can cancel the page's scroll).
+    // Ctrl (⌘) + wheel zooms around the pointer (a listener that can cancel the page's scroll);
+    // the wheel alone scrolls the panel, with a notice of how to zoom.
     const wheel = (e: WheelEvent) => {
+      if (!wheelZooms(e)) return pokeHint();
       e.preventDefault();
       const r = el.getBoundingClientRect();
       setView(zoomAt(viewRef.current, boxRef.current, css(e.clientX - r.left), css(e.clientY - r.top), Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))));
@@ -507,6 +511,7 @@ export function CanvasPlot({ ready, axes, view, setView, marks, morph, onMovePoi
 
   return (
     <div ref={host} className="cv-plot" onContextMenu={onContextMenu}>
+      <WheelHint shown={hint} />
       {box.w > 0 && (
         <svg
           ref={svgRef}
@@ -547,7 +552,7 @@ export function CanvasPlot({ ready, axes, view, setView, marks, morph, onMovePoi
           : ''}
       </div>
       <div className="cv-zoom">
-        <button type="button" aria-label="Acercar" title="Acercar (también con la rueda del mouse)" onClick={() => zoomBy(1.5)}>+</button>
+        <button type="button" aria-label="Acercar" title="Acercar (también con Ctrl + rueda)" onClick={() => zoomBy(1.5)}>+</button>
         <button type="button" aria-label="Alejar" title="Alejar" onClick={() => zoomBy(1 / 1.5)}>−</button>
         {onFit && <button type="button" aria-label="Ajustar la vista" title="Ajustar la vista a lo dibujado (también con doble clic)" onClick={onFit}>⤢</button>}
       </div>

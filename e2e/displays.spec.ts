@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { cell, newBook, openApp, rail, type } from './helpers';
+import { cell, dockTab, newBook, openApp, openExample, rail, type } from './helpers';
 
 // The large panels (Programa, Esquema): at the right of the sheet or under it, pinned in other
 // modes, folded, and in a window of their own; the zoom of the program and of its Gráfico; and a
@@ -75,7 +75,12 @@ test('zoom en el programa (Ctrl + rueda, hasta 400 %) y en su gráfico', async (
   await expect(all).toBeEnabled();
   await all.click();
   await expect(all).toBeDisabled();
-  // And wider, from the keyboard on its edge.
+  // Narrow at the sheet's right, the Gráfico goes under the nodes, with all the width.
+  const nodes = (await canvas.boundingBox())!, under = (await plot.boundingBox())!;
+  expect(under.y).toBeGreaterThanOrEqual(nodes.y + nodes.height - 2);
+  // Under the sheet it is wide enough to go beside them, and wider from the keyboard on its edge.
+  await page.getByRole('button', { name: 'Pasar Programa abajo' }).click();
+  await expect(page.getByRole('separator', { name: 'Ancho del gráfico' })).toBeVisible();
   const w0 = (await plot.boundingBox())!.width;
   await page.getByRole('separator', { name: 'Ancho del gráfico' }).focus();
   await page.keyboard.press('ArrowLeft');
@@ -151,5 +156,47 @@ test('en la ventana aparte andan deshacer, Ctrl+K y los menús', async ({ page, 
   await expect(page.getByRole('dialog', { name: 'Buscar' })).toBeVisible();
   await page.keyboard.press('Escape');
   await popup.getByRole('button', { name: 'Volver a la app' }).click();
+  expect(problems).toEqual([]);
+});
+
+test('la rueda sobre una vista 3D baja por el panel; Ctrl + rueda la acerca', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const problems = await openApp(page);
+  await openExample(page, 'seis variables');
+  await dockTab(page, '3D');
+  const panel = page.locator('.dock-panel');
+  await expect.poll(() => panel.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(50);
+  const scene = page.getByTestId('v3-scene').first();
+  const box = (await scene.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // Ctrl + wheel zooms the view: the panel stays where it is.
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, 200);
+  await page.keyboard.up('Control');
+  await page.waitForTimeout(200);
+  expect(await panel.evaluate((e) => e.scrollTop)).toBe(0);
+  // The wheel alone scrolls the panel, with the pointer over the view.
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => panel.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(problems).toEqual([]);
+});
+
+test('el esquema ampliado se recorre hacia los costados', async ({ page }) => {
+  const problems = await openApp(page);
+  await openExample(page, 'VAN, TIR, TIRM');
+  await rail(page, 'Ecuación');
+  await cell(page, 'C17').click();
+  const display = page.locator('section.display.equation');
+  await expect(display.locator('.me-nodo').first()).toBeVisible();
+  const zoom = display.getByRole('group', { name: /^Zoom/ });
+  for (let i = 0; i < 4; i++) await zoom.getByRole('button', { name: 'Acercar' }).click();
+  // Wider than the display: it scrolls sideways to the diagram's right edge.
+  await expect.poll(() => display.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeGreaterThan(100);
+  const end = await display.evaluate((e) => {
+    e.scrollLeft = e.scrollWidth;
+    const d = e.querySelector('.dag-zoom')!.getBoundingClientRect(), s = e.getBoundingClientRect();
+    return Math.round(d.right - s.right);
+  });
+  expect(end).toBeLessThanOrEqual(20);
   expect(problems).toEqual([]);
 });

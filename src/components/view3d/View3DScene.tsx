@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { WheelHint, useWheelHint, wheelZooms } from '../WheelHint';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { heatColor, phaseColor, unit, type Bounds, type Shape } from '../../view3d/build';
@@ -178,6 +179,7 @@ export default function View3DScene({ shape, equal, dark, resetKey, tint }: { sh
   const labelBox = useRef<HTMLDivElement>(null);
   const labels = useRef<Label[]>([]);
   const [failed, setFailed] = useState(false);
+  const [hint, pokeHint] = useWheelHint();
 
   // The renderer, camera and controls: once.
   useEffect(() => {
@@ -206,6 +208,13 @@ export default function View3DScene({ shape, equal, dark, resetKey, tint }: { sh
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = false;
     controls.saveState();
+    // Ctrl (⌘) + wheel zooms; the wheel alone scrolls the panel, with a notice of how to zoom.
+    // Seen first (capture), before the controls' own listener on the canvas.
+    const gate = (e: WheelEvent) => {
+      controls.enableZoom = wheelZooms(e);
+      if (!controls.enableZoom) pokeHint();
+    };
+    el.addEventListener('wheel', gate, { capture: true });
     let frame = 0;
     const place = () => {
       const box = labelBox.current;
@@ -246,6 +255,7 @@ export default function View3DScene({ shape, equal, dark, resetKey, tint }: { sh
     three.current = { renderer, scene, camera, controls, content, draw };
     return () => {
       ro.disconnect();
+      el.removeEventListener('wheel', gate, { capture: true });
       cancelAnimationFrame(frame);
       controls.dispose();
       dispose(content);
@@ -330,6 +340,7 @@ export default function View3DScene({ shape, equal, dark, resetKey, tint }: { sh
       onKeyDown={keys}
     >
       <div ref={labelBox} className="v3-labels" aria-hidden="true" />
+      <WheelHint shown={hint} />
     </div>
   );
 }

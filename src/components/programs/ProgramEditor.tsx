@@ -13,7 +13,7 @@ import { MathTex } from '../MathTex';
 import { wireColors } from './wireColors';
 import type { LineOptions } from '../../equations/lines';
 import { isFrame, type FrameNode, type NodeKind, type Program, type ProgramNode } from '../../programs/types';
-import { usePinchZoom, ZoomControl } from '../Zoom';
+import { clampZoom, usePinchZoom, ZoomControl } from '../Zoom';
 import { dragSeparator } from '../dragSeparator';
 import { readPref, writePref } from '../../storage/prefs';
 import { NodeCard, KIND_NAME } from './NodeCard';
@@ -80,8 +80,9 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   const [quick, setQuick] = useState<{ at: { x: number; y: number }; from?: QuickFrom; wire?: string } | null>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  // Ctrl + wheel (or a trackpad pinch) and a two-finger pinch zoom around the pointer.
-  usePinchZoom(scrollRef, zoom, setZoom, PG_ZOOM.min, PG_ZOOM.max, true, program?.id);
+  // Ctrl + wheel (or a trackpad pinch) and a two-finger pinch zoom around the pointer; the
+  // buttons and the menu around the middle of the view.
+  usePinchZoom(scrollRef, zoom, setZoom, PG_ZOOM.min, PG_ZOOM.max, 'center', program?.id);
 
   const change = useCallback(
     (fn: (p: Program) => Program) => {
@@ -118,15 +119,18 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
     [program, functions],
   );
   // A program opened that doesn't fit: shown smaller, so all of it is in view, but not so small
-  // that it can't be read (then it scrolls, from its start).
+  // that it can't be read (then it scrolls, from its start). In a window of its own, whose size
+  // is another, it is fitted either way (up to 100 %), not left at the zoom it had in the app.
   useEffect(() => {
-    const box = scrollRef.current?.getBoundingClientRect();
-    if (!program || !box?.width || !worldRef.current) return;
+    const el = scrollRef.current, box = el?.getBoundingClientRect();
+    if (!program || !el || !box?.width || !worldRef.current) return;
     const b = bounds(program);
     const k = worldRef.current.getBoundingClientRect().width / b.w / zoom;
     const fit = Math.min(box.width / k / b.w, box.height / k / b.h);
-    if (fit < zoom) setZoomState(Math.max(READABLE, Math.round(fit * 20) / 20));
-    scrollRef.current?.scrollTo({ left: 0, top: 0 });
+    const apart = el.ownerDocument !== document;
+    if (fit < zoom || apart) setZoomState(Math.max(READABLE, Math.min(1, Math.floor(fit * 20) / 20)));
+    // After the new zoom is shown (it keeps the view's middle in place).
+    requestAnimationFrame(() => el.scrollTo({ left: 0, top: 0 }));
     // Only when another program opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [program?.id]);
@@ -346,13 +350,14 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
           onChange={setZoom}
           min={PG_ZOOM.min}
           max={PG_ZOOM.max}
-          fitLabel="Ajustar: todo el programa a la vista, sin achicarlo tanto que no se lea"
+          fitLabel="Ajustar: todo el programa a la vista"
           onFit={() => {
-            const box = scrollRef.current?.getBoundingClientRect();
+            const el = scrollRef.current, box = el?.getBoundingClientRect();
             const k = ratio() / zoom;
-            if (!box) return;
-            setZoom(Math.max(READABLE, Math.min(1.5, Math.min(box.width / k / size.w, box.height / k / size.h))));
-            scrollRef.current?.scrollTo({ left: 0, top: 0 });
+            if (!el || !box) return;
+            // All of it, however small that is: it's what Ajustar is asked for.
+            setZoom(clampZoom(Math.min(1.5, Math.min(box.width / k / size.w, box.height / k / size.h)), PG_ZOOM.min, PG_ZOOM.max));
+            requestAnimationFrame(() => el.scrollTo({ left: 0, top: 0 }));
           }}
         />
       </div>

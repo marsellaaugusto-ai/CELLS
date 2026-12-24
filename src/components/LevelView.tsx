@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Workbook } from '../model/types';
 import type { Evaluation } from '../engine/evaluate';
 import { bookHierarchy } from '../equations/hierarchy';
@@ -9,6 +9,7 @@ import { zoneName } from '../equations/zoneSettings';
 import { useTexStyle } from './NotationSwitch';
 import { useZoneSettings } from './useZoneSettings';
 import { useHierarchies } from './useHierarchies';
+import { useScaledBox } from './scaledBox';
 
 /**
  * The levels above the cell diagram: the book (a card per sheet), a sheet (a card per zone) or a
@@ -40,26 +41,20 @@ export function LevelView({ wb, evaluation, level, sheetId, zoneId, onOpen, zoom
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
 
-  // The drawing at 100 %, scaled; its box takes the scaled height.
-  const [innerH, setInnerH] = useState(0);
+  // The drawing at 100 %, scaled; its box takes the scaled size.
+  const scaled = useScaledBox(slot, zoom, model);
   useEffect(() => {
     const el = slot.current;
     if (!el || !model) return;
     const m = mountLevel(el, model, { look: readLook(), onOpen: (t) => onOpenRef.current(t) });
-    const ro = new ResizeObserver(() => setInnerH(el.offsetHeight));
-    ro.observe(el);
-    void m.ready.then(() => setInnerH(el.offsetHeight));
-    return () => {
-      ro.disconnect();
-      m.dispose();
-    };
+    return () => m.dispose();
   }, [model]);
 
   if (!model || (!model.cards.length && !model.pills.length))
     return <p className="empty eq-empty">{level === 'zona' ? 'Esta hoja no tiene fórmulas para armar zonas.' : 'No hay fórmulas para mostrar en este nivel.'}</p>;
   return (
-    <div className="dag-zoom level-view" style={zoom === 1 ? undefined : { height: innerH * zoom }}>
-      <div ref={slot} className="equation-dag" style={zoom === 1 ? undefined : { transform: `scale(${zoom})`, transformOrigin: '0 0', width: `${100 / zoom}%` }} />
+    <div className="dag-zoom level-view" style={scaled.outer}>
+      <div ref={slot} className="equation-dag" style={scaled.inner} />
     </div>
   );
 }

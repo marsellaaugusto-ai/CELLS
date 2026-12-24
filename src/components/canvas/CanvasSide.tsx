@@ -262,8 +262,8 @@ export function CanvasSide({ spec, ready, facts, change, selection, activeKey, m
         </button>
       </div>
       <p className="hint">
-        Escribí como en papel: 2x, x², sen(x), raiz(x), pi, y celdas como A1. Arrastrá el fondo para moverte, la rueda para
-        acercar y los puntos para cambiar sus celdas. Doble clic: ajustar.
+        Escribí como en papel: 2x, x², sen(x), raiz(x), pi, y celdas como A1. Arrastrá el fondo para moverte, Ctrl + rueda
+        para acercar y los puntos para cambiar sus celdas. Doble clic: ajustar.
       </p>
     </div>
   );
