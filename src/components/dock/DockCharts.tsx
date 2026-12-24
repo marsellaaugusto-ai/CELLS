@@ -3,6 +3,7 @@ import { ToSheetButton } from '../images/placeContext';
 import type { Sheet, Value } from '../../model/types';
 import { chartData, parseRange, type ChartSpec } from '../../model/charts';
 import { Plot } from '../Plot';
+import { notifyRemoved } from '../Notices';
 
 // Dock → 2D: the sheet's charts, one under the other. Each one says what to do with it: edit it
 // in the Gráficos panel, place it in the sheet as a picture, or delete it.
@@ -29,7 +30,10 @@ export function DockCharts({ sheet, values, focus, edit, remove }: Props) {
   return (
     <>
       {charts.map((spec, i) => (
-        <ChartCard key={spec.id} spec={spec} title={chartTitle(spec, i)} values={values} focused={spec.id === focus} edit={() => edit(spec.id)} remove={() => remove(spec.id)} />
+        <ChartCard key={spec.id} spec={spec} title={chartTitle(spec, i)} values={values} focused={spec.id === focus} edit={() => edit(spec.id)} remove={() => {
+            remove(spec.id);
+            notifyRemoved(`Se borró «${chartTitle(spec, i)}».`);
+          }} />
       ))}
     </>
   );
@@ -57,7 +61,6 @@ function ChartCard({ spec, title, values, focused, edit, remove }: { spec: Chart
         </span>
       </div>
       <div className="dock-plot">
-        {spec.title && <h3 className="plot-title">{spec.title}</h3>}
         {data ? <Plot kind={spec.type} data={data} stacked={spec.stacked} height={240} /> : <p className="empty">El rango {spec.range} no es válido.</p>}
       </div>
     </section>

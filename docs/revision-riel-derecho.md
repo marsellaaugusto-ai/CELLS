@@ -1,5 +1,7 @@
 # Revisión del riel derecho (v4.33)
 
+> **Estado:** los 30 defectos se corrigieron en la versión 4.34 (ver la columna «Estado»). Quedan pendientes los dos puntos de «Fuera del riel» (O1 y O2): tocan cómo se muestra cualquier celda de la hoja y conviene hacerlos aparte.
+
 Revisé una por una las cuatro pestañas del riel derecho y sus herramientas: **2D** (Gráficos de la hoja), **Lienzos**, **3D** y **Programas**. También revisé el marco del panel: ancho, ventana aparte, ocultar, contadores y teclado.
 
 **Cómo lo probé.** En el navegador, con los ejemplos de la Guía que usan cada pestaña: Finanzas, Lienzo de funciones, Vistas en 3D, Zeta de Riemann y la plantilla Collatz de Programas. Toqué cada botón y miré el resultado en pantalla. También revisé:
@@ -19,38 +21,38 @@ Cada defecto dice **cómo verlo** y **dónde está** en el código.
 
 ## Resumen
 
-| # | Pestaña | Defecto | Gravedad |
-|---|---|---|---|
-| G1 | Todas | Después de Borrar, Quitar capa, Editar o A la hoja, el teclado no vuelve a la hoja (Ctrl+Z no deshace) | Alta |
-| G2 | 2D, Lienzos | Borrar un gráfico o quitar una capa no avisa ni ofrece «Deshacer» | Alta |
-| G3 | Marco | El panel puede ensancharse hasta tapar la hoja | Alta |
-| V1 | 3D | El ejemplo «Vistas en 3D» promete una superficie que arranca cerrada | Alta |
-| P2 | Programas | El editor abre cortado; «Ajustar» deja el texto ilegible | Alta |
-| D1 | 2D | El título del gráfico aparece dos veces | Media |
-| D2 | 2D | En la cascada, las etiquetas se pisan con el eje y entre sí | Media |
-| D3 | 2D | «Editar» abre el panel Gráficos con la sección de edición plegada | Media |
-| L1 | Lienzos | La pestaña del lienzo elegido no se distingue de las otras | Media |
-| L4 | Lienzos | «Flotando sobre la hoja» lo pone encima de otro lienzo y el título queda en una letra | Media |
-| L5 | Lienzos | La capa implícita muestra «0 = x^2 + y^2 = 4» | Media |
-| L6 | Lienzos | Algunos campos usan punto decimal (0.25) y la app usa coma | Media |
-| V2 | 3D | La caja 3D no tiene nombres de ejes; las barras no dicen qué fila ni qué columna son | Media |
-| V3 | 3D | La leyenda no dice qué representan el color ni el tamaño | Media |
-| V4 | 3D | La vista 3D no se puede usar con el teclado | Media |
-| P1 | Programas | Al crear un programa, el panel sigue en la lista de plantillas | Media |
-| P3 | Programas | Un nombre que no sirve se descarta sin decir por qué | Media |
-| P4 | Programas | Puertos y casilla sin nombre para lectores de pantalla | Media |
-| M1 | Marco | La ventana aparte no tiene título | Media |
-| L2 | Lienzos | El botón de color mide 13 px (11 px en tablet) | Baja |
-| L3 | Lienzos | El botón para ocultar una capa se llama «●» | Baja |
-| L7 | Lienzos | El menú ⋯ se sale del panel y tapa el riel | Baja |
-| L8 | Lienzos | La lista de tipos dice «1 + cos(t)» para r = f(θ) | Baja |
-| L9 | Lienzos | «Usar A1» no explica qué hace | Baja |
-| L10 | Lienzos | La descarga PNG llegó como «download» (hay que confirmarlo) | Baja |
-| V5 | 3D | Con todas las vistas cerradas no hay ningún texto, solo botones | Baja |
-| V6 | 3D | La consola avisa «GPU stall due to ReadPixels» | Baja |
-| P5 | Programas | La ayuda del editor queda cortada | Baja |
-| P6 | Programas | Al crear un programa se pliega el panel izquierdo sin avisar | Baja |
-| M2 | Marco | El aviso de «A la hoja» tapa las pestañas de las hojas | Baja |
+| # | Pestaña | Defecto | Gravedad | Estado (v4.34) |
+|---|---|---|---|---|
+| G1 | Todas | Después de Borrar, Quitar capa, Editar o A la hoja, el teclado no vuelve a la hoja (Ctrl+Z no deshace) | Alta | Corregido |
+| G2 | 2D, Lienzos | Borrar un gráfico o quitar una capa no avisa ni ofrece «Deshacer» | Alta | Corregido |
+| G3 | Marco | El panel puede ensancharse hasta tapar la hoja | Alta | Corregido |
+| V1 | 3D | El ejemplo «Vistas en 3D» promete una superficie que arranca cerrada | Alta | Corregido |
+| P2 | Programas | El editor abre cortado; «Ajustar» deja el texto ilegible | Alta | Corregido |
+| D1 | 2D | El título del gráfico aparece dos veces | Media | Corregido |
+| D2 | 2D | En la cascada, las etiquetas se pisan con el eje y entre sí | Media | Corregido: si los valores no entran en el ancho del panel, se ven al pasar el mouse |
+| D3 | 2D | «Editar» abre el panel Gráficos con la sección de edición plegada | Media | Corregido |
+| L1 | Lienzos | La pestaña del lienzo elegido no se distingue de las otras | Media | Corregido |
+| L4 | Lienzos | «Flotando sobre la hoja» lo pone encima de otro lienzo y el título queda en una letra | Media | Corregido |
+| L5 | Lienzos | La capa implícita muestra «0 = x^2 + y^2 = 4» | Media | Corregido |
+| L6 | Lienzos | Algunos campos usan punto decimal (0.25) y la app usa coma | Media | Corregido |
+| V2 | 3D | La caja 3D no tiene nombres de ejes; las barras no dicen qué fila ni qué columna son | Media | Corregido |
+| V3 | 3D | La leyenda no dice qué representan el color ni el tamaño | Media | Corregido |
+| V4 | 3D | La vista 3D no se puede usar con el teclado | Media | Corregido |
+| P1 | Programas | Al crear un programa, el panel sigue en la lista de plantillas | Media | Corregido |
+| P3 | Programas | Un nombre que no sirve se descarta sin decir por qué | Media | Corregido en parte: el mensaje ya aparecía (la revisión lo buscó mal); ahora además avisa cuando ajusta el nombre |
+| P4 | Programas | Puertos y casilla sin nombre para lectores de pantalla | Media | Corregido |
+| M1 | Marco | La ventana aparte no tiene título | Media | Corregido |
+| L2 | Lienzos | El botón de color mide 13 px (11 px en tablet) | Baja | Corregido |
+| L3 | Lienzos | El botón para ocultar una capa se llama «●» | Baja | Corregido |
+| L7 | Lienzos | El menú ⋯ se sale del panel y tapa el riel | Baja | Corregido |
+| L8 | Lienzos | La lista de tipos dice «1 + cos(t)» para r = f(θ) | Baja | Corregido |
+| L9 | Lienzos | «Usar A1» no explica qué hace | Baja | Corregido |
+| L10 | Lienzos | La descarga PNG llegó como «download» (hay que confirmarlo) | Baja | Corregido |
+| V5 | 3D | Con todas las vistas cerradas no hay ningún texto, solo botones | Baja | Corregido |
+| V6 | 3D | La consola avisa «GPU stall due to ReadPixels» | Baja | Corregido |
+| P5 | Programas | La ayuda del editor queda cortada | Baja | Corregido |
+| P6 | Programas | Al crear un programa se pliega el panel izquierdo sin avisar | Baja | Corregido: avisa la primera vez y el panel vuelve a abrirse al salir de Programas |
+| M2 | Marco | El aviso de «A la hoja» tapa las pestañas de las hojas | Baja | Corregido |
 
 ---
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildView, heatColor, readBlock } from './build';
+import { buildView, heatColor, rangeText, readBlock } from './build';
 import { starterView } from './types';
 import type { Value } from '../model/types';
 
@@ -94,5 +94,29 @@ describe('complex relief', () => {
     const b = buildView({ ...starterView('complex', 'v'), expr: 'zeta(z)', x0: '0', x1: '2', y0: '-1', y1: '1', n: 21, modulus: true }, {});
     if (b.kind !== 'grid') throw new Error(b.kind);
     expect(Math.max(...b.z)).toBeLessThan(100);
+  });
+});
+
+describe('3D views: names and the legend', () => {
+  it('bars take the names above and left of their block', () => {
+    const b = buildView({ ...starterView('bars', 'v'), range: 'B2:C3' }, vals({ B1: 'Ene', C1: 'Feb', A2: 'Norte', A3: 'Sur', B2: 1, C2: 2, B3: 3, C3: 4 }));
+    if (b.kind !== 'bars') throw new Error(b.kind);
+    expect(b.colNames).toEqual(['Ene', 'Feb']);
+    expect(b.rowNames).toEqual(['Norte', 'Sur']);
+  });
+
+  it('a block with numbers around it has no names', () => {
+    const b = buildView({ ...starterView('bars', 'v'), range: 'B2:C3' }, vals({ B1: 5, B2: 1, C2: 2, B3: 3, C3: 4 }));
+    if (b.kind !== 'bars') throw new Error(b.kind);
+    expect(b.colNames).toBeUndefined();
+    expect(b.rowNames).toBeUndefined();
+  });
+
+  it('a range is written with the same decimals at both ends', () => {
+    expect(rangeText([-2.174, 2.11])).toBe('-2,17 … 2,11');
+    expect(rangeText([0, 1234.5])).toBe('0 … 1.235');
+    expect(rangeText([0.0012, 0.0345])).toBe('0,0012 … 0,0345');
+    expect(rangeText([-1, 2])).toBe('-1 … 2');
+    expect(rangeText([0, 3])).toBe('0 … 3');
   });
 });

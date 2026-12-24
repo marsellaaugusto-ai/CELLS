@@ -42,8 +42,16 @@ export async function svgToCanvas(svg: SVGSVGElement, scale = 2, background?: st
 
 export async function svgToPng(svg: SVGSVGElement, name: string, scale = 2): Promise<void> {
   const canvas = await svgToCanvas(svg, scale);
+  // A blob, and the link on the page while it is clicked: some browsers drop the name of a
+  // data: link or of one that is not in the document.
+  const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/png'));
+  if (!blob) throw new Error('No se pudo armar la imagen del lienzo.');
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = canvas.toDataURL('image/png');
+  a.href = url;
   a.download = `${name.replace(/[\\/:*?"<>|]+/g, '-') || 'lienzo'}.png`;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

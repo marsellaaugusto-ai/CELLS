@@ -71,7 +71,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCel
   };
   const [box, setBox] = useState<Box | null>(null);
   const [sideOn, setSideOn] = useState(false);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; right?: boolean } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
   // How far each map has carried the plane (0…1), for the slider and the animation: a moment's
@@ -215,7 +215,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCel
             }}
           />
         ) : (
-          <span className="cv-title">{title}</span>
+          <span className="cv-title" title={title}>{title}</span>
         )}
         <span className="cv-head-tools" onPointerDown={(e) => e.stopPropagation()}>
           <button type="button" className="pill" aria-pressed={spec.axes === 'polar'} title="Ejes polares (r, θ) o cartesianos (x, y)" onClick={() => change((s) => ({ ...s, axes: s.axes === 'polar' ? 'cartesian' : 'polar' }))}>
@@ -230,7 +230,10 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCel
             </button>
           )}
           <ToSheetButton kind="canvas" id={spec.id} title={title} />
-          <button type="button" className="icon-btn" aria-label="Opciones del lienzo" title="Opciones (también con clic derecho)" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })}>
+          <button type="button" className="icon-btn" aria-label="Opciones del lienzo" title="Opciones (también con clic derecho)" onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenu({ x: r.right, y: r.bottom + 4, right: true });
+          }}>
             ⋯
           </button>
           <button type="button" className="icon-btn" aria-label="Cerrar el lienzo" title="Cerrar (queda guardado: se vuelve a abrir desde Gráficos)" onClick={() => change((s) => ({ ...s, closed: true }))}>
@@ -257,7 +260,7 @@ export function CanvasFrame({ spec, ctx, place, change, remove, setCells, setCel
         {showSide && <CanvasSide spec={spec} ready={ready} facts={facts} change={change} selection={selection} activeKey={activeKey} morph={morph} setMorph={setMorph} animate={animate} writeCells={writeCells} calc={calc} />}
       </div>
       {menu && (
-        <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+        <ContextMenu x={menu.x} y={menu.y} alignRight={menu.right} onClose={() => setMenu(null)}>
           <div className="ctx-title">{title} · dónde mostrarlo</div>
           {CANVAS_PLACES.map((p) => (
             <button key={p.id} type="button" role="menuitemradio" aria-checked={place === p.id} onClick={() => change((s) => ({ ...s, place: p.id, closed: false }))}>

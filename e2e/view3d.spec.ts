@@ -14,7 +14,7 @@ test('a surface that reads a cell follows it, and the view turns with the mouse'
   const card = page.locator('.card', { hasText: 'Vista 3D' });
   await card.getByLabel(/^z\(x, y\)/).fill('A1*x*y');
   await card.getByLabel(/^z\(x, y\)/).press('Enter');
-  await expect(view.locator('.v3-legend')).toContainText('z: -19,74 … 19,74');
+  await expect(view.locator('.v3-legend')).toContainText('z: -19,7 … 19,7');
   await type(page, 'A1', '1');
   await expect(view.locator('.v3-legend')).toContainText('z: -9,87 … 9,87');
   // Turning it: a drag on the drawing, no errors.
@@ -43,10 +43,20 @@ test('the 3D example: six variables with the time on a slider, and bars from a b
   await expect(cloud.locator('.v3-legend')).not.toContainText('puntos (hasta');
   await type(page, 'B6', '1');
   await expect(cloud.locator('.v3-legend')).toContainText('11 de 61 puntos');
-  await rail(page, 'Gráficos');
-  await page.locator('.list-item', { hasText: 'Ventas' }).getByRole('button', { name: 'Abrir' }).click();
+  // The legend says what the color and the size are; the axes carry their names.
+  await expect(cloud.locator('.v3-legend')).toContainText('color: Temperatura (°C)');
+  await expect(cloud.locator('.v3-legend')).toContainText('tamaño: Masa (kg)');
+  await expect(cloud.locator('.v3-label', { hasText: 'x (m)' })).toBeVisible();
+  // The three views open with the example; the bars carry the months and the regions.
   const bars = page.getByRole('figure', { name: 'Ventas por región y mes' });
   await expect(bars.locator('.v3-legend')).toContainText('6 columnas × 4 filas');
+  await expect(bars.locator('.v3-label', { hasText: 'Ene' })).toHaveCount(1);
+  await expect(bars.locator('.v3-label', { hasText: 'Norte' })).toHaveCount(1);
+  // The keyboard turns it: the drawing takes the focus and the arrows.
+  await bars.getByTestId('v3-scene').focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('+');
+  await expect(bars.getByTestId('v3-scene')).toBeFocused();
   await expect(cell(page, 'B6')).toHaveClass(/slider/);
   expect(problems).toEqual([]);
 });

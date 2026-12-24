@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { readPref, writePref } from '../storage/prefs';
 
 // The panels' sections fold: a click on a section's title folds it or opens it. In a panel the
@@ -31,6 +31,14 @@ export function FoldScope({ scope, accordion, children }: { scope: string; accor
   const prefKey = `cells:fold:${scope}`;
   const [saved, setSaved] = useState<Saved>(() => readPref<Saved>(prefKey, {}));
   const order = useRef<string[]>([]);
+  // A section opened from elsewhere (openSection) while this panel is on screen.
+  useEffect(() => {
+    const reload = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === scope) setSaved(readPref<Saved>(prefKey, {}));
+    };
+    window.addEventListener(OPEN_EVENT, reload);
+    return () => window.removeEventListener(OPEN_EVENT, reload);
+  }, [scope, prefKey]);
   const save = useCallback(
     (next: Saved) => {
       setSaved(next);
@@ -79,6 +87,19 @@ export function FoldScope({ scope, accordion, children }: { scope: string; accor
 }
 
 export const useFold = () => useContext(FoldContext);
+
+const OPEN_EVENT = 'cells:open-section';
+
+/**
+ * Opens one section of a panel from outside it (a button elsewhere that says «edit this here»),
+ * whether the panel is on screen or opens a moment later: what is saved is what the panel reads.
+ */
+export function openSection(scope: string, key: string) {
+  const prefKey = `cells:fold:${scope}`;
+  const saved = readPref<Saved>(prefKey, {});
+  writePref(prefKey, { ...saved, open: key, folded: (saved.folded ?? []).filter((k) => k !== key) });
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: scope }));
+}
 
 /** A section's key: its title without the cell it names («Validación de B1» → «Validación»). */
 export const foldKey = (title: string) => title.replace(/\s+(?:(?:de|en|·)\s+)?(\S+!)?\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?\b.*$/, '').trim();

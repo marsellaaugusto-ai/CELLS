@@ -49,8 +49,8 @@ export function space3d(): Workbook {
 
   const views: View3DSpec[] = [
     { id: `${s.id}-nube`, kind: 'scatter', title: 'La partícula (6 variables)', cols: { x: 'C10:C70', y: 'D10:D70', z: 'E10:E70', color: 'F10:F70', size: 'G10:G70', time: 'B10:B70' }, timeCell: 'B6', equal: true },
-    { id: `${s.id}-sup`, kind: 'surface', title: 'z = a·sen(x)·cos(y)', expr: '$B$5*sen(x)*cos(y)', x0: '-pi', x1: 'pi', y0: '-pi', y1: 'pi', n: 40, closed: true },
-    { id: `${s.id}-barras`, kind: 'bars', title: 'Ventas por región y mes', range: 'J10:O13', heat: true, closed: true },
+    { id: `${s.id}-sup`, kind: 'surface', title: 'z = a·sen(x)·cos(y)', expr: '$B$5*sen(x)*cos(y)', x0: '-pi', x1: 'pi', y0: '-pi', y1: 'pi', n: 40 },
+    { id: `${s.id}-barras`, kind: 'bars', title: 'Ventas por región y mes', range: 'J10:O13', heat: true },
   ];
   s.layout.views3d = views;
   return workbook('Vistas en 3D', s);

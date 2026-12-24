@@ -26,6 +26,7 @@ import { spillRect, spillTargets } from '../engine/spill';
 import { supabaseUrl } from '../storage/cloud';
 import { Card, PlayIcon, Toggle } from './ui';
 import { ZonesCard } from './ZonesCard';
+import { CHART_EDIT_CARD } from './dock/dockState';
 import { afterRelease } from './afterRelease';
 import type { Spacing } from './Grid';
 import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
@@ -634,7 +635,7 @@ export function GraficosPanel(p: PanelProps) {
       </Card>
       <SparklinesCard sheet={p.sheet} rect={p.rect} activeKey={p.activeKey} edit={p.edit} />
       {active && (
-        <Card title={`Editar · ${active.title || `Gráfico ${charts.indexOf(active) + 1}`}`}>
+        <Card id={CHART_EDIT_CARD} title={`Editar · ${active.title || `Gráfico ${charts.indexOf(active) + 1}`}`}>
           <div className="list">
             <label htmlFor="chart-title" style={{ fontSize: 13 }}>Título</label>
             <input id="chart-title" className="field" value={active.title ?? ''} placeholder="Sin título" onChange={(e) => change({ title: e.target.value })} />

@@ -1,6 +1,8 @@
 import type { Value } from '../model/types';
 import { constant, tryCompile, type Compiled } from '../canvas/expr';
 import { cellRef, readMatrix } from '../canvas/analysis';
+import { toKey } from '../model/address';
+import { parseRange } from '../model/charts';
 import { tryCompileComplex } from '../canvas/complexExpr';
 import { abs, arg, parseComplex } from '../engine/complex';
 import type { View3DSpec } from './types';
@@ -44,6 +46,9 @@ export interface PointsShape {
   size: number[];
   /** How many points there are before the time filter. */
   total: number;
+  /** What the color and the size stand for: the header above their columns. */
+  toneName?: string;
+  sizeName?: string;
 }
 
 export interface BarsShape {
@@ -56,6 +61,9 @@ export interface BarsShape {
   xs: number[];
   ys: number[];
   heat: boolean;
+  /** The texts next to the block, when there are: above each column and left of each row. */
+  colNames?: string[];
+  rowNames?: string[];
 }
 
 export type Shape = (GridShape | PointsShape | BarsShape) & { bounds: Bounds; tones: Range; labels: [string, string, string] };
@@ -248,6 +256,38 @@ function blockGrid(values: Record<string, Value>, ref: string | undefined): Buil
   return { kind: 'grid', nu, nv, x, y, z, tone: z, bounds, tones: bounds.z, labels: ['columna', 'fila', 'valor'] };
 }
 
+/** Both ends of a range with the same decimals (−2,17 … 2,11, not −2,174 … 2,11). */
+export function rangeText(r: Range) {
+  const big = Math.max(Math.abs(r[0]), Math.abs(r[1]));
+  const d = big === 0 || !Number.isFinite(big) ? 0 : Math.max(0, Math.min(4, 2 - Math.floor(Math.log10(big))));
+  // Ends that are whole numbers at that precision go without decimals (-1 … 2, not -1,00 … 2,00).
+  const whole = r.every((v) => Math.abs(v - Math.round(v)) < 0.5 * 10 ** -d);
+  const f = new Intl.NumberFormat('es-AR', { minimumFractionDigits: whole ? 0 : d, maximumFractionDigits: d });
+  return `${f.format(r[0])} … ${f.format(r[1])}`;
+}
+
+/** A cell's text, or '' (a number or an empty cell is no name). */
+const textAt = (values: Record<string, Value>, r: number, c: number) => {
+  if (r < 0 || c < 0) return '';
+  const v = values[toKey(r, c)];
+  return typeof v === 'string' ? v.trim() : '';
+};
+
+/** The names around a block: the row above it and the column left of it, when they hold text. */
+export function blockNames(values: Record<string, Value>, ref: string | undefined) {
+  const rect = ref ? parseRange(ref.replace(/\$/g, '')) : null;
+  if (!rect) return {};
+  const cols = Array.from({ length: rect.c1 - rect.c0 + 1 }, (_, i) => textAt(values, rect.r0 - 1, rect.c0 + i));
+  const rows = Array.from({ length: rect.r1 - rect.r0 + 1 }, (_, j) => textAt(values, rect.r0 + j, rect.c0 - 1));
+  return { colNames: cols.some(Boolean) ? cols : undefined, rowNames: rows.some(Boolean) ? rows : undefined };
+}
+
+/** The header of a column of data: the text in the cell above its first cell. */
+export function headerOf(values: Record<string, Value>, ref: string | undefined) {
+  const rect = ref ? parseRange(ref.replace(/\$/g, '')) : null;
+  return rect ? textAt(values, rect.r0 - 1, rect.c0) || undefined : undefined;
+}
+
 function bars(spec: View3DSpec, values: Record<string, Value>): Built {
   const block = readBlock(values, spec.range);
   if (!block) return { kind: 'error', message: 'Elegí un bloque de celdas con números: una barra por celda.' };
@@ -256,7 +296,7 @@ function bars(spec: View3DSpec, values: Record<string, Value>): Built {
   const heights = block.z.flat();
   const z = range([0, ...heights]);
   const bounds = { x: [0.5, cols + 0.5] as Range, y: [0.5, rows + 0.5] as Range, z };
-  return { kind: 'bars', rows, cols, heights, xs: block.xs, ys: block.ys, heat: spec.heat !== false, bounds, tones: range(heights), labels: ['columna', 'fila', 'valor'] };
+  return { kind: 'bars', rows, cols, heights, xs: block.xs, ys: block.ys, heat: spec.heat !== false, ...blockNames(values, spec.range), bounds, tones: range(heights), labels: ['columna', 'fila', 'valor'] };
 }
 
 function column(values: Record<string, Value>, ref: string | undefined): number[] | null {
@@ -298,7 +338,9 @@ function scatter(spec: View3DSpec, values: Record<string, Value>): Built {
   if (!out.total) return { kind: 'error', message: 'Las columnas no tienen puntos con números.' };
   // The bounds are those of all the points, so the box stays still while the time plays.
   const bounds = { x: range(all.x), y: range(all.y), z: zs ? range(all.z) : ([-1, 1] as Range) };
-  return { ...out, bounds, tones: range(all.tone), labels: ['x', 'y', zs ? 'z' : ''] };
+  const toneName = tones ? headerOf(values, c.color) ?? 'color' : times ? headerOf(values, c.time) ?? 'tiempo' : undefined;
+  const sizeName = sizes ? headerOf(values, c.size) ?? 'tamaño' : undefined;
+  return { ...out, toneName, sizeName, bounds, tones: range(all.tone), labels: [headerOf(values, c.x) ?? 'x', headerOf(values, c.y) ?? 'y', zs ? headerOf(values, c.z) ?? 'z' : ''] };
 }
 
 /** Blue, light yellow, red: Excel's three-color scale, as the sheet's color scales use. */

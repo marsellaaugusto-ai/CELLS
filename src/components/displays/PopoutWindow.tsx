@@ -21,11 +21,12 @@ function openWindow(name: string, title: string): Window | null {
   }
   if (!w) return null;
   const doc = w.document;
-  doc.title = `${title} · Cells`;
   doc.head.replaceChildren();
   const meta = doc.createElement('meta');
   meta.setAttribute('charset', 'utf-8');
   doc.head.appendChild(meta);
+  // After the head is emptied (that would take the <title> with it).
+  doc.title = `${title} · Cells`;
   for (const n of document.querySelectorAll('style, link[rel="stylesheet"]')) doc.head.appendChild(doc.importNode(n, true));
   doc.body.replaceChildren();
   doc.body.className = 'popout-body';
@@ -150,9 +151,14 @@ export function PopoutWindow({ name, title, onClose, onBlocked, children }: {
         }, 0);
       else w.close();
     };
-    // Opened once: the title and name of a panel don't change while it is out.
+    // Opened once: the panel's name doesn't change while it is out (its title follows, below).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The window's title follows what it shows (the right dock changes tab while it is out).
+  useEffect(() => {
+    if (host) host.ownerDocument.title = `${title} · Cells`;
+  }, [host, title]);
 
   return host ? createPortal(<HostDoc.Provider value={host.ownerDocument}>{children}</HostDoc.Provider>, host) : null;
 }

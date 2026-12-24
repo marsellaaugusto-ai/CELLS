@@ -6,6 +6,7 @@ import { MAP_PRESETS, presetOf, type MapGrid } from '../../canvas/maps';
 import { mapResults, type CellWrite } from '../../canvas/mapResults';
 import type { CanvasUpdate } from './CanvasArea';
 import { Field } from './Field';
+import { notifyRemoved } from '../Notices';
 import { CalcEditor, type CalcControls } from './CalcEditor';
 import { isCalc } from '../../canvas/calcTools';
 
@@ -49,7 +50,7 @@ function LayerEditor({ layer, set, selection, activeKey, map, calc }: { layer: L
     <div className="cv-row">
       <span>{label}</span>
       <Field label={label} value={layer[key] ?? ''} placeholder="C6:E8" onSave={(v) => set({ [key]: v.toUpperCase().replace(/\$/g, '').trim() })} />
-      <button type="button" className="pill" title={`Usar ${selection}`} onClick={() => set({ [key]: selection })}>
+      <button type="button" className="pill" title={`Tomar la selección de la hoja: ${selection}`} onClick={() => set({ [key]: selection })}>
         Usar {selection}
       </button>
     </div>
@@ -58,7 +59,7 @@ function LayerEditor({ layer, set, selection, activeKey, map, calc }: { layer: L
     <div className="cv-row">
       <span>{label}</span>
       <Field label={label} value={layer[key] ?? ''} placeholder="B2" onSave={(v) => set({ [key]: v.toUpperCase().replace(/\$/g, '').trim() })} />
-      <button type="button" className="pill" title={`Usar ${activeKey}`} onClick={() => set({ [key]: activeKey })}>
+      <button type="button" className="pill" title={`Tomar la celda elegida en la hoja: ${activeKey}`} onClick={() => set({ [key]: activeKey })}>
         Usar {activeKey}
       </button>
     </div>
@@ -67,7 +68,7 @@ function LayerEditor({ layer, set, selection, activeKey, map, calc }: { layer: L
     case 'function': return expr('expr', 'y =', 'x^2 - 2x');
     case 'polar': return <>{expr('expr', 'r =', 'cos(3θ)')}{interval}</>;
     case 'parametric': return <>{expr('expr', 'x(t) =', 'cos(t)')}{expr('expr2', 'y(t) =', 'sen(t)')}{interval}</>;
-    case 'implicit': return expr('expr', '0 =', 'x^2 + y^2 = 4');
+    case 'implicit': return expr('expr', 'Ecuación', 'x^2 + y^2 = 4');
     case 'conic': return range('Matriz M');
     case 'transform': return range('Matriz A');
     case 'system': return range('Ecuaciones (a b c)');
@@ -185,10 +186,19 @@ export function CanvasSide({ spec, ready, facts, change, selection, activeKey, m
               />
               <b>{i + 1}. {kind.label}</b>
               <span className="cv-tools">
-                <button type="button" className="icon-btn" aria-pressed={!layer.hidden} title={layer.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => setLayer(layer.id, { hidden: !layer.hidden })}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={layer.hidden ? 'Mostrar la capa' : 'Ocultar la capa'}
+                  title={layer.hidden ? 'Mostrar' : 'Ocultar'}
+                  onClick={() => setLayer(layer.id, { hidden: !layer.hidden })}
+                >
                   {layer.hidden ? '◌' : '●'}
                 </button>
-                <button type="button" className="icon-btn" aria-label="Quitar la capa" title="Quitar la capa" onClick={() => change((s) => ({ ...s, layers: s.layers.filter((l) => l.id !== layer.id) }))}>
+                <button type="button" className="icon-btn" aria-label="Quitar la capa" title="Quitar la capa" onClick={() => {
+                    change((s) => ({ ...s, layers: s.layers.filter((l) => l.id !== layer.id) }));
+                    notifyRemoved(`Se quitó la capa ${i + 1} (${kind.label}).`);
+                  }}>
                   ×
                 </button>
               </span>

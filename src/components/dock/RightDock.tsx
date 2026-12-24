@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { css } from '../../uiScale';
 import { dragX, panelCanvases, readNumber, writeNumber } from '../canvas/CanvasArea';
 import { views3dOf } from '../view3d/Views3D';
@@ -6,12 +6,24 @@ import type { Sheet } from '../../model/types';
 import { DOCK_COLORS, DockIcon } from '../ModeIcon';
 import { DOCK_TABS, type DockState, type DockTab } from './dockState';
 import { PopoutWindow } from '../displays/PopoutWindow';
-import { notify } from '../Notices';
+import { notify, returnKeysOnClick } from '../Notices';
 
 // The right dock's frame: the rail (always there, with how many of each the sheet has) and the
 // panel it opens, which folds with » or with the rail's button again, and widens by dragging.
 
 const W = { min: 280, normal: 440, max: 1200 };
+/** What the sheet keeps however wide the panel is dragged, in the app's pixels. */
+const SHEET_KEEPS = 420;
+
+/**
+ * The widest the panel may be now: its width plus what the sheet beside it can give, so the
+ * sheet keeps SHEET_KEEPS (the panel doesn't cover it on a small screen).
+ */
+export function widest(panel: Element | null | undefined, now: number) {
+  const main = panel?.parentElement?.querySelector(':scope > main');
+  if (!main) return W.max;
+  return Math.max(W.min, Math.min(W.max, Math.round(now + css(main.getBoundingClientRect().width) - SHEET_KEEPS)));
+}
 
 interface Props {
   sheet: Sheet;
@@ -35,6 +47,16 @@ export function RightDock({ sheet, state, setState, programs, children }: Props)
   const [w, setW] = useState(() => readNumber('cells:dockW', W.normal));
   /** The panel in a window of its own (the rail stays here and changes what it shows). */
   const [away, setAway] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+  /** The width shown: the one chosen, unless the window is too small for it (then the sheet keeps its part). */
+  const [cap, setCap] = useState<number>(W.max);
+  useEffect(() => {
+    const measure = () => setCap((c) => widest(panelRef.current, Math.min(w, c)));
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [w, state.open, away]);
+  const shown = Math.min(w, cap);
   const counts = dockCounts(sheet, programs);
   const tab = DOCK_TABS.find((t) => t.id === state.tab) ?? DOCK_TABS[0];
   const save = (next: number) => {
@@ -51,24 +73,28 @@ export function RightDock({ sheet, state, setState, programs, children }: Props)
             aria-orientation="vertical"
             aria-label="Ancho del panel derecho"
             aria-valuemin={W.min}
-            aria-valuemax={W.max}
-            aria-valuenow={w}
+            aria-valuemax={cap}
+            aria-valuenow={shown}
             tabIndex={0}
             title="Arrastrá para cambiar el ancho del panel · doble clic: ancho normal"
             onPointerDown={(e) => {
               const right = (e.currentTarget.nextElementSibling as HTMLElement).getBoundingClientRect().right;
-              let next = w;
-              dragX(e, (x) => setW((next = Math.round(Math.min(W.max, Math.max(W.min, css(right - x)))))), () => writeNumber('cells:dockW', next));
+              let next = shown;
+              const most = widest(panelRef.current, shown);
+              setCap(most);
+              dragX(e, (x) => setW((next = Math.round(Math.min(most, Math.max(W.min, css(right - x)))))), () => writeNumber('cells:dockW', next));
             }}
             onDoubleClick={() => save(W.normal)}
             onKeyDown={(e) => {
               const d = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0;
               if (!d) return;
               e.preventDefault();
-              save(Math.min(W.max, Math.max(W.min, w + d)));
+              const most = widest(panelRef.current, shown);
+              setCap(most);
+              save(Math.min(most, Math.max(W.min, shown + d)));
             }}
           />
-          <aside className="panel right-panel dock-panel" aria-label={`Panel ${tab.title}`} style={{ flexBasis: w, '--dock-c': DOCK_COLORS[tab.id] } as CSSProperties}>
+          <aside ref={panelRef} className="panel right-panel dock-panel" onClick={returnKeysOnClick} aria-label={`Panel ${tab.title}`} style={{ flexBasis: shown, '--dock-c': DOCK_COLORS[tab.id] } as CSSProperties}>
             <div className="mode-head dock-head">
               <h1>{tab.title}</h1>
               <button type="button" className="mode-collapse dock-window" aria-label={`Abrir ${tab.title} en una ventana aparte`} title="Abrir en una ventana aparte (por ejemplo, en otra pantalla)" onClick={() => setAway(true)}>

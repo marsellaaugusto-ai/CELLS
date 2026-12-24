@@ -32,7 +32,9 @@ export interface MapPreset {
   about: string;
 }
 
-const g = (u0: string, u1: string, du: string, v0: string, v1: string, dv: string): MapGrid => ({ u0, u1, du, v0, v1, dv });
+// Written with a decimal comma, as everything else on screen (the canvas reads both).
+const dec = (x: string) => x.replace(/(\d)\.(\d)/g, '$1,$2');
+const g = (u0: string, u1: string, du: string, v0: string, v1: string, dv: string): MapGrid => ({ u0: dec(u0), u1: dec(u1), du: dec(du), v0: dec(v0), v1: dec(v1), dv: dec(dv) });
 
 export const MAP_PRESETS: MapPreset[] = [
   { id: 'square', label: 'w = z²', mode: 'complex', expr: 'z^2', grid: g('-4', '4', '1', '-4', '4', '1'), about: 'Eleva al cuadrado: duplica los ángulos y eleva al cuadrado los módulos. Los enteros de Gauss a+bi van a (a²−b²) + 2ab·i, y |z²| = a² + b²: así salen las ternas pitagóricas.' },
@@ -40,8 +42,8 @@ export const MAP_PRESETS: MapPreset[] = [
   { id: 'inverse', label: 'w = 1/z', mode: 'complex', expr: '1/z', grid: g('-3', '3', '0.5', '-3', '3', '0.5'), about: 'La inversión: las rectas pasan a circunferencias por el origen; lo que está cerca de 0 se va lejos.' },
   { id: 'joukowski', label: 'w = z + 1/z (Joukowski)', mode: 'complex', expr: 'z + 1/z', grid: g('-3', '3', '0.25', '-3', '3', '0.25'), about: 'La transformación de Joukowski: la circunferencia |z| = 1 se aplasta en el segmento [−2, 2]; se usa para perfiles de alas.' },
   { id: 'polar', label: 'Coordenadas polares', mode: 'coords', expr: 'u cos(v)', expr2: 'u sen(v)', grid: g('0', '5', '0.5', '0', '2*pi', 'pi/12'), about: 'x = r·cos θ, y = r·sen θ (u = r, v = θ): circunferencias y rayos, ortogonales entre sí.' },
-  { id: 'parabolic', label: 'Coordenadas parabólicas', mode: 'coords', expr: 'u v', expr2: '(v^2 - u^2)/2', grid: g('0', '3', '0.25', '-3', '3', '0.25'), about: 'x = σ·τ, y = (τ² − σ²)/2 (u = σ, v = τ): dos familias de parábolas con el mismo foco que se cortan en ángulo recto. Es z²/2 con z = τ + iσ.' },
-  { id: 'elliptic', label: 'Coordenadas elípticas', mode: 'coords', expr: 'cosh(u) cos(v)', expr2: 'senh(u) sen(v)', grid: g('0', '2', '0.2', '0', '2*pi', 'pi/12'), about: 'x = cosh μ·cos ν, y = senh μ·sen ν: elipses e hipérbolas con los mismos focos (±1; 0).' },
+  { id: 'parabolic', label: 'Coordenadas parabólicas', mode: 'coords', expr: 'u v', expr2: '(v^2 - u^2)/2', grid: g('0', '3', '0.25', '-3', '3', '0.25'), about: 'x = u·v, y = (v² − u²)/2: dos familias de parábolas con el mismo foco que se cortan en ángulo recto. Es z²/2 con z = v + iu.' },
+  { id: 'elliptic', label: 'Coordenadas elípticas', mode: 'coords', expr: 'cosh(u) cos(v)', expr2: 'senh(u) sen(v)', grid: g('0', '2', '0.2', '0', '2*pi', 'pi/12'), about: 'x = cosh u·cos v, y = senh u·sen v: elipses e hipérbolas con los mismos focos (±1; 0).' },
   { id: 'bipolar', label: 'Coordenadas bipolares', mode: 'coords', expr: 'senh(v)/(cosh(v) - cos(u))', expr2: 'sen(u)/(cosh(v) - cos(u))', grid: g('pi/12', '23*pi/12', 'pi/12', '-2', '2', '0.25'), about: 'Dos familias de circunferencias alrededor de los focos (±1; 0), ortogonales entre sí.' },
   { id: 'matrix', label: 'Matriz de la hoja', mode: 'matrix', grid: g('-5', '5', '1', '-5', '5', '1'), about: 'Una matriz 2×2 es lineal; una 3×3 actúa en coordenadas homogéneas [x y 1]: traslaciones (afín) o perspectivas (proyectiva).' },
   { id: 'own-complex', label: 'Propia: w = f(z)', mode: 'complex', expr: 'z^3', grid: g('-2', '2', '0.25', '-2', '2', '0.25'), about: 'Escribí f(z) con z, i, números, funciones (e^z, sen, ln, raiz, conj) y celdas.' },

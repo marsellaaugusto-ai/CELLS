@@ -4,7 +4,14 @@ import { useHostDoc } from './displays/hostDoc';
 import { useRestoreFocus } from './useRestoreFocus';
 
 /** A small menu at the pointer; closes on a click outside, Escape, or after a choice. */
-export function ContextMenu({ x, y, onClose, children }: { x: number; y: number; onClose(): void; children: ReactNode }) {
+export function ContextMenu({ x, y, onClose, children, alignRight }: {
+  x: number;
+  y: number;
+  onClose(): void;
+  children: ReactNode;
+  /** x is where the menu ends (a ⋯ button at a panel's right edge: the menu opens inward). */
+  alignRight?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<string | null>(null);
   const [pos, setPos] = useState({ left: x, top: y, visibility: 'hidden' as 'hidden' | 'visible' });
@@ -20,7 +27,8 @@ export function ContextMenu({ x, y, onClose, children }: { x: number; y: number;
       const z = parseFloat(win.getComputedStyle(el).zoom) || 1;
       const r = el.getBoundingClientRect();
       const w = r.width, h = r.height;
-      setPos({ left: Math.max(8, Math.min(x, win.innerWidth - w - 8)) / z, top: Math.max(8, Math.min(y, win.innerHeight - h - 8)) / z, visibility: 'visible' });
+      const from = alignRight ? x - w : x;
+      setPos({ left: Math.max(8, Math.min(from, win.innerWidth - w - 8)) / z, top: Math.max(8, Math.min(y, win.innerHeight - h - 8)) / z, visibility: 'visible' });
       el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     }
     const down = (e: Event) => !el?.contains(e.target as Node) && onClose();
@@ -33,7 +41,7 @@ export function ContextMenu({ x, y, onClose, children }: { x: number; y: number;
       win.removeEventListener('keydown', key);
       win.removeEventListener('resize', onClose);
     };
-  }, [x, y, onClose, doc]);
+  }, [x, y, onClose, doc, alignRight]);
   // Over everything, in screen pixels (outside the app's size, see uiScale.ts).
   return createPortal(
     <div

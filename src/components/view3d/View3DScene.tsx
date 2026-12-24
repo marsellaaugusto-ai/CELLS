@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { heatColor, phaseColor, unit, type Bounds, type Shape } from '../../view3d/build';
@@ -113,6 +113,58 @@ function barsMesh(shape: Extract<Shape, { kind: 'bars' }>, map: ReturnType<typeo
   return mesh;
 }
 
+/** A name or a number pinned to a point of the drawing (it follows it as the view turns). */
+interface Label {
+  at: THREE.Vector3;
+  text: string;
+  kind: 'axis' | 'tick' | 'cat';
+}
+
+const short = (v: number) => {
+  const a = Math.abs(v);
+  const d = a === 0 || !Number.isFinite(a) ? 0 : Math.max(0, Math.min(3, 2 - Math.floor(Math.log10(a))));
+  return new Intl.NumberFormat('es-AR', { maximumFractionDigits: d }).format(v);
+};
+
+/** The labels of a shape: the axes with their ends, or the rows and columns of the bars. */
+function labelsOf(shape: Shape, map: ReturnType<typeof scaler>): Label[] {
+  const [hx, hy, hz] = map.half;
+  const out: Label[] = [];
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const pad = 0.14;
+  if (shape.kind === 'bars') {
+    shape.colNames?.forEach((name, i) => {
+      if (!name) return;
+      const [x] = map.at(i + 1, 1, 0);
+      out.push({ at: v(x, -hy - pad, -hz), text: name, kind: 'cat' });
+    });
+    shape.rowNames?.forEach((name, j) => {
+      if (!name) return;
+      const [, y] = map.at(1, shape.rows - j, 0);
+      out.push({ at: v(hx + pad, y, -hz), text: name, kind: 'cat' });
+    });
+  } else {
+    // x along the front edge, y along the right one. The two meet at a corner, so y's numbers
+    // stand farther out: the end of one never writes over the start of the other.
+    const [nx, ny] = shape.labels;
+    out.push({ at: v(0, -hy - 2 * pad, -hz), text: nx, kind: 'axis' });
+    out.push({ at: v(-hx, -hy - pad, -hz), text: short(shape.bounds.x[0]), kind: 'tick' });
+    out.push({ at: v(hx, -hy - pad, -hz), text: short(shape.bounds.x[1]), kind: 'tick' });
+    out.push({ at: v(hx + 4 * pad, 0, -hz), text: ny, kind: 'axis' });
+    out.push({ at: v(hx + 2.5 * pad, -hy, -hz), text: short(shape.bounds.y[0]), kind: 'tick' });
+    out.push({ at: v(hx + 2.5 * pad, hy, -hz), text: short(shape.bounds.y[1]), kind: 'tick' });
+  }
+  // The height on the front left edge (the labels are drawn over everything, so an edge at the
+  // back would put them on the shape), out to the left of x's first number.
+  const nz = shape.labels[2];
+  if (nz) {
+    out.push({ at: v(-hx - 4 * pad, -hy, 0), text: nz, kind: 'axis' });
+    out.push({ at: v(-hx - 2.5 * pad, -hy, -hz), text: short(shape.bounds.z[0]), kind: 'tick' });
+    out.push({ at: v(-hx - 2.5 * pad, -hy, hz), text: short(shape.bounds.z[1]), kind: 'tick' });
+  }
+  return out.filter((l) => l.text);
+}
+
 export interface SceneHandle {
   reset(): void;
 }
@@ -123,6 +175,8 @@ export type Tint = (v: number) => [number, number, number];
 export default function View3DScene({ shape, equal, dark, resetKey, tint }: { shape: Shape; equal: boolean; dark: boolean; resetKey: number; tint?: Tint }) {
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{ renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; controls: OrbitControls; content: THREE.Group; draw(): void } | null>(null);
+  const labelBox = useRef<HTMLDivElement>(null);
+  const labels = useRef<Label[]>([]);
   const [failed, setFailed] = useState(false);
 
   // The renderer, camera and controls: once.
@@ -130,7 +184,9 @@ export default function View3DScene({ shape, equal, dark, resetKey, tint }: { sh
     const el = host.current!;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      // No preserveDrawingBuffer: keeping each frame costs a read of the GPU every time it draws.
+      // A picture of the view (A la hoja) draws it with renderNow() and reads it right away.
+      renderer = new THREE.WebGLRenderer({ antialias: true });
     } catch {
       setFailed(true);
       return;
@@ -151,11 +207,32 @@ export default function View3DScene({ shape, equal, dark, resetKey, tint }: { sh
     controls.enableDamping = false;
     controls.saveState();
     let frame = 0;
+    const place = () => {
+      const box = labelBox.current;
+      if (!box) return;
+      const w = el.clientWidth, h = el.clientHeight;
+      const list = labels.current;
+      while (box.children.length > list.length) box.lastChild!.remove();
+      while (box.children.length < list.length) box.appendChild(document.createElement('span'));
+      const p = new THREE.Vector3();
+      list.forEach((l, i) => {
+        const span = box.children[i] as HTMLElement;
+        p.copy(l.at).applyMatrix4(content.matrixWorld).project(camera);
+        span.className = `v3-label v3-${l.kind}`;
+        span.textContent = l.text;
+        span.style.display = p.z > 1 ? 'none' : '';
+        span.style.transform = `translate(${((p.x + 1) / 2) * w}px, ${((1 - p.y) / 2) * h}px) translate(-50%, -50%)`;
+      });
+    };
     const draw = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => renderer.render(scene, camera));
+      frame = requestAnimationFrame(() => {
+        renderer.render(scene, camera);
+        place();
+      });
     };
     controls.addEventListener('change', draw);
+    (renderer.domElement as HTMLCanvasElement & { renderNow?(): void }).renderNow = () => renderer.render(scene, camera);
     const fit = () => {
       const w = el.clientWidth || 1, h = el.clientHeight || 1;
       renderer.setSize(w, h);
@@ -209,11 +286,52 @@ export default function View3DScene({ shape, equal, dark, resetKey, tint }: { sh
     floor.scale.set(hx, 1, hy);
     floor.position.z = -hz;
     t.content.add(floor);
+    labels.current = labelsOf(shape, map);
     t.draw();
   }, [shape, equal, dark, tint]);
 
+  /** The keyboard: arrows turn it, + and − bring it closer or farther, 0 goes back to the start. */
+  const keys = (e: ReactKeyboardEvent) => {
+    const t = three.current;
+    if (!t) return;
+    const { camera, controls } = t;
+    const offset = camera.position.clone().sub(controls.target);
+    const step = Math.PI / 18;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') offset.applyAxisAngle(new THREE.Vector3(0, 0, 1), e.key === 'ArrowLeft' ? -step : step);
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const side = new THREE.Vector3().crossVectors(offset, camera.up).normalize();
+      const next = offset.clone().applyAxisAngle(side, e.key === 'ArrowUp' ? step : -step);
+      // Not over the top or under the floor: the view would flip.
+      if (Math.abs(next.clone().normalize().z) < 0.98) offset.copy(next);
+    } else if (e.key === '+' || e.key === '=') offset.multiplyScalar(0.88);
+    else if (e.key === '-') offset.multiplyScalar(1 / 0.88);
+    else if (e.key === '0') {
+      controls.reset();
+      t.draw();
+      e.preventDefault();
+      return;
+    } else return;
+    e.preventDefault();
+    camera.position.copy(controls.target).add(offset);
+    controls.update();
+    t.draw();
+  };
+
   if (failed) return <div className="v3-error">Este navegador no puede dibujar en 3D (WebGL no está disponible).</div>;
-  return <div ref={host} className="v3-scene" data-testid="v3-scene" />;
+  return (
+    <div
+      ref={host}
+      className="v3-scene"
+      data-testid="v3-scene"
+      tabIndex={0}
+      role="application"
+      aria-roledescription="vista 3D"
+      aria-label="Vista 3D: con las flechas gira, con + y − se acerca o se aleja, con 0 vuelve al principio"
+      onKeyDown={keys}
+    >
+      <div ref={labelBox} className="v3-labels" aria-hidden="true" />
+    </div>
+  );
 }
 
 function dispose(group: THREE.Object3D) {

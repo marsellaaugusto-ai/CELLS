@@ -163,7 +163,7 @@ function Chip(p: NodeViewProps) {
         </button>
       </span>
       {spots.map(({ port, spot }) => (
-        <PortDot key={`${spot.dir}:${port.id}`} node={n.id} id={port.id} label="" spot={spot} origin={n} color={spot.dir === 'out' ? p.tint : undefined} wired={p.wired(n.id, port.id)} onStart={p.startWire} />
+        <PortDot key={`${spot.dir}:${port.id}`} node={n.id} id={port.id} label="" name={('name' in n && typeof n.name === 'string' && n.name) || KIND_NAME[n.kind]} spot={spot} origin={n} color={spot.dir === 'out' ? p.tint : undefined} wired={p.wired(n.id, port.id)} onStart={p.startWire} />
       ))}
       {problems.length > 0 && <p className="pg-chip-problem">{problems.join(' · ')}</p>}
     </div>
@@ -230,6 +230,7 @@ export function NodeCard(p: NodeViewProps) {
             node={n.id}
             id={port.id}
             label={port.label}
+            name={('name' in n && typeof n.name === 'string' && n.name) || KIND_NAME[n.kind]}
             spot={spot}
             origin={n}
             color={spot.dir === 'out' ? p.tint : undefined}
