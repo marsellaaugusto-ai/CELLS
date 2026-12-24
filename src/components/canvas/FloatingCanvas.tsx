@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { css } from '../../uiScale';
+import { returnKeysOnClick } from '../Notices';
 
 // A canvas floating over the sheet, like a chart in Excel: moved by its title bar, resized from
 // its corner. Where it sits is each person's own and is remembered in this browser.
@@ -36,7 +37,7 @@ function write(id: string, r: Rect) {
  * so it doesn't hide the title and the numbers it explains. It tries its own size and two smaller
  * ones, prefers the right and the top, and returns null when the sheet's area is too small.
  */
-export function freeSpot(host: HTMLElement, r: Rect, index: number): Rect | null {
+export function freeSpot(host: HTMLElement, r: Rect, index: number, self?: HTMLElement | null): Rect | null {
   const box = host.getBoundingClientRect();
   const zoom = box.width / (host.clientWidth || box.width) || 1;
   // Only the part of the sheet's area in view counts: a box around it may clip it.
@@ -48,6 +49,13 @@ export function freeSpot(host: HTMLElement, r: Rect, index: number): Rect | null
     const b = c.getBoundingClientRect();
     if (b.bottom < box.top || b.top > box.bottom || b.right < box.left || b.left > box.right) return;
     taken.push({ x: (b.left - box.left) / zoom, y: (b.top - box.top) / zoom, w: b.width / zoom, h: b.height / zoom });
+  });
+  // Another window already floating there: never on top of it (counted as if it hid much data).
+  host.querySelectorAll<HTMLElement>('.cv-float').forEach((f) => {
+    if (f === self) return;
+    const b = f.getBoundingClientRect();
+    const t = { x: (b.left - box.left) / zoom, y: (b.top - box.top) / zoom, w: b.width / zoom, h: b.height / zoom };
+    for (let k = 0; k < 4; k++) taken.push(t);
   });
   return bestSpot(taken, W, H, r, index);
 }
@@ -112,7 +120,7 @@ export function FloatingCanvas({ id, index, right, children }: { id: string; ind
     auto.current = true;
     const place = () => {
       if (!auto.current) return;
-      const spot = freeSpot(host, read(id, index), index);
+      const spot = freeSpot(host, read(id, index), index, el.current);
       if (spot) setRect(spot);
       else if (right) setRect((r) => ({ ...r, x: Math.max(0, host.clientWidth - r.w - 16 - index * 28) }));
     };
@@ -191,7 +199,7 @@ export function FloatingCanvas({ id, index, right, children }: { id: string; ind
   };
 
   return (
-    <div ref={el} className="cv-float" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
+    <div ref={el} className="cv-float" onClick={returnKeysOnClick} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
       {children(grab, grow)}
     </div>
   );

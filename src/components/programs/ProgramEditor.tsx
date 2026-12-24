@@ -26,6 +26,8 @@ import { nameOf, quickNode, quickStep, type QuickFrom } from '../../programs/qui
 
 /** The canvas's zoom: from far enough to see a large program to close enough to read every detail. */
 const PG_ZOOM = { min: 0.25, max: 4 };
+/** Below this the names on the nodes can't be read: fitting a program stops here (and it scrolls). */
+const READABLE = 0.75;
 const ADD: NodeKind[] = ['input', 'value', 'formula', 'cases', 'stop', 'iterate', 'each', 'output'];
 const ADD_HELP: Record<NodeKind, string> = {
   input: 'Un argumento de la función: =PROGRAMA(A1) le da el valor de A1',
@@ -115,14 +117,16 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
     },
     [program, functions],
   );
-  // A program opened that doesn't fit: shown smaller, so all of it is in view (not below 60 %).
+  // A program opened that doesn't fit: shown smaller, so all of it is in view, but not so small
+  // that it can't be read (then it scrolls, from its start).
   useEffect(() => {
     const box = scrollRef.current?.getBoundingClientRect();
     if (!program || !box?.width || !worldRef.current) return;
     const b = bounds(program);
     const k = worldRef.current.getBoundingClientRect().width / b.w / zoom;
     const fit = Math.min(box.width / k / b.w, box.height / k / b.h);
-    if (fit < zoom) setZoomState(Math.max(0.6, Math.round(fit * 20) / 20));
+    if (fit < zoom) setZoomState(Math.max(READABLE, Math.round(fit * 20) / 20));
+    scrollRef.current?.scrollTo({ left: 0, top: 0 });
     // Only when another program opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [program?.id]);
@@ -333,17 +337,22 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
         <button type="button" className={`pg-add pg-plot-toggle${plotOpen ? ' pg-on' : ''}`} aria-pressed={plotOpen} title="El recorrido de los valores de un Iterar: cada valor un punto y una flecha al siguiente" onClick={() => setPlot(!plotOpen)}>
           Gráfico
         </button>
-        <span className="pg-spacer pg-quick-tip">Doble clic en el lienzo, o soltá un cable en el vacío, para crear un nodo escribiendo</span>
+        <span className="pg-spacer pg-quick-tip" title="Doble clic en el lienzo, o soltá un cable en el vacío, para crear un nodo escribiendo">
+          Doble clic en el lienzo: un nodo nuevo
+        </span>
         <ZoomControl
           label="del programa"
           value={zoom}
           onChange={setZoom}
           min={PG_ZOOM.min}
           max={PG_ZOOM.max}
+          fitLabel="Ajustar: todo el programa a la vista, sin achicarlo tanto que no se lea"
           onFit={() => {
             const box = scrollRef.current?.getBoundingClientRect();
             const k = ratio() / zoom;
-            if (box) setZoom(Math.max(PG_ZOOM.min, Math.min(1.5, Math.min(box.width / k / size.w, box.height / k / size.h))));
+            if (!box) return;
+            setZoom(Math.max(READABLE, Math.min(1.5, Math.min(box.width / k / size.w, box.height / k / size.h))));
+            scrollRef.current?.scrollTo({ left: 0, top: 0 });
           }}
         />
       </div>

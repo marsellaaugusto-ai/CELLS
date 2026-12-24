@@ -27,16 +27,24 @@ export function FinancePlot({ kind, data, width: W, height: H, fmt }: Props) {
 
   if (kind === 'waterfall') {
     const steps = waterfallSteps(data.categories, s.values);
+    const lo = Math.min(0, ...steps.map((x) => Math.min(x.from, x.to))), hi = Math.max(0, ...steps.map((x) => Math.max(x.from, x.to)));
     const M = { top: 14, right: 20, bottom: 40, left: 64 };
     const iw = W - M.left - M.right, ih = H - M.top - M.bottom;
-    const ticks = niceTicks(Math.min(0, ...steps.map((x) => Math.min(x.from, x.to))), Math.max(0, ...steps.map((x) => Math.max(x.from, x.to))));
+    const band = iw / Math.max(1, steps.length), w = Math.max(4, band * 0.62);
+    // The values on the bars only when they fit side by side (else they show on hover).
+    const valueOf = (st: (typeof steps)[number]) => fmt(st.kind === 'total' ? st.to : st.to - st.from);
+    const showValues = Math.max(...steps.map((st) => valueOf(st).length)) * 6.4 <= band;
+    // Room under the lowest bar for its label, and over the highest for its own: the labels
+    // never sit on the zero line or inside a bar where they might not fit.
+    const room = showValues ? (hi - lo || 1) * 0.1 : 0;
+    const ticks = niceTicks(lo < 0 ? lo - room : lo, hi > 0 ? hi + room : hi);
     const v0 = ticks[0], v1 = ticks[ticks.length - 1];
     const y = (v: number) => M.top + ih - ((v - v0) / (v1 - v0 || 1)) * ih;
-    const band = iw / Math.max(1, steps.length), w = Math.max(4, band * 0.62);
     const x = (i: number) => M.left + band * (i + 0.5);
     // Labels that don't fit their bar go on two rows, alternating, before they are cut short.
     const chars = Math.max(3, Math.floor(band / 7));
     const stagger = steps.some((st) => st.label.length > chars);
+
     return (
       <>
         <svg width={W} height={H} role="img" aria-label={`Cascada de ${s.name}`} onMouseLeave={() => setHover(null)}>
@@ -54,14 +62,8 @@ export function FinancePlot({ kind, data, width: W, height: H, fmt }: Props) {
                 <rect x={x(i) - w / 2} y={top} width={w} height={Math.max(1, bottom - top)} rx={2} fill={color} />
                 {/* The line that carries the running total to the next bar. */}
                 {i < steps.length - 1 && st.kind !== 'total' && <line x1={x(i) + w / 2} x2={x(i + 1) - w / 2} y1={y(st.to)} y2={y(st.to)} className="plot-grid" strokeDasharray="3 3" />}
-                {/* A fall is labeled under its bar (inside it, in white, when the bar reaches the
-                    floor), so the label never sits on the zero line. */}
-                {(() => {
-                  const value = fmt(st.kind === 'total' ? st.to : st.to - st.from);
-                  if (st.kind !== 'down') return <text x={x(i)} y={top - 4} textAnchor="middle" className="plot-tick">{value}</text>;
-                  const under = bottom + 12 <= M.top + ih - 2;
-                  return <text x={x(i)} y={under ? bottom + 12 : top + 12} textAnchor="middle" className="plot-tick" style={under ? undefined : { fill: '#fff' }}>{value}</text>;
-                })()}
+                {/* A fall is labeled under its bar, a rise or a total over it. */}
+                {showValues && <text x={x(i)} y={st.kind === 'down' ? bottom + 12 : top - 4} textAnchor="middle" className="plot-tick">{valueOf(st)}</text>}
                 <text x={x(i)} y={M.top + ih + 16 + (stagger && i % 2 ? 13 : 0)} textAnchor="middle" className="plot-tick">{fit(st.label, stagger ? 2 * chars : chars)}</text>
               </g>
             );

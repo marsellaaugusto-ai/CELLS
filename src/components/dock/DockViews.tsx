@@ -27,6 +27,11 @@ export function DockViews({ sheet, values, edit, dark, cond }: Props) {
   const closed = views.filter((v) => v.closed);
   return (
     <>
+      {closed.length === views.length && (
+        <p className="dock-empty">
+          Las vistas 3D de esta hoja están cerradas (siguen guardadas). Tocá una para abrirla.
+        </p>
+      )}
       {closed.length > 0 && (
         <div className="row dock-picks">
           {closed.map((v) => (

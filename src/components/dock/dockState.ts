@@ -19,3 +19,6 @@ export interface DockState {
 }
 
 export const isDockTab = (t: unknown): t is DockTab => DOCK_TABS.some((d) => d.id === t);
+
+/** The Gráficos panel's section that edits a chart: «Editar» in the dock opens it. */
+export const CHART_EDIT_CARD = 'editar-grafico';

@@ -69,7 +69,7 @@ export interface CanvasSpec {
 
 export const LAYER_KINDS: { id: LayerKind; label: string; hint: string }[] = [
   { id: 'function', label: 'y = f(x)', hint: 'x^2 - 2*x · sen(x) · A1*x + B1' },
-  { id: 'polar', label: 'r = f(θ)', hint: 'cos(3θ) · 1 + cos(t)' },
+  { id: 'polar', label: 'r = f(θ)', hint: 'cos(3θ) · 1 + cos(θ)' },
   { id: 'parametric', label: 'Paramétrica', hint: 'x = cos(t) · y = sen(t)' },
   { id: 'implicit', label: 'Implícita', hint: 'x^2 + y^2 = 4' },
   { id: 'conic', label: 'Cónica (matriz 3×3)', hint: '[x y 1]·M·[x y 1]ᵀ = 0' },

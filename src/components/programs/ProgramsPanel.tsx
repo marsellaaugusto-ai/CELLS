@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Card } from '../ui';
+import { openSection } from '../fold';
 import { Field } from '../canvas/Field';
 import type { PanelProps } from '../Panels';
 import { PROGRAM_TEMPLATES, programFrom } from '../../programs/templates';
@@ -7,6 +8,8 @@ import { freeName, programNameProblem, RUN_ANY, tidyName } from '../../programs/
 import { analyze } from '../../programs/structure';
 import { newId } from '../../model/types';
 import type { Program } from '../../programs/types';
+
+const THIS_PROGRAM = 'este-programa';
 
 /** How a program is called from the sheet: =COLLATZ(n0), and its outputs by name. */
 function usage(p: Program): { call: string; outputs: string[] } {
@@ -23,6 +26,8 @@ export function ProgramsPanel(p: PanelProps) {
     const prog = programFrom(t, programs);
     p.edit({ type: 'program', id: prog.id, update: () => prog });
     p.setProgramId(prog.id);
+    // What was just made: its name, how to use it in the sheet (not the list of examples).
+    openSection('programas', THIS_PROGRAM);
   };
   return (
     <>
@@ -78,6 +83,7 @@ function ThisProgram(p: PanelProps & { program: Program }) {
   const { program } = p;
   const programs = p.wb.programs ?? [];
   const [nameError, setNameError] = useState<string | null>(null);
+  const [nameNote, setNameNote] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const change = (patch: Partial<Program>) => p.edit({ type: 'program', id: program.id, update: (cur) => (cur ? { ...cur, ...patch } : null) });
   const { call, outputs } = usage(program);
@@ -87,7 +93,7 @@ function ThisProgram(p: PanelProps & { program: Program }) {
     p.edit({ type: 'setCell', sheetId: p.sheet.id, key: p.activeKey, raw: `=${program.name}(${samples.join('; ')})` });
   };
   return (
-    <Card title="Este programa">
+    <Card id={THIS_PROGRAM} title="Este programa">
       <label className="pg-field">
         <span>Nombre (es el de la función)</span>
         <Field
@@ -97,11 +103,17 @@ function ThisProgram(p: PanelProps & { program: Program }) {
             const name = tidyName(v);
             const problem = programNameProblem(name, programs, program.id);
             setNameError(problem);
+            setNameNote(!problem && name !== v.trim() ? `Se guardó como ${name}: en mayúsculas, sin espacios ni acentos.` : null);
             if (!problem) change({ name });
           }}
         />
       </label>
-      {nameError && <p className="pg-bad">{nameError}</p>}
+      {nameError && (
+        <p className="pg-bad" role="alert">
+          {nameError}. Queda {program.name}.
+        </p>
+      )}
+      {nameNote && <p className="hint" role="status">{nameNote}</p>}
       <label className="pg-field">
         <span>Qué hace</span>
         <Field label="Qué hace el programa" mono={false} value={program.about ?? ''} onSave={(v) => change({ about: v.trim() || undefined })} />
@@ -128,6 +140,7 @@ function ThisProgram(p: PanelProps & { program: Program }) {
             const copy: Program = { ...structuredClone(program), id: newId(), name: freeName(program.name, programs) };
             p.edit({ type: 'program', id: copy.id, update: () => copy });
             p.setProgramId(copy.id);
+            openSection('programas', THIS_PROGRAM);
           }}
         >
           Duplicar

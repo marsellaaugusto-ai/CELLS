@@ -28,6 +28,7 @@ export function PortDot({
   full,
   wired,
   onStart,
+  name,
 }: {
   node: string;
   id: string;
@@ -43,7 +44,10 @@ export function PortDot({
   full?: string;
   wired: boolean;
   onStart(s: WireStart, e: ReactPointerEvent): void;
+  /** What it is read as when the dot shows no label (a chip's only output: its node's name). */
+  name?: string;
 }) {
+  const said = label || name || '';
   const left = spot.x - origin.x;
   const top = spot.y - origin.y;
   // Labels sit on the side away from the wire: inside the node for outer ports, past the dot for inner ones.
@@ -60,8 +64,8 @@ export function PortDot({
         data-pg-node={node}
         data-pg-port={id}
         data-pg-dir={spot.dir}
-        aria-label={`${spot.dir === 'in' ? 'Entrada' : 'Salida'} ${label}${sub ? ` ${sub}` : ''}: arrastrá para conectar`}
-        title={spot.dir === 'in' ? `${label}: arrastrá desde una salida hasta acá` : `${label}: arrastrá hasta una entrada`}
+        aria-label={`${spot.dir === 'in' ? 'Entrada' : 'Salida'}${said ? ` ${said}` : ''}${sub ? ` ${sub}` : ''}: arrastrá para conectar`}
+        title={spot.dir === 'in' ? `${said ? `${said}: a` : 'A'}rrastrá desde una salida hasta acá` : `${said ? `${said}: a` : 'A'}rrastrá hasta una entrada`}
         onPointerDown={(e) => {
           e.stopPropagation();
           e.preventDefault();

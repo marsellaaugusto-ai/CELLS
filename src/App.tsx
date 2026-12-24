@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useFormulaAssist } from './components/FormulaAssist';
-import { ask, Notices, notify } from './components/Notices';
+import { ask, Notices, notify, setNoticeUndo } from './components/Notices';
 import { inRect, parseKey, rectKeys, rectOf, rectLabel, toKey, type Rect } from './model/address';
 import { download, toCsv } from './model/csv';
 import { isOwnClip, makeClip, pasteBlock, type Clip } from './state/clipboard';
@@ -35,7 +35,7 @@ import { popoutKeys } from './components/displays/hostDoc';
 import { installTips } from './components/hoverTips';
 import { StripMore, useNarrow } from './components/displays/StripMore';
 import { DISPLAYS, SIDE_W, useDisplays, type DisplayId } from './components/displays/displayState';
-import { isDockTab, type DockState, type DockTab } from './components/dock/dockState';
+import { CHART_EDIT_CARD, isDockTab, type DockState, type DockTab } from './components/dock/dockState';
 import { useDockAutoOpen } from './components/dock/useDockAutoOpen';
 import { placeOf, type CanvasSpec } from './canvas/types';
 import { starterCanvas } from './canvas/starter';
@@ -89,7 +89,7 @@ import { ensureFont } from './model/fonts';
 import { MODES, ModeHead, People, Rail, type ModeId, type Theme } from './components/ui';
 import { autoScale, css, setUiScale, type UiScalePref } from './uiScale';
 import { AppHeader, VersionBadge } from './components/AppHeader';
-import { FoldScope } from './components/fold';
+import { FoldScope, openSection } from './components/fold';
 import { CeldaPanel } from './components/CellPanel';
 import { useAutoVersions } from './components/History';
 import { blockedBy, groupAt, type CellGroup } from './model/groups';
@@ -244,7 +244,11 @@ export default function App() {
     events.forEach((t) => window.addEventListener(t, step, true));
     // The panels in a window apart: the same steps, and undo and redo there too.
     Object.assign(popoutKeys, { step, undo: () => book.undo(), redo: () => book.redo() });
-    return () => events.forEach((t) => window.removeEventListener(t, step, true));
+    setNoticeUndo(() => book.undo());
+    return () => {
+      events.forEach((t) => window.removeEventListener(t, step, true));
+      setNoticeUndo(null);
+    };
   }, [book]);
   const [owner, setOwner] = useState<string | undefined>();
 
@@ -460,12 +464,27 @@ export default function App() {
     return { open: readPref('cells:dockOpen', false), tab: isDockTab(tab) ? tab : 'graficos' };
   });
   const dockRef = useRef(dock);
+  /** The left panel was folded by Programas opening (and opens again when it closes). */
+  const foldedForPrograms = useRef(false);
   const setDock = useCallback((next: DockState) => {
     // Programas opening on the right: the left panel folds, to leave room for the editor beside the sheet.
+    // It opens again when Programas closes, if it was open before.
     const prev = dockRef.current;
-    if (next.open && next.tab === 'programas' && !(prev.open && prev.tab === 'programas')) {
-      setPanelOpenState(false);
-      writePref('cells:panelOpen', false);
+    const inPrograms = (d: DockState) => d.open && d.tab === 'programas';
+    if (inPrograms(next) && !inPrograms(prev)) {
+      foldedForPrograms.current = readPref('cells:panelOpen', true);
+      if (foldedForPrograms.current) {
+        setPanelOpenState(false);
+        writePref('cells:panelOpen', false);
+        if (!readPref('cells:toldProgramsFold', false)) {
+          writePref('cells:toldProgramsFold', true);
+          notify('Se plegó el panel de la izquierda para dar lugar al editor de programas. Vuelve a abrirse al salir de Programas.');
+        }
+      }
+    } else if (!inPrograms(next) && inPrograms(prev) && foldedForPrograms.current) {
+      foldedForPrograms.current = false;
+      setPanelOpenState(true);
+      writePref('cells:panelOpen', true);
     }
     dockRef.current = next;
     setDockState(next);
@@ -1458,6 +1477,7 @@ export default function App() {
               edit({ type: 'program', id: prog.id, update: () => prog });
               setProgramId(prog.id);
               showDock('programas');
+              openSection('programas', 'este-programa');
             }}
           />
         </Suspense>
@@ -2006,6 +2026,7 @@ export default function App() {
         )}
         editChart={(id) => {
           setChartId(id);
+          openSection('graficos', CHART_EDIT_CARD);
           setMode('graficos');
           setPanelOpen(true);
         }}

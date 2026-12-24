@@ -52,9 +52,11 @@ export async function captureSvg(svg: SVGSVGElement): Promise<Picture> {
   return fromCanvas(canvas, svg.width.baseVal.value, svg.height.baseVal.value, bg);
 }
 
-/** A 3D view: its WebGL canvas (drawn with preserveDrawingBuffer, so it can be read). */
+/** A 3D view: its WebGL canvas, drawn again just before it is read. */
 export function captureWebgl(canvas: HTMLCanvasElement): Picture {
   const box = canvas.getBoundingClientRect();
+  // A WebGL view keeps no picture between frames: draw it now, and read it in the same task.
+  (canvas as HTMLCanvasElement & { renderNow?(): void }).renderNow?.();
   return fromCanvas(canvas, canvas.clientWidth || box.width, canvas.clientHeight || box.height, backgroundOf(canvas));
 }
 

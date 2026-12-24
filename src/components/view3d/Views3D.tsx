@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import type { Sheet, Value } from '../../model/types';
 import type { Edit } from '../../state/workbook';
-import { buildView, heatColor, phaseColor, type Range } from '../../view3d/build';
+import { buildView, heatColor, phaseColor, rangeText } from '../../view3d/build';
 import { legendFor, rectsOf, type CondValues } from '../../model/condFormat';
 import { LegendBar } from '../format/ConditionalCard';
 import { VIEW3D_KINDS, type View3DSpec } from '../../view3d/types';
@@ -22,7 +22,7 @@ export function updateView3d(edit: (e: Edit) => void, sheetId: string, id: strin
 }
 
 const fmt = new Intl.NumberFormat('es-AR', { maximumSignificantDigits: 4 });
-const span = (r: Range) => `${fmt.format(r[0])} … ${fmt.format(r[1])}`;
+const span = rangeText;
 const PHASE = `linear-gradient(to right, ${[-3, -2, -1, 0, 1, 2, 3].map((k) => `rgb(${phaseColor((k * Math.PI) / 3).map((c) => Math.round(c * 255)).join(',')})`).join(', ')})`;
 const GRADIENT = `linear-gradient(to right, ${[0, 0.5, 1].map((t) => `rgb(${heatColor(t).map((c) => Math.round(c * 255)).join(',')})`).join(', ')})`;
 
@@ -72,6 +72,7 @@ export function View3DFrame({ spec, index, values, dark, change, actions, condit
                 </>
               )}
               {built.labels[2] && <span>{built.labels[2]}: {span(built.bounds.z)}</span>}
+              {built.kind === 'points' && built.sizeName && <span>tamaño: {built.sizeName}</span>}
               {built.kind === 'points' && built.x.length < built.total && <span>{built.x.length} de {built.total} puntos (hasta el tiempo elegido)</span>}
               {built.kind === 'grid' && built.phase ? (
                 <span className="v3-scale" title="El color es el argumento de f(z): alrededor de un cero da una vuelta, alrededor de un polo, otra al revés">
@@ -85,13 +86,14 @@ export function View3DFrame({ spec, index, values, dark, change, actions, condit
                 </span>
               ) : (built.kind !== 'bars' || built.heat) && (
                 <span className="v3-scale">
+                  <b className="v3-scale-name">color: {built.kind === 'points' ? built.toneName ?? built.labels[2] ?? 'z' : built.kind === 'bars' ? 'valor' : built.labels[2]}</b>
                   {fmt.format(built.tones[0])}
                   <i style={{ background: GRADIENT }} />
                   {fmt.format(built.tones[1])}
                 </span>
               )}
             </div>
-            <div className="v3-hint">Arrastrá para girar · rueda: acercar · botón derecho: mover</div>
+            <div className="v3-hint">Arrastrá para girar · rueda: acercar · botón derecho: mover · con el teclado: flechas, + y −</div>
           </>
         )}
       </div>

@@ -896,6 +896,10 @@ body.moving, body.moving * { cursor: move !important; user-select: none; }
 }
 .place-float .cv-head { cursor: move; }
 .cv-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A narrow window keeps a readable title: its buttons go to a second row instead. */
+.cv-head { flex-wrap: wrap; row-gap: 4px; }
+.cv-head > .cv-title { min-width: min(9em, 100%); }
+.cv-head-tools { flex-wrap: wrap; margin-left: auto; }
 .cv-head .field { min-height: 26px; flex: 1; }
 .cv-head-tools { display: inline-flex; align-items: center; gap: 4px; }
 .cv-head .pill { min-height: 24px; padding: 0 10px; font-weight: 500; }
@@ -942,7 +946,11 @@ body.moving, body.moving * { cursor: move !important; user-select: none; }
 .cv-layer { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 8px; background: var(--well); }
 .cv-layer.off { opacity: 0.55; }
 .cv-layer header { display: flex; align-items: center; gap: 8px; }
-.cv-swatch { width: 14px; height: 14px; border-radius: 50%; border: 0; padding: 0; flex: none; }
+.cv-swatch {
+  /* A 14 px dot with a 28 px target, so a finger can hit it. */
+  box-sizing: border-box; width: 28px; height: 28px; padding: 7px; margin: -7px -3px -7px -7px;
+  border-radius: 50%; border: 0; flex: none; background-clip: content-box !important; cursor: pointer;
+}
 .cv-tools { margin-left: auto; display: inline-flex; gap: 2px; }
 .cv-row { display: flex; align-items: center; gap: 6px; }
 .cv-row > span { flex: none; color: var(--muted); min-width: 40px; }
@@ -981,9 +989,14 @@ body.moving { user-select: none; cursor: move; }
 
 /* The app's own messages and questions (alert and confirm don't work on published pages). */
 .notices {
-  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 200;
+  /* Above the sheet tabs at the bottom, so a message doesn't hide them. */
+  position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 200;
   display: flex; flex-direction: column; gap: 8px; width: min(560px, calc(100vw - 32px));
+  /* A message shows for a few seconds over whatever is there: a click on its text goes through
+     to what is under it, and only its buttons take clicks. */
+  pointer-events: none;
 }
+.notice button { pointer-events: auto; }
 .notice {
   display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px;
   background: var(--card); color: var(--text); border: 1px solid var(--line);
@@ -1236,6 +1249,7 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
 .v3-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .v3-scene { position: absolute; inset: 0; cursor: grab; touch-action: none; }
 .v3-scene:active { cursor: grabbing; }
+.v3-scene:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .v3-scene canvas { display: block; }
 .v3-error { margin: auto; padding: 16px; color: var(--muted); font-size: 13px; text-align: center; }
 .v3-legend {
@@ -1244,6 +1258,15 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
   padding: 4px 8px; border-radius: 6px;
 }
 .v3-scale { display: inline-flex; align-items: center; gap: 6px; }
+.v3-scale-name { font-weight: 600; }
+/* The names of the axes and of the bars' rows and columns, kept on the drawing as it turns. */
+.v3-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.v3-label {
+  position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11px; color: var(--muted);
+  font-family: var(--mono, monospace); text-shadow: 0 0 3px var(--card), 0 0 3px var(--card);
+}
+.v3-label.v3-axis { font-family: var(--sans); font-weight: 700; font-style: italic; color: var(--text); font-size: 12px; }
+.v3-label.v3-cat { font-family: var(--sans); color: var(--text); }
 .v3-scale i { display: inline-block; width: 70px; height: 8px; border-radius: 4px; }
 .v3-hint { position: absolute; right: 8px; bottom: 6px; font-size: 10.5px; color: var(--muted); pointer-events: none; opacity: 0.8; }
 .v3-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1262,6 +1285,11 @@ input.app-head-file { border-color: var(--mode); outline: none; background: var(
 .dock-head { background: #8a640b; }
 .dock-empty { margin: 0; padding: 14px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .dock-picks { flex: none; }
+/* The canvas on screen among the sheet's canvases: filled with the tab's color. */
+.dock-picks .pill[aria-selected='true'] {
+  background: color-mix(in srgb, var(--dock-c, var(--accent)) 22%, transparent);
+  border-color: var(--dock-c, var(--accent)); color: var(--text); font-weight: 600;
+}
 .dock-card { flex: none; background: var(--card); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
 .dock-card.focused { outline: 2px solid var(--accent); outline-offset: -2px; }
 .dock-plot { padding: 4px 8px 8px; }
