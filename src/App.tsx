@@ -43,7 +43,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { Welcome, type WelcomeChoice } from './components/Welcome';
 import { buildCommands } from './components/appCommands';
 import { DEFAULT_LINES, type LineOptions } from './equations/lines';
-import { diagramCanvas, exportPicture, fitZoom } from './equations/exportDiagrams';
+import { diagramCanvas, exportGlossary, exportPicture, exportSvg, fitZoom } from './equations/exportDiagrams';
 import { SheetImages } from './components/images/SheetImages';
 import { PlaceImage, ToSheetButton } from './components/images/placeContext';
 import { useImagePlacer } from './components/images/useImagePlacer';
@@ -1349,6 +1349,22 @@ export default function App() {
               onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => notify((e as Error).message))}
             >
               PDF
+            </button>
+            <button
+              type="button"
+              className="pill"
+              title="Descarga el diagrama como SVG: un dibujo que se puede agrandar sin perder nitidez"
+              onClick={() => void exportSvg(wb).catch((e) => notify((e as Error).message))}
+            >
+              SVG
+            </button>
+            <button
+              type="button"
+              className="pill"
+              title="Descarga un PDF para imprimir con cada símbolo del esquema: qué es, en qué celda está y cuánto vale"
+              onClick={() => void exportGlossary(wb, evaluation).catch((e) => notify((e as Error).message))}
+            >
+              Glosario
             </button>
             <button
               type="button"

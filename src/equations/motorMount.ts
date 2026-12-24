@@ -58,6 +58,8 @@ export interface MotorMounted {
   model: MotorModel;
   /** Lay the cards out again (a chart appeared beside one). */
   relayout(): void;
+  /** Gives a number a value (typed by hand) and recalculates, as a drag that ends there. */
+  setValue(id: string, x: number): void;
   dispose(): void;
 }
 
@@ -75,6 +77,14 @@ export interface MountOptions {
   bar?: boolean;
   /** A cell's value in the sheet (to draw the ranges read whole). */
   cellValue?(sheetId: string, key: string): unknown;
+  /** Cards and pills move anywhere by hand (then numbers are not dragged); where they were left. */
+  move?: boolean;
+  positions?: Record<string, { x: number; y: number }>;
+  onMoved?(pos: Record<string, { x: number; y: number }>): void;
+  /** A number's range typed by hand, by node id. */
+  ranges?: Record<string, { min: number; max: number; step: number }>;
+  /** A number was touched without dragging it. */
+  onTapDato?(id: string): void;
 }
 
 const VERDICT = { si: 'verifica', no: 'no verifica', nada: '' };
@@ -138,9 +148,9 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
         ayuda: `${texToPlain(d.symbol)}: ${d.label} · ${d.cell.key}. Arrastrá de costado (o con las flechas) para probar otros valores.`,
         valor: {
           leer: () => values[d.id],
-          min: d.min,
-          max: d.max,
-          paso: d.step,
+          min: opts.ranges?.[d.id]?.min ?? d.min,
+          max: opts.ranges?.[d.id]?.max ?? d.max,
+          paso: opts.ranges?.[d.id]?.step ?? d.step,
           alCambiar: (x, fin) => change(d.id, x, fin),
         },
       };
@@ -194,7 +204,11 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
       modo: opts.look.modo,
       division: opts.look.division,
       clase: `cm-esquema${opts.dashes.some(Boolean) ? ' cm-dashes' : ''}`,
+      mover: opts.move,
+      posiciones: opts.positions,
+      alMover: (pos) => opts.onMoved?.(pos),
       alTocar: (id) => {
+        if (model.datos.some((d) => d.id === id)) return opts.onTapDato?.(id);
         const o = model.objects.find((x) => x.id === id);
         const cell = dag.formulaCell[id] ?? (o && { sheetId: o.sheetId, key: o.keys[0] });
         if (cell) opts.onSelect?.(cell);
@@ -246,6 +260,7 @@ export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): Mot
     esquema: () => esq,
     model,
     relayout: () => esq?.reacomodar(),
+    setValue: (id, x) => change(id, x, true),
     dispose: () => {
       gone = true;
       box.remove();

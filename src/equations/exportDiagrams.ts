@@ -3,7 +3,10 @@ import type { Evaluation } from '../engine/evaluate';
 import { formatValue } from '../engine/format';
 import { buildDag, type Dag, type DagCell } from './dag';
 import { caption, checkDag, fileName, safeFileName, summaryCsv, type Caption, type Check } from './report';
-import { PALETTES, rasterize, summaryPages, toPng, withCaption, type SummaryRow } from './snapshot';
+import { PALETTES, rasterize, summaryPages, svgOf, toPng, withCaption, type SummaryRow } from './snapshot';
+import { motorModel } from './motorModel';
+import { glossaryRows, valueTexts } from './cardDetail';
+import { loadKatex, texToHtml } from '../notation/katex';
 import { makePdf } from './pdf';
 import { mountMotor, readLook } from './motorMount';
 import { texStyle } from './texStyle';
@@ -87,6 +90,63 @@ export async function exportPicture(wb: Workbook, evaluation: Evaluation, theme:
   const blob = format === 'pdf' ? await makePdf([canvas], `${wb.name} · ${d.place}`) : await toPng(canvas);
   const { download } = await import('../model/csv');
   await download(name, blob, format === 'pdf' ? 'application/pdf' : 'image/png');
+}
+
+/** Downloads the diagram on screen as an SVG file (vector: it can be enlarged without blur). */
+export async function exportSvg(wb: Workbook): Promise<void> {
+  if (!live) throw new Error('No hay un esquema en pantalla: elegí una celda con fórmula.');
+  const root = drawing(live.el);
+  if (!root) throw new Error('No hay un esquema para exportar.');
+  const { svg } = await svgOf(root, { crop: drawnArea(root) ?? undefined, pad: 16 });
+  const sheetName = wb.sheets.find((s) => s.id === live!.root.sheetId)?.name ?? '';
+  const { download } = await import('../model/csv');
+  await download(safeFileName(`Esquema ${sheetName} ${live.root.key}.svg`), new Blob([svg], { type: 'image/svg+xml' }), 'image/svg+xml');
+}
+
+/** Rows of the glossary on each page. */
+const GLOSSARY_ROWS = 26;
+
+/**
+ * Downloads the glossary of the diagram on screen as a PDF to print: every symbol, what it is,
+ * its cell and its value. Always on white paper.
+ */
+export async function exportGlossary(wb: Workbook, evaluation: Evaluation): Promise<void> {
+  if (!live) throw new Error('No hay un esquema en pantalla: elegí una celda con fórmula.');
+  const { dag, root } = live;
+  const model = motorModel(dag);
+  const text = (name: string) => {
+    const c = dag.formulaCell[name];
+    const v = c ? evaluation.values[c.sheetId]?.[c.key] : null;
+    return typeof v === 'string' ? v : null;
+  };
+  const rows = glossaryRows(wb, model, valueTexts(dag, model, text), root.sheetId);
+  if (!rows.length) throw new Error('El esquema no tiene símbolos para el glosario.');
+  const katex = await loadKatex();
+  const place = where(wb, root);
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const KIND = { dato: 'dato', rango: 'rango', resultado: 'resultado' } as const;
+  const pages: HTMLCanvasElement[] = [];
+  for (let i = 0; i < rows.length; i += GLOSSARY_ROWS) {
+    const part = rows.slice(i, i + GLOSSARY_ROWS);
+    const sheet = document.createElement('div');
+    sheet.className = 'glossary-sheet';
+    sheet.innerHTML =
+      `<h2>Glosario del esquema · ${esc(wb.name)} · ${esc(place)}</h2>` +
+      `<p>Cada símbolo del esquema: qué es, en qué celda está y cuánto vale.${rows.length > GLOSSARY_ROWS ? ` Página ${i / GLOSSARY_ROWS + 1} de ${Math.ceil(rows.length / GLOSSARY_ROWS)}.` : ''}</p>` +
+      `<table><thead><tr><th>Símbolo</th><th>Qué es</th><th>Celda</th><th>Valor</th></tr></thead><tbody>` +
+      part.map((r) => `<tr><td>${texToHtml(katex, r.symbol, false)}</td><td>${esc(r.what)} <small>${KIND[r.kind]}</small></td><td>${esc(r.cell)}</td><td>${esc(r.value)}</td></tr>`).join('') +
+      `</tbody></table>`;
+    document.body.append(sheet);
+    try {
+      await document.fonts?.ready;
+      pages.push(await rasterize(sheet, { scale: SCALE }));
+    } finally {
+      sheet.remove();
+    }
+  }
+  const sheetName = wb.sheets.find((s) => s.id === root.sheetId)?.name ?? '';
+  const { download } = await import('../model/csv');
+  await download(safeFileName(`Glosario ${sheetName} ${root.key}.pdf`), await makePdf(pages, `${wb.name} · glosario`), 'application/pdf');
 }
 
 /** The whole diagram on screen as a picture with its caption (to place it in the sheet). */
