@@ -115,6 +115,19 @@ export function moveNode(p: Program, id: string, dx: number, dy: number): Progra
   return settle(moved, id);
 }
 
+/**
+ * The outer nodes where the R4 view left them (motor-esquemas' positions, canvas pixels): each one
+ * that moved goes there, with what is inside it. Positions not on the program are ignored.
+ */
+export function moveNodes(p: Program, pos: Record<string, { x: number; y: number }>): Program {
+  let out = p;
+  for (const [id, q] of Object.entries(pos)) {
+    const n = out.nodes.find((m) => m.id === id && !m.parent);
+    if (n) out = moveNode(out, id, Math.round(q.x) - n.x, Math.round(q.y) - n.y);
+  }
+  return out;
+}
+
 export function resizeFrame(p: Program, id: string, w: number, h: number): Program {
   return { ...p, nodes: p.nodes.map((m) => (m.id === id && isFrame(m) ? { ...m, w: Math.round(w), h: Math.round(h) } : m)) };
 }

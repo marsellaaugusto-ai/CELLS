@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { cell, newBook, openApp, rail, type } from './helpers';
 
 // Objects in the equation diagram: a range read whole is a vector or matrix pill with its
-// dimension, a VERDADERO/FALSO formula says if it holds, and a loop gets a return cable.
+// dimension, a VERDADERO/FALSO formula says if it holds, and formulas in a loop are drawn too.
 
-test('un rango entero es un vector o una matriz, un control verifica y un bucle da la vuelta', async ({ page }) => {
+test('un rango entero es un vector o una matriz, un control verifica y un bucle se dibuja', async ({ page }) => {
   const problems = await openApp(page);
   await newBook(page);
   for (let i = 1; i <= 10; i++) await type(page, `A${i}`, String(i));
@@ -20,14 +20,16 @@ test('un rango entero es un vector o una matriz, un control verifica y un bucle 
   await type(page, 'F6', '=F4+F3+SI(F2;1;0)');
   await cell(page, 'F6').click();
   await rail(page, 'Ecuación');
-  const diagram = page.getByRole('region', { name: 'Ecuación' }).locator('.me-esquema');
-  await expect(diagram.locator('.me-dato .me-vector')).toContainText('A1:A10');
-  await expect(diagram.locator('.me-dato .me-vector')).toContainText('n = 10');
-  await expect(diagram.locator('.me-dato .me-matriz')).toContainText('[6×2]');
-  await expect(diagram.locator('.me-pt.me-pt-matriz').first()).toBeAttached();
-  await expect(diagram.locator('.me-cable.me-t-vector')).toHaveCount(1);
-  await expect(diagram.locator('.me-tarjeta.me-verifica .me-estado')).toHaveText('verifica');
-  await expect(diagram.locator('.me-cable.me-vuelta')).toHaveCount(1);
-  await expect(diagram.locator('.me-rotulo.me-vuelta')).toHaveText('↻ iterativo');
+  const diagram = page.getByRole('region', { name: 'Ecuación' }).locator('.esc');
+  const vector = diagram.locator('.dato[data-tipo="vector"]');
+  await expect(vector).toContainText('A1:A10');
+  await expect(vector).toContainText('n = 10');
+  const matrix = diagram.locator('.dato[data-tipo="matriz"]');
+  await expect(matrix).toContainText('C1:D6');
+  await expect(matrix).toContainText('6×2');
+  await expect(diagram.locator('.tj[data-n$="!F2"]')).toContainText('verifica');
+  // F4 and F5 read each other: both are drawn, the loop closed by its name (no wire back).
+  await expect(diagram.locator('.tj[data-n$="!F4"]')).toBeVisible();
+  await expect(diagram.locator('.tj[data-n$="!F5"]')).toContainText('F4');
   expect(problems).toEqual([]);
 });

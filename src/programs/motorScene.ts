@@ -1,31 +1,32 @@
-// A program drawn by motor-esquemas (its main, copied in src/vendor/motor-esquemas-2) in the R4
-// skin: Cells' program becomes the engine's scene. Pure: from the program and its last run, the
-// scene's data (pills), cards and Iterar / Para cada frames; the view (ProgramScene.tsx) draws it.
+// A program drawn by motor-esquemas (its main, copied in src/vendor/motor-esquemas) in the R4
+// skin: Cells' program becomes the engine's scene, each piece as what it is. Pure: from the
+// program and its last run; the view (ProgramScene.tsx) draws it.
 //
-// - Entrada and Valor are pills; Fórmula, Por tramos and Salida are cards; Iterar and Para cada are
-//   frames with their states; Alto is the frame's «hasta» condition (with the frame's own one).
+// - Entrada and Valor are data (a complex number as {re, im}, a list as a vector).
+// - Fórmula and Por tramos are cards (with the case the run chose); Alto is a card with the «alto»
+//   facet inside its frame; Salida is an output pill at the end of its wire.
+// - Iterar and Para cada are frames: states, condition, limit, how they ended and their trace
+//   (to go through it round by round); k, the steps, the reason, a state's history, the element,
+//   its position and the gathered results are the engine's own ports. A frame inside a frame is
+//   one of its cards.
 // - A node has no name of its own: its symbol is the variable it feeds (paso → nₖ₊₁ when it feeds
 //   the state n's new value, b when it feeds a port «b»), or its label.
-// - Cells still calculates: the values are those of the run, not the engine's.
-// What the engine can't show yet (k, a state's history, a frame's steps and reason as wires, frames
-// inside frames) is listed in docs/prompt-motor-esquemas.md.
+// - Cells calculates: the values are those of the run, not the engine's.
 
-import { nodoDesdeCells, simboloCells, type NodoCells } from '../vendor/motor-esquemas-2/adaptadores/cells';
-import { casos, fila, rel, txt, type Color, type Nodo } from '../vendor/motor-esquemas-2/notacion/arbol';
-import { conVuelta, estadoActual, estadoFinal, type DatosMarco } from '../vendor/motor-esquemas-2/tarjeta/marco';
-import type { DatosEscena, Dato } from '../vendor/motor-esquemas-2/tarjeta/escena';
-import type { DatosTarjeta } from '../vendor/motor-esquemas-2/tarjeta/tarjeta';
-import type { Valor } from '../vendor/motor-esquemas-2/tarjeta/valores';
+import {
+  casos, complejoDeTexto, conVuelta, elementoDe, estadoActual, estadoFinal, fila, historial, nodoDesdeCells, posicionDe, rel,
+  resultadosDe, salidaMarco, simboloCells, txt, vueltaActual,
+  type Color, type DatosEscena, type DatosMarco, type DatosTarjeta, type Dato, type Nodo, type NodoCells, type NodoSalida, type PosicionNodo, type Valor,
+} from '../vendor/motor-esquemas';
 import { parseFormula, type Node } from '../equations/parse';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
 import { isError } from '../model/types';
 import type { RunResult } from './run';
 import { shortValue } from './sample';
 import { isFrame, type FrameNode, type PValue, type Program, type ProgramNode } from './types';
-import { frameNames } from './ports';
+import { frameNames, ITER_OUTS } from './ports';
 
 const PALETTE: Color[] = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'];
-const FRAME_OUT: Record<string, string> = { pasos: 'las vueltas del marco', motivo: 'por qué paró el marco', 'cur:k': 'la vuelta' };
 
 /** A value of the run as the engine writes it: a number, a text, or a list of rows. */
 export function motorValue(v: PValue | undefined): Valor | undefined {
@@ -38,6 +39,11 @@ export function motorValue(v: PValue | undefined): Valor | undefined {
   }
   if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO';
   if (isError(v)) return v.error;
+  // a complex number, as the engine writes it (a + bi)
+  if (typeof v === 'string') {
+    const z = complejoDeTexto(v);
+    if (z && z.im !== 0) return z;
+  }
   return shortValue(v);
 }
 
@@ -81,8 +87,28 @@ export function formulaNode(text: string, symbol: (name: string) => Nodo): Nodo 
   }));
 }
 
-/** A frame's state shows one number or text: a list is written short. */
-const scalar = (v: Valor | undefined): number | string | undefined => (Array.isArray(v) ? `[${v.length}]` : v);
+/**
+ * A program's variable as a symbol: one letter, maybe with a number or a k (n0 → n₀, x1 → x₁), or a
+ * Greek name is math; a word (paso, siguiente, par) is written upright, whole. In the sheet's
+ * dictionary «par» would be p with subscript ar: a program's names are words.
+ */
+export function programSymbol(name: string, c?: Color): Nodo {
+  const s = name.trim();
+  if (/^[A-Za-z](\d+|_.+)?'*$/.test(s) || /^(alfa|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|pi|rho|sigma|tau|phi|fi|omega)$/i.test(s)) return simboloCells(s, c);
+  return { t: 'letra', s, alf: 'rm', c };
+}
+
+/** A frame's state shows one number or text: a list or a complex number is written short. */
+const scalar = (v: Valor | undefined): number | string | undefined =>
+  Array.isArray(v) ? `[${v.length}]` : v && typeof v === 'object' ? `${v.re}${v.im < 0 ? '−' : '+'}${Math.abs(v.im)}i` : v;
+/** Only numbers (a list of them, or a column): what a trace or a gathered list keeps. */
+const numbers = (v: PValue | undefined): number[] | undefined => {
+  const x = motorValue(v);
+  if (typeof x === 'number') return [x];
+  if (Array.isArray(x) && x.every((r) => typeof r === 'number')) return x as number[];
+  if (Array.isArray(x) && x.every((r) => Array.isArray(r) && r.length === 1)) return (x as number[][]).map((r) => r[0]);
+  return undefined;
+};
 
 export function programScene(program: Program, run: RunResult | null): DatosEscena {
   const byId = new Map(program.nodes.map((n) => [n.id, n]));
@@ -118,11 +144,11 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
   };
   const symbolOfNode = (n: ProgramNode): Nodo => {
     const { name, next } = nameOf(n);
-    const s = simboloCells(name, color.get(n.id));
+    const s = programSymbol(name, color.get(n.id));
     return next ? conVuelta(s, true) : s;
   };
   const stateSymbol = (f: string, s: string, round: 'k' | 'k+1' | 'final') => {
-    const base = simboloCells(s, stateColor(f, s));
+    const base = programSymbol(s, stateColor(f, s));
     return round === 'final' ? base : conVuelta(base, round === 'k+1');
   };
 
@@ -132,14 +158,19 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
     if (!n) return null;
     if (!isFrame(n)) return { de: n.id, simbolo: symbolOfNode(n) };
     const [kind, s] = from.port.split(':');
-    if (n.kind === 'iterate' && kind === 'cur' && s !== 'k') return { de: estadoActual(n.id, s), simbolo: stateSymbol(n.id, s, 'k') };
-    if (n.kind === 'iterate' && (kind === 'out' || kind === 'hist')) return { de: estadoFinal(n.id, s), simbolo: stateSymbol(n.id, s, 'final') };
-    if (n.kind === 'each' && kind === 'cur') {
-      const name = s === 'index' ? n.index : n.item;
-      return { de: estadoActual(n.id, 'item'), simbolo: simboloCells(name) };
+    if (n.kind === 'iterate') {
+      if (kind === 'cur' && s === 'k') return { de: vueltaActual(n.id), simbolo: programSymbol('k') };
+      if (kind === 'cur') return { de: estadoActual(n.id, s), simbolo: stateSymbol(n.id, s, 'k') };
+      if (kind === 'out') return { de: estadoFinal(n.id, s), simbolo: stateSymbol(n.id, s, 'final') };
+      if (kind === 'hist') return { de: historial(n.id, s), simbolo: programSymbol(`historial ${s}`) };
+      if (from.port === ITER_OUTS.steps) return { de: salidaMarco(n.id, 'vueltas'), simbolo: txt('vueltas') };
+      if (from.port === ITER_OUTS.reason) return { de: salidaMarco(n.id, 'motivo'), simbolo: txt('motivo') };
     }
-    if (n.kind === 'each' && kind === 'out') return { de: estadoFinal(n.id, 'item'), simbolo: simboloCells('resultados') };
-    return null; // k, pasos, motivo: the engine has no port for them yet
+    if (n.kind === 'each') {
+      if (kind === 'cur') return s === 'index' ? { de: posicionDe(n.id), simbolo: programSymbol(n.index) } : { de: elementoDe(n.id), simbolo: programSymbol(n.item) };
+      if (kind === 'out') return { de: resultadosDe(n.id), simbolo: programSymbol('resultados') };
+    }
+    return null;
   };
 
   /** What a variable of node `n` reads: its wire, else a state of a frame around it, else an input. */
@@ -153,7 +184,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
     const input = program.nodes.find((m) => m.kind === 'input' && m.name.toLowerCase() === name.toLowerCase());
     return input ? { de: input.id, simbolo: symbolOfNode(input) } : null;
   };
-  const symbolIn = (n: ProgramNode) => (name: string) => reads(n, name)?.simbolo ?? simboloCells(name);
+  const symbolIn = (n: ProgramNode) => (name: string) => reads(n, name)?.simbolo ?? programSymbol(name);
   const math = (n: ProgramNode, text: string) => formulaNode(text, symbolIn(n)) ?? txt(text);
   const inputsOf = (n: ProgramNode, names: string[]) => {
     const seen = new Set<string>();
@@ -184,6 +215,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
 
   const datos: Dato[] = [];
   const tarjetas: DatosTarjeta[] = [];
+  const salidas: NodoSalida[] = [];
   for (const n of program.nodes) {
     if (n.kind === 'input' || n.kind === 'value') {
       const v = value(`${n.id}:out`);
@@ -200,6 +232,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
       const ecuacion = n.kind === 'formula'
         ? fila(out, rel('='), math(n, n.formula))
         : fila(out, rel('='), casos(...n.cases.map((c): [Nodo, Nodo] => [math(n, c.then), fila(txt('si '), math(n, c.when))]), [math(n, n.otherwise), txt('si no')]));
+      const chosen = n.kind === 'cases' ? run?.chosen.get(n.id) : undefined;
       tarjetas.push({
         id: n.id,
         titulo: n.label || (n.kind === 'cases' ? 'Por tramos' : 'Fórmula'),
@@ -207,57 +240,131 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
         entradas: inputsOf(n, varsOf(texts)),
         ecuacion,
         resultado: { simbolo: out, valor: value(`${n.id}:out`) },
+        // the case the run chose (−1: «si no»)
+        ...(chosen !== undefined ? { rama: chosen } : {}),
+      });
+    } else if (n.kind === 'stop') {
+      // Alto: a condition of its frame, looked at before each round
+      const frame = n.parent ? byId.get(n.parent) : undefined;
+      tarjetas.push({
+        id: n.id,
+        titulo: n.label || 'Alto',
+        color: 'k',
+        entradas: inputsOf(n, varsOf([n.formula])),
+        ecuacion: math(n, n.formula),
+        alto: frame?.kind === 'iterate' && frame.tol !== null ? { tolerancia: frame.tol } : {},
       });
     } else if (n.kind === 'output') {
       const w = wireInto(n.id, 'in');
       const src = w && source(w.from);
-      const out = simboloCells(n.name);
+      if (!src) continue;
       const v = motorValue(run?.outputs.find((o) => o.name === n.name)?.value ?? (w ? run?.values.get(`${w.from.node}:${w.from.port}`) : undefined));
-      tarjetas.push({
-        id: n.id,
-        titulo: n.name,
-        color: (w && color.get(w.from.node)) ?? 'k',
-        entradas: src ? [src] : [],
-        // A frame's steps or reason has no port in the engine yet: said in words.
-        ecuacion: fila(out, rel('='), src ? src.simbolo : txt(w ? FRAME_OUT[w.from.port] ?? w.from.port : '—')),
-        resultado: { simbolo: out, valor: v },
-      });
+      salidas.push({ id: n.id, de: src.de, simbolo: programSymbol(n.name), ...(v !== undefined ? { valor: v } : {}) });
     }
   }
 
+  /** What a frame holds: its cards, its Alto conditions and the frames inside it. */
+  const inside = (f: FrameNode) => program.nodes.filter((m) => m.parent === f.id && (m.kind === 'formula' || m.kind === 'cases' || m.kind === 'stop' || isFrame(m))).map((m) => m.id);
+  /** The trace of a frame, round by round: each state's value and each inner card's result. */
+  const traceOf = (f: FrameNode, states: { id: string; port: string }[]): DatosMarco['traza'] => {
+    const t = run?.frames.get(f.id);
+    if (!t?.rounds.length) return undefined;
+    const cards = program.nodes.filter((m) => m.parent === f.id && (m.kind === 'formula' || m.kind === 'cases'));
+    const num = (v: PValue | undefined) => {
+      const x = motorValue(v);
+      return typeof x === 'number' ? x : undefined;
+    };
+    return {
+      estados: t.rounds.map((r) => Object.fromEntries(states.flatMap((s) => {
+        const x = num(r.get(`${f.id}:${s.port}`));
+        return x === undefined ? [] : [[s.id, x]];
+      }))),
+      tarjetas: t.rounds.map((r) => Object.fromEntries(cards.flatMap((c) => {
+        const x = num(r.get(`${c.id}:out`));
+        return x === undefined ? [] : [[c.id, x]];
+      }))),
+    };
+  };
+  /** The outputs a frame gives besides its states' final values, when something reads them. */
+  const usedOuts = (f: FrameNode) => {
+    const ports = new Set(outsOf(f.id).map((w) => w.from.port));
+    return { vueltas: ports.has(ITER_OUTS.steps), motivo: ports.has(ITER_OUTS.reason), historial: f.kind === 'iterate' ? f.states.filter((s) => ports.has(`hist:${s}`)) : [] };
+  };
+
   const marcos: DatosMarco[] = program.nodes.filter(isFrame).map((f) => {
-    const inner = program.nodes.filter((m) => m.parent === f.id && (m.kind === 'formula' || m.kind === 'cases')).map((m) => m.id);
     const trace = run?.frames.get(f.id);
     const resultado = trace ? { vueltas: trace.steps, motivo: trace.message } : undefined;
     const from = (port: string) => {
       const w = wireInto(f.id, port);
-      return w ? source(w.from)?.de ?? '' : '';
+      return w ? source(w.from) : null;
     };
     if (f.kind === 'each') {
+      const list = from('in:lista');
+      const gathered = wireInto(f.id, 'next:resultado');
+      const gatheredFrom = gathered && source(gathered.from);
       return {
-        id: f.id, titulo: f.label || 'Para cada', tipo: 'paraCada', tarjetas: inner, resultado,
-        estados: [{ id: 'item', simbolo: simboloCells(f.item), inicial: from('in:lista'), nuevo: wireInto(f.id, 'next:resultado')?.from.node ?? '' }],
+        id: f.id,
+        titulo: f.label || 'Para cada',
+        tipo: 'paraCada',
+        tarjetas: inside(f),
+        estados: [],
+        resultado,
+        lista: { de: list?.de ?? '', simbolo: list?.simbolo ?? programSymbol('lista'), elemento: programSymbol(f.item), posicion: programSymbol(f.index), valores: list ? numbers(run?.values.get(`${wireInto(f.id, 'in:lista')!.from.node}:${wireInto(f.id, 'in:lista')!.from.port}`)) : undefined },
+        ...(gatheredFrom ? { resultados: { de: gatheredFrom.de, simbolo: programSymbol('resultados'), valores: numbers(run?.values.get(`${f.id}:out:resultado`)) } } : {}),
+        traza: traceOf(f, [{ id: 'elemento', port: 'cur:item' }]),
       };
     }
-    const stops = program.nodes.filter((m) => m.parent === f.id && m.kind === 'stop').map((m) => math(m, (m as { formula: string }).formula));
-    if (f.stop.trim()) stops.unshift(formulaNode(f.stop, (name) => (f.states.some((s) => s.toLowerCase() === name.toLowerCase()) ? stateSymbol(f.id, name, 'k') : simboloCells(name))) ?? txt(f.stop));
+    const outs = usedOuts(f);
     return {
       id: f.id,
       titulo: f.label || 'Iterar',
-      tarjetas: inner,
+      tipo: 'iterar',
+      tarjetas: inside(f),
       estados: f.states.map((s) => ({
         id: s,
-        simbolo: simboloCells(s, stateColor(f.id, s)),
-        inicial: from(`in:${s}`),
+        simbolo: programSymbol(s, stateColor(f.id, s)),
+        inicial: from(`in:${s}`)?.de ?? '',
         nuevo: wireInto(f.id, `next:${s}`)?.from.node ?? '',
         valorFinal: scalar(value(`${f.id}:out:${s}`)),
       })),
-      condicion: stops.length ? fila(...stops.flatMap((s, i) => (i ? [txt(' o '), s] : [s]))) : undefined,
+      // the frame's own condition; the Alto nodes inside are cards with the «alto» facet
+      condicion: f.stop.trim() ? formulaNode(f.stop, (name) => (f.states.some((s) => s.toLowerCase() === name.toLowerCase()) ? stateSymbol(f.id, name, 'k') : name.toLowerCase() === 'k' ? programSymbol('k') : programSymbol(name))) ?? txt(f.stop) : undefined,
       tolerancia: f.tol ?? undefined,
       maximo: f.max,
       resultado,
+      ...(outs.vueltas || outs.motivo || outs.historial.length ? { salidas: outs } : {}),
+      traza: traceOf(f, f.states.map((s) => ({ id: s, port: `cur:${s}` }))),
     };
   });
 
-  return { datos, tarjetas, marcos };
+  // Where each node is on Cells' canvas (the outer ones: the engine lays out what is inside a frame).
+  const posiciones: Record<string, PosicionNodo> = {};
+  for (const n of program.nodes) {
+    if (n.parent) continue;
+    posiciones[n.id] = isFrame(n) ? { x: n.x, y: n.y, ancho: n.w, alto: n.h } : { x: n.x, y: n.y };
+  }
+
+  return { datos, tarjetas, marcos, salidas, posiciones };
+}
+
+/**
+ * What the engine can't read from the scene's data: the steps and the reason of each frame (on
+ * its own ports) and each state's history, from the run. Given with `escena.ponerValores`.
+ */
+export function frameValues(program: Program, run: RunResult | null): Record<string, Valor> {
+  const out: Record<string, Valor> = {};
+  if (!run) return out;
+  for (const f of program.nodes.filter(isFrame)) {
+    const t = run.frames.get(f.id);
+    if (t) {
+      out[salidaMarco(f.id, 'vueltas')] = t.steps;
+      out[salidaMarco(f.id, 'motivo')] = t.message;
+    }
+    if (f.kind === 'iterate')
+      for (const s of f.states) {
+        const h = numbers(run.values.get(`${f.id}:hist:${s}`));
+        if (h) out[historial(f.id, s)] = h;
+      }
+  }
+  return out;
 }

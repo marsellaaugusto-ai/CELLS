@@ -6,7 +6,7 @@ import { programFunctions } from '../../programs/functions';
 import { runProgram } from '../../programs/run';
 import { analyze } from '../../programs/structure';
 import { sampleValues } from '../../programs/sample';
-import { addNode, bounds, freeSpot, connect, deleteNode, descendants, disconnect, duplicateNode, isInside, stepName, moveNode, newNode, resizeFrame, updateNode } from '../../programs/edit';
+import { addNode, bounds, freeSpot, connect, deleteNode, descendants, disconnect, duplicateNode, isInside, stepName, moveNode, moveNodes, newNode, resizeFrame, updateNode } from '../../programs/edit';
 import { frameMin, loopPath, nodeWidth, portSpot, wirePath } from '../../programs/layout';
 import { varTex } from '../../programs/tex';
 import { MathTex } from '../MathTex';
@@ -375,7 +375,14 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
       <div className="pg-main" style={{ '--pg-plot-w': `${plotW}px` } as CSSProperties}>
       {r4 ? (
         <div className="pg-canvas pg-canvas-r4">
-          <ProgramScene program={program} run={run} theme={theme} onPick={(id) => { setR4(false); setSelected({ node: id }); }} />
+          <ProgramScene
+            program={program}
+            run={run}
+            theme={theme}
+            onPick={(id) => { setR4(false); setSelected({ node: id }); }}
+            // A node moved in the R4 view moves on the canvas too (its frame's nodes go with it).
+            onMove={(pos) => change((p) => moveNodes(p, pos))}
+          />
         </div>
       ) : (
       <div

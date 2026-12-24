@@ -1,0 +1,444 @@
+/* Tarjetas, datos, cables y pieles. Colores en modo claro y oscuro con light-dark(). */
+
+:root {
+  color-scheme: light dark;
+  --tinta: light-dark(#1f2328, #e6e1dc);
+  --lienzo: light-dark(#ffffff, #14202b);
+  --borde: light-dark(#c3cad1, #3d4d5e);
+  --tenue: light-dark(#7d878f, #8b98a5);
+  /* los valores van en tinta: en naranja se confundían con la variable del naranja de la paleta */
+  --numero: var(--tinta);
+  --ok: light-dark(#1a7a3a, #5fd47e);
+  --okf: light-dark(#e6f3e8, #1d3326);
+  --mal: light-dark(#8a5a00, #f0c060);
+  --malf: light-dark(#fbf1dc, #3a2f17);
+  --g0: light-dark(#1d9e75, #30ad83);
+  --g1: light-dark(#c26a00, #d8822e);
+  --g2: light-dark(#6d5fd3, #8a82ec);
+  --g3: light-dark(#008c9e, #1ba3b3);
+  --g4: light-dark(#9a7b00, #b89a37);
+  --g5: light-dark(#b0408a, #d474aa);
+  --gk: var(--tinta);
+  --fuente-texto: 'IBM Plex Sans', 'Letras Mate', system-ui, sans-serif;
+  --fuente-valor: 'IBM Plex Mono', 'Letras Mate', ui-monospace, monospace;
+}
+/* el tema se puede fijar en la página o en cada esquema (configuración «tema») */
+[data-tema='claro'] { color-scheme: light; }
+[data-tema='oscuro'] { color-scheme: dark; }
+
+/* ---------- escena */
+/* el esquema fija su letra y su renglón: si los heredara de la página anfitriona, la misma tarjeta mediría
+   distinto en cada app (y el núcleo en Python no podría acomodarla igual) */
+.esc { --dens: 1; --escala: 1; --tit-max: 2; --puerto-inset: 0px; position: relative; border-radius: 14px; padding: calc(28px * var(--dens)) 24px; overflow: auto; color: var(--tinta); font-family: var(--fuente-texto); font-size: 15px; line-height: 1.5; }
+.esc-lienzo { position: relative; z-index: 1; display: flex; gap: calc(64px * var(--dens)); width: max-content; margin: 0 auto; }
+.esc.mh .esc-lienzo { flex-direction: row; align-items: center; gap: calc(48px * var(--dens)); }
+.esc.mh .esc-capa { display: flex; flex-direction: column; gap: calc(22px * var(--dens)); align-items: flex-start; }
+.esc.mh .esc-capa:first-child { align-items: flex-end; gap: 12px; }
+.esc.mv .esc-lienzo { flex-direction: column; align-items: center; }
+/* hueco extra entre capas con cruces (ver «zonas cargadas» en src/tarjeta/reglas-cables.ts) */
+.esc.mh :is(.esc-lienzo, .mrc-lienzo) > .esc-capa { margin-left: calc(var(--hueco, 0px) * var(--dens)); }
+.esc.mv :is(.esc-lienzo, .mrc-lienzo) > .esc-capa { margin-top: calc(var(--hueco, 0px) * var(--dens)); }
+.esc.mv .esc-capa { display: flex; flex-direction: row; gap: calc(22px * var(--dens)); align-items: flex-start; justify-content: center; }
+.esc.mv .esc-capa:first-child { gap: 12px; flex-wrap: wrap; max-width: 960px; }
+.esc-paso { display: block; flex: none; align-self: stretch; pointer-events: none; }
+.esc.mh .esc-paso { height: 4px; }
+.esc.mv .esc-paso { width: 4px; }
+.esc-cables { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 0; }
+.esc-cables path { fill: none; stroke-width: 2; stroke-linecap: round; }
+/* punto de unión: donde una salida se reparte; el borde del color del lienzo lo despega de los cables */
+.esc-cables circle.union { stroke: var(--lienzo); stroke-width: 1.5; }
+.esc-puertos { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; }
+.esc-puertos svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.esc-puertos svg.pts { width: 1px; height: 1px; }
+.pts .pt { stroke-width: 2; stroke-linejoin: miter; }
+/* R4: el contorno de tinta detrás de cada puerto, como el borde de sus tarjetas */
+.pts .pt-tinta { fill: none; stroke: var(--tinta); stroke-width: 5; stroke-linejoin: round; }
+.r4 .pts .pt { stroke-linejoin: round; }
+/* lo de adentro (la grilla de la matriz, el centro del texto) */
+.pts .pt-detalle { stroke-width: 1.5; pointer-events: none; }
+
+/* ---------- datos */
+.dato { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; background: var(--lienzo); --tam-ec: calc(16px * var(--escala)); }
+.dato:not(.arreglo) .mt .m-rel { margin-right: 0; }
+/* un vector o una matriz: los números en la letra de las ecuaciones, la dimensión al lado, chica y tenue */
+/* la matriz del resultado ocupa justo su alto (en un renglón de texto se apoyaría por su borde de abajo) */
+.res-arreglo { display: flex; align-items: center; }
+.dim { order: 1; font: 500 10.5px/1.4 var(--fuente-valor); color: var(--tenue); white-space: nowrap; padding: 0 4px; border: 1px solid var(--borde); border-radius: 4px; }
+
+/* ---------- tarjeta: estructura común */
+.tj { position: relative; display: grid; background: var(--lienzo); outline-offset: 3px; }
+.tj:focus-visible { outline: 2px solid var(--c); }
+.tit-texto { display: inline-block; white-space: nowrap; line-height: 1.25; text-align: center; font: 600 12.5px/1.25 var(--fuente-texto); color: var(--tinta); }
+.ent { display: flex; gap: 12px; --tam-ec: calc(15px * var(--escala)); }
+.ec { display: flex; align-items: center; justify-content: center; --tam-ec: calc(22px * var(--escala)); min-width: 0; }
+.res { display: flex; gap: 7px; align-items: center; font-size: 13px; white-space: nowrap; --tam-ec: calc(15px * var(--escala)); }
+.res .ig { color: var(--tenue); }
+.v { font: 500 12.5px var(--fuente-valor); color: var(--numero); white-space: nowrap; }
+.v-exp { font-family: var(--fuente-texto); letter-spacing: 0; margin-left: 0.05em; }
+.u { font: 12px var(--fuente-texto); color: var(--tenue); white-space: nowrap; }
+.est { font: 500 11px var(--fuente-valor); border-radius: 999px; padding: 1px 8px; background: var(--okf); color: var(--ok); }
+.est.no { background: var(--malf); color: var(--mal); }
+/* revisar: ni verifica ni deja de verificar; neutro, con borde punteado (que se lea distinto también en gris) */
+.est.revisar { background: none; color: var(--tinta); box-shadow: inset 0 0 0 1px var(--tenue); }
+.sal { display: flex; align-items: center; justify-content: center; --tam-ec: calc(19px * var(--escala)); }
+
+.tj[data-modo='h'] { grid-template-rows: auto 1fr auto; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'ent tit tit' 'ent ec sal' 'ent res sal'; }
+.tj[data-modo='h'] .tit { grid-area: tit; display: flex; align-items: center; }
+.tj[data-modo='h'] .ent { grid-area: ent; flex-direction: column; justify-content: center; gap: 10px; }
+.tj[data-modo='h'] .ec { grid-area: ec; }
+.tj[data-modo='h'] .res { grid-area: res; }
+.tj[data-modo='h'] .sal { grid-area: sal; }
+.tj[data-modo='v'] { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'tit ent' 'tit ec' 'tit res'; }
+.tj[data-modo='v'] .tit { grid-area: tit; display: flex; align-items: center; justify-content: center; }
+.tj[data-modo='v'] .tit-texto { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11.5px; }
+.tj[data-modo='v'] .ent { grid-area: ent; justify-content: center; flex-wrap: wrap; align-items: flex-end; }
+.tj[data-modo='v'] .ec { grid-area: ec; }
+.tj[data-modo='v'] .res { grid-area: res; justify-content: center; }
+.tj[data-modo='v'] .sal { display: none; }
+.tj.sin-entradas .ent { min-width: 14px; min-height: 0; }
+.tj.sin-resultado .res, .tj.sin-resultado .sal { min-height: 8px; }
+
+/* ---------- R3 «Circuito» (título en L con la salida) */
+.r3 { background: radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--g2) 10%, transparent), transparent 50%), light-dark(#eef1f4, #0d151d); }
+.r3 .dato { border-radius: 999px; padding: 4px 12px; box-shadow: 0 1px 0 var(--borde), 0 4px 12px rgb(0 0 0 / 0.06); }
+/* una píldora recortaría las esquinas de la matriz: en cambio, una caja con esquinas redondeadas */
+.r3 .dato.arreglo { border-radius: 14px; padding: 8px 14px; }
+.r3 .tj { border-radius: 20px; box-shadow: 0 1px 0 var(--borde), 0 8px 24px rgb(0 0 0 / 0.08); overflow: hidden; }
+.r3 .tit-texto { opacity: 0.85; }
+.r3 .ec { padding: calc(12px * var(--dens)) calc(18px * var(--dens)) calc(10px * var(--dens)); }
+.r3 .res { padding: 2px 16px 12px; }
+.r3 .tj[data-modo='h'] .tit { padding: 8px 18px; background: linear-gradient(90deg, var(--lienzo), color-mix(in srgb, var(--c) 22%, var(--lienzo))); }
+.r3 .tj[data-modo='h'] .ent { padding: 14px 10px 14px 14px; border-right: 1px dashed var(--borde); margin-block: 10px; }
+.r3 .tj[data-modo='h'] .sal { padding: 0 14px; background: color-mix(in srgb, var(--c) 22%, var(--lienzo)); }
+.r3 .tj[data-modo='v'] .tit { min-width: 26px; padding: 12px 5px; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 22%, var(--lienzo)), color-mix(in srgb, var(--c) 8%, var(--lienzo))); }
+.r3 .tj[data-modo='v'] .ent { padding: 9px 16px 0; }
+
+/* ---------- R4 «Eslabones», marco con juntas */
+.r4 { --t: 40px; --r: calc(var(--t) / 2); --w: 1.5px;
+  background: light-dark(#ecefe9, #151814);
+  background-image: radial-gradient(color-mix(in srgb, var(--tinta) 16%, transparent) 1px, transparent 1.2px);
+  background-size: 20px 20px; }
+.r4 .dato { min-height: 30px; border-radius: 15px; padding: 0 12px; border: var(--w) solid var(--tinta); }
+.r4 .dato.arreglo { border-radius: 12px; padding: 6px 12px; }
+.r4 .tj { --tinte: color-mix(in srgb, var(--c) 15%, var(--lienzo)); background: var(--tinte); border: var(--w) solid var(--tinta); border-radius: var(--r); }
+.r4 .ec { padding: calc(16px * var(--dens)) calc(22px * var(--dens)); background: var(--lienzo); border-radius: calc(var(--r) * 0.6); box-shadow: inset 0 0 0 var(--w) var(--tinta); }
+.r4 .tj[data-modo='h'] { grid-template-columns: minmax(var(--t), auto) minmax(0, 1fr) minmax(var(--t), auto); grid-template-rows: minmax(var(--t), auto) auto minmax(var(--t), auto); }
+.r4 .tj[data-modo='h'] .tit { justify-content: center; padding: 6px 12px; }
+.r4 .tj[data-modo='h'] .res { justify-content: center; padding: 6px 12px; }
+.r4 .tj[data-modo='h'] .ent { align-items: center; padding: 8px 10px; }
+.r4 .tj[data-modo='h'] .sal { padding: 0 10px; }
+/* las entradas y la salida van solo a la altura de la ventana: así nunca invaden las esquinas del marco */
+.r4 .tj[data-modo='h'] { grid-template-areas: '. tit .' 'ent ec sal' '. res .'; }
+.r4 .tj[data-modo='v'] { grid-template-columns: minmax(var(--t), auto) minmax(0, 1fr); grid-template-rows: minmax(var(--t), auto) auto minmax(var(--t), auto); }
+.r4 .tj[data-modo='v'] .tit { padding: 4px 6px; }
+/* el lomo va solo a la altura de la ventana: entre las dos juntas; si el título no entra, la tarjeta crece */
+.r4 .tj[data-modo='v'] { grid-template-areas: '. ent' 'tit ec' '. res'; }
+.r4 .tj[data-modo='v'] .ent { align-items: flex-end; padding: 6px 12px; }
+.r4 .tj[data-modo='v'] .res { padding: 6px 12px; }
+.r4 .tj[data-modo='v'] .ec { margin-right: 12px; }
+.juntas { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 5; }
+.r4 .ec { align-self: stretch; display: flex; align-items: center; justify-content: center; }
+.r4 .junta { stroke: var(--tinta); stroke-width: 1.5; stroke-linecap: round; opacity: 0.5; }
+
+.res .simbolico { font-style: italic; }
+
+/* ---------- piezas que la configuración puede ocultar */
+.sin-unidades .u:not(.simbolico), .sin-verifica .est { display: none; }
+
+/* ---------- R2 «Plano técnico»: papel con grilla, doble marco, rótulo con código, salida rayada, rombos */
+.r2 { --w: 1.5px; border-radius: 6px;
+  background-color: light-dark(#f6f4ec, #10161c);
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--tinta) 8%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--tinta) 8%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px; }
+.r2 .dato { min-height: 30px; padding: 0 12px; border: var(--w) solid var(--tinta); }
+.r2 .dato.arreglo { padding: 6px 12px; }
+/* doble marco: borde fino afuera, filete adentro (dibujado con el contorno hacia adentro) */
+.r2 .tj { border: 1px solid var(--tinta); padding: 4px; outline: var(--w) solid var(--tinta); outline-offset: -5.5px; }
+/* doble marco: los puertos van en el medio, entre el filete de afuera (0–1 px) y el de adentro (4–5,5 px) */
+.r2 .tj, .r2 .grf-marco { --puerto-inset: 2.6px; }
+.r2 .tj:focus-visible { outline-color: var(--c); outline-width: 2.5px; }
+.tit-sim { text-transform: none; letter-spacing: 0; }
+.r2 .tit-texto { font: 600 11.5px/1.35 var(--fuente-valor); letter-spacing: 0.12em; text-transform: uppercase; text-align: left; }
+.tit-cod { display: none; }
+.r2 .tit-cod { display: block; flex: none; font: 500 11px var(--fuente-valor); color: var(--tenue); letter-spacing: 0.06em; white-space: nowrap; }
+.r2.sin-codigos .tit-cod { display: none; }
+.r2 .ec { padding: calc(14px * var(--dens)) calc(20px * var(--dens)); }
+.r2 .res { padding: 7px 14px; border-top: var(--w) solid var(--tinta); }
+.r2 .est { border-radius: 0; background: none; border: 1.5px solid currentColor; text-transform: uppercase; letter-spacing: 0.1em; }
+.r2 .est.revisar { box-shadow: none; border-style: dashed; }
+.r2 .tj[data-modo='h'] { grid-template-areas: 'ent tit sal' 'ent ec sal' 'ent res sal'; grid-template-rows: auto 1fr auto; }
+.r2 .tj[data-modo='h'] .tit { justify-content: space-between; gap: 18px; padding: 8px 14px; border-bottom: var(--w) solid var(--tinta); }
+.r2 .tj[data-modo='h'] .ent { padding: 10px 12px; border-right: var(--w) solid var(--tinta); align-items: flex-start; }
+.r2 .tj[data-modo='h'] .sal { padding: 0 12px; border-left: var(--w) solid var(--tinta);
+  background: repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--tinta) 16%, transparent) 6px 7px); }
+.r2 .tj[data-modo='h'] .sal-s { background: var(--lienzo); padding: 2px 3px; }
+.r2 .tj[data-modo='v'] { grid-template-rows: auto 1fr auto; }
+.r2 .tj[data-modo='v'] .tit { padding: 12px 7px; border-right: var(--w) solid var(--tinta); flex-direction: column-reverse; justify-content: space-between; gap: 10px; }
+.r2 .tj[data-modo='v'] .tit-cod { writing-mode: vertical-rl; transform: rotate(180deg); }
+.r2 .tj[data-modo='v'] .ent { padding: 8px 14px; border-bottom: var(--w) solid var(--tinta); min-height: 14px; }
+.r2 .tj.sin-resultado .res, .r2 .tj.sin-entradas .ent { display: none; }
+.r2 .esc-cables path { stroke-linecap: square; stroke-linejoin: miter; stroke-width: 1.75; }
+
+/* ---------- botón y panel de personalización dentro de cada esquema */
+.esc-ajustes { position: absolute; top: 8px; right: 8px; z-index: 6; font: 600 12px var(--fuente-texto); color: var(--tinta); background: var(--lienzo); border: 1px solid var(--borde); border-radius: 8px; padding: 6px 10px; min-height: 32px; cursor: pointer; opacity: 0.85; }
+.esc-ajustes:hover, .esc-ajustes[aria-expanded='true'] { opacity: 1; }
+.esc-ajustes:focus-visible { outline: 2px solid var(--g3); outline-offset: 2px; }
+/* panel «Personalizar»: lateral, de arriba abajo sobre el borde derecho de la ventana */
+.esc-panel { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(420px, 100vw); height: 100dvh; max-height: none; box-sizing: border-box; overflow: auto; color: var(--tinta); background: var(--lienzo); border: 0; border-left: 1px solid var(--borde); box-shadow: -12px 0 32px rgb(0 0 0 / 0.16); padding: 0 18px 18px; }
+.esc-panel::backdrop { background: rgb(0 0 0 / 0.12); }
+.esc-panel[open] { animation: esc-panel-entra 160ms ease-out; }
+@keyframes esc-panel-entra { from { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .esc-panel[open] { animation: none; } }
+.esc-panel-cab { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 10px; margin-bottom: 4px; background: var(--lienzo); border-bottom: 1px solid var(--borde); }
+.esc-panel-tit { margin: 0; font: 600 15px var(--fuente-texto); color: var(--tinta); }
+.esc-panel-cerrar { font: 500 13px var(--fuente-texto); color: var(--tinta); background: none; border: 1px solid var(--borde); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+.esc-panel-cerrar:hover { border-color: var(--tinta); }
+.esc-panel-cerrar:focus-visible { outline: 2px solid var(--g3); outline-offset: 2px; }
+.r2 .esc-panel { border-left-color: var(--tinta); }
+.r2 .esc-panel-cerrar { border-radius: 0; border-color: var(--tinta); }
+.esc-aviso { position: absolute; top: 10px; left: 14px; margin: 0; z-index: 6; display: flex; gap: 8px; align-items: center; font: 12.5px var(--fuente-texto); color: var(--tinta); padding: 4px 6px 4px 10px; border-radius: 8px; background: color-mix(in srgb, var(--lienzo) 88%, transparent); box-shadow: 0 0 0 1px var(--borde); }
+.esc-aviso-boton { font: 600 12px var(--fuente-texto); color: var(--tinta); background: none; border: 1px solid var(--borde); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.esc-aviso-boton:hover { background: color-mix(in srgb, var(--tinta) 8%, transparent); }
+.esc-aviso-boton:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.r2 .esc-aviso, .r2 .esc-aviso-boton { border-radius: 0; font-family: var(--fuente-valor); }
+.esc-aviso[hidden] { display: none; }
+
+/* gráfico como nodo de un esquema: más angosto que suelto */
+.esc-lienzo .grf { --grf-ancho: clamp(260px, 28vw, 380px); }
+
+/* ---------- botón de personalizar: rueda dentada con su nombre en un globo */
+.esc-ajustes { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+.esc-ajustes .grf-icono, .esc-ajustes svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.esc-ajustes[data-globo]:is(:hover, :focus-visible)::after { bottom: auto; top: calc(100% + 6px); left: auto; right: 0; transform: none; }
+.r2 .esc-ajustes { border-radius: 0; border-color: var(--tinta); }
+.r3 .esc-ajustes { border-radius: 50%; }
+.r4 .esc-ajustes { border-radius: 50%; border: 1.5px solid var(--tinta); }
+.esc:has(> .esc-ajustes) { padding-top: calc(44px + 12px * var(--dens)); }
+
+/* ---------- proceso de cálculo paso a paso, debajo del esquema */
+.esc-pasos { position: relative; z-index: 2; margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px 22px; align-items: start; color: var(--tinta); }
+.pasos-titulo { grid-column: 1 / -1; margin: 0; font: 600 13px var(--fuente-texto); }
+.pasos-tj { background: var(--lienzo); padding: 10px 14px 12px; display: grid; gap: 6px; min-width: 0; }
+.pasos-cab { margin: 0; display: flex; gap: 10px; align-items: baseline; font: 600 12px var(--fuente-texto); }
+.pasos-cod { font: 500 11px var(--fuente-valor); color: var(--tenue); }
+.pasos-lineas { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 4px 6px; align-items: center; --tam-ec: calc(16px * var(--escala)); overflow-x: auto; }
+.pasos-izq { justify-self: end; }
+.pasos-ig { font: 16px var(--fuente-mat, serif); color: var(--tinta); }
+.pasos-ec { display: inline-flex; gap: 6px; align-items: baseline; min-width: 0; }
+.pasos-ec .u { font-size: 12px; }
+.pasos-lineas > .pasos-ec:last-child .mt { font-weight: 600; }
+.pasos-nota { margin: 0; font-size: 12px; color: var(--tenue); }
+.r2 .pasos-tj { border: 1px solid var(--tinta); outline: 1.5px solid var(--tinta); outline-offset: -5.5px; padding: 12px 16px 14px; }
+.r2 .pasos-cab { font: 600 10.5px var(--fuente-valor); letter-spacing: 0.12em; text-transform: uppercase; border-bottom: 1.5px solid var(--tinta); padding-bottom: 6px; }
+.r2 .pasos-titulo { font: 600 11px var(--fuente-valor); letter-spacing: 0.12em; text-transform: uppercase; }
+.r3 .pasos-tj { border-radius: 16px; box-shadow: 0 1px 0 var(--borde), 0 6px 18px rgb(0 0 0 / 0.06); border-left: 4px solid color-mix(in srgb, var(--c) 45%, var(--lienzo)); }
+.r4 .pasos-tj { border: 1.5px solid var(--tinta); border-radius: 16px; background: color-mix(in srgb, var(--c) 10%, var(--lienzo)); }
+.r4 .pasos-lineas { background: var(--lienzo); border-radius: 10px; box-shadow: inset 0 0 0 1.5px var(--tinta); padding: 8px 10px; }
+
+/* ---------- marcos Iterar / Para cada (src/tarjeta/marco.ts) */
+.mrc { position: relative; border: 1.5px solid var(--tinta); background: none; display: grid; min-width: 0; }
+.mrc-tit { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 6px 14px; border-bottom: 1px solid var(--borde); font: 12px var(--fuente-texto); color: var(--tinta); --tam-ec: calc(14px * var(--escala)); }
+.mrc-tipo { font-weight: 700; }
+.mrc-nombre { font-weight: 600; }
+.mrc-cond { display: inline-flex; gap: 6px; align-items: baseline; }
+.mrc-et { color: var(--tenue); }
+.mrc-fin { margin-left: auto; color: var(--tenue); }
+.mrc-fin.aviso { color: var(--mal); font-weight: 600; }
+/* el interior: las mismas capas que el esquema, con lugar para la vuelta abajo y a los lados */
+.mrc-lienzo { display: flex; align-items: center; padding: calc(16px * var(--dens)) calc(16px + var(--lazos, 0) * 10px) calc(22px + var(--lazos, 1) * 10px); gap: calc(40px * var(--dens)); }
+.esc.mh .mrc-lienzo { flex-direction: row; }
+.esc.mv .mrc-lienzo { flex-direction: column; padding: calc(16px + var(--lazos, 0) * 10px) calc(22px + var(--lazos, 1) * 10px) calc(16px + var(--lazos, 0) * 10px) 16px; }
+.esc.mh .mrc-lienzo > .esc-capa { display: flex; flex-direction: column; gap: calc(18px * var(--dens)); align-items: flex-start; }
+.esc.mv .mrc-lienzo > .esc-capa { display: flex; flex-direction: row; gap: calc(18px * var(--dens)); align-items: flex-start; }
+.mrc-regs { display: flex; flex-direction: column; gap: 10px; }
+.esc.mv .mrc-regs { flex-direction: row; }
+.mrc-reg { --puerto-inset: 0px; display: inline-flex; gap: 6px; align-items: baseline; padding: 3px 8px; border: 1.5px solid var(--tinta); background: var(--lienzo); --tam-ec: calc(15px * var(--escala)); white-space: nowrap; }
+.mrc-reg.tunel { border-style: dashed; }
+.mrc-reg .v { font-size: 11px; }
+.esc-cables path.tramo-borde { stroke-width: 2; }
+/* la vuelta: rayada en R2 (con chaflanes, como sus cables), punteada y redonda en R3, rayas redondeadas en R4 */
+.esc-cables path.vuelta { stroke-width: 1.25; stroke-dasharray: 5 4; }
+.esc-cables path.vuelta-punta { stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.esc-cables rect.mrc-fondo { fill: color-mix(in srgb, var(--tinta) 3%, transparent); stroke: none; }
+.r2 .esc-cables rect.mrc-fondo { fill: none; }
+.r3 .esc-cables rect.mrc-fondo { fill: color-mix(in srgb, var(--lienzo) 45%, transparent); }
+.r4 .esc-cables rect.mrc-fondo { fill: color-mix(in srgb, var(--tinta) 5%, transparent); }
+.r3 .esc-cables path.vuelta { stroke-width: 2.25; stroke-dasharray: 0 6; stroke-linecap: round; }
+.r4 .esc-cables path.vuelta { stroke-width: 1.75; stroke-dasharray: 7 5; stroke-linecap: round; }
+.r2 .mrc { border: 1px solid var(--tinta); outline: 1.5px solid var(--tinta); outline-offset: -5.5px; padding: 4px; --puerto-inset: 2.6px; background: none; }
+.r2 .mrc-tit { font-family: var(--fuente-valor); text-transform: uppercase; letter-spacing: 0.1em; font-size: 10.5px; border-bottom: 1.5px solid var(--tinta); }
+.r2 .mrc-tit .mt { text-transform: none; letter-spacing: 0; }
+.r2 .esc-cables path.vuelta, .r2 .esc-cables path.tramo-borde { stroke-linejoin: miter; stroke-linecap: square; }
+/* R3: borde liso y suave; la vuelta, de puntos, es la única línea cortada del marco */
+.r3 .mrc { border: 1.5px solid color-mix(in srgb, var(--borde) 80%, transparent); border-radius: 18px; }
+.r3 .mrc-reg { border: 0; border-radius: 999px; box-shadow: 0 1px 0 var(--borde), 0 3px 10px rgb(0 0 0 / 0.06); }
+.r4 .mrc { border-radius: 20px; }
+.r4 .mrc-tit { border-bottom: 1.5px solid var(--tinta); }
+.r4 .mrc-reg { border-radius: 13px; }
+/* en vertical, el título del marco va de lomo a la izquierda (como en las tarjetas): arriba quedan los puertos */
+.esc.mv .mrc { grid-template-columns: auto minmax(0, 1fr); }
+.esc.mv .mrc-tit { writing-mode: vertical-rl; transform: rotate(180deg); border-bottom: 0; border-left: 1px solid var(--borde); padding: 14px 6px; justify-content: flex-start; }
+.r2.esc.mv .mrc-tit, .r4.esc.mv .mrc-tit { border-left: 1.5px solid var(--tinta); }
+.esc.mv .mrc-fin { margin-left: 0; margin-top: auto; }
+/* el lomo no estira el marco: se reparte en columnas a lo alto del interior */
+.esc.mv .mrc-tit { height: 0; min-height: 100%; box-sizing: border-box; flex-wrap: wrap; align-content: flex-start; gap: 4px 10px; }
+
+/* ---------- facetas del modelo común de nodos */
+/* celda: marca de la revisión de la hoja, en la esquina del título */
+.tj-hallazgo { --marca: var(--mal); position: absolute; z-index: 2; cursor: help; }
+.tj-hallazgo.error { --marca: light-dark(#8a3b00, #ff9a5c); }
+.tj-hallazgo.info { --marca: var(--tenue); }
+.tj-hallazgo[data-globo]:is(:hover, :focus-visible)::after { left: auto; right: 0; transform: none; font: 400 12px/1.4 var(--fuente-texto); white-space: normal; }
+/* la insignia: «! 1» (cuántos hallazgos) con el color de su gravedad, igual en las tres pieles para que
+   se reconozca en cualquiera. En horizontal va a la derecha de la franja del título, que le guarda lugar
+   (acomodarTitulo lo cuenta como relleno; en R4, de los dos lados, así el título sigue centrado); en
+   vertical, en la esquina de la tarjeta */
+.tj-hallazgo { height: 16px; padding: 0 5px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; font: 600 10px/1 var(--fuente-valor); white-space: nowrap; background: color-mix(in srgb, var(--marca) 16%, var(--lienzo)); color: var(--marca); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--marca) 45%, transparent); }
+.tj-hallazgo::before { content: '! '; white-space: pre; }
+.tj[data-modo='h'].con-hallazgo .tit { position: relative; }
+.r2 .tj[data-modo='h'].con-hallazgo .tit { padding-right: 50px; }
+.r3 .tj[data-modo='h'].con-hallazgo .tit { padding-right: 54px; }
+.r4 .tj[data-modo='h'].con-hallazgo .tit { padding-left: 48px; padding-right: 48px; }
+.tj[data-modo='h'] .tj-hallazgo { top: 50%; right: 12px; margin-top: -8px; }
+/* en vertical, arriba la fila de entradas ocupa todo el ancho: la insignia va sobre el borde, como una
+   pestaña que sobresale, a la derecha (los cables llegan al medio) */
+.tj[data-modo='v'] .tj-hallazgo { top: -8px; right: 14px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--marca) 45%, transparent), 0 0 0 2px var(--lienzo); }
+/* R3 recorta lo que sobresale (redondea sus esquinas): ahí va arriba del lomo, que tiene lugar libre */
+.r3 .tj[data-modo='v'] .tj-hallazgo { top: 8px; right: auto; left: 5px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--marca) 45%, transparent); }
+/* ejecución: la vuelta que se está recorriendo */
+.mrc-vuelta { margin-left: auto; font: 600 11.5px var(--fuente-valor); color: var(--numero); }
+.mrc:focus-visible { outline: 2px solid var(--g3); outline-offset: 3px; }
+/* grupo: un programa abierto por dentro, como un nodo con un esquema anidado */
+.grp { position: relative; border: 1.5px dashed var(--tinta); display: grid; min-width: 0; background: color-mix(in srgb, var(--lienzo) 60%, transparent); }
+.grp-tit { display: flex; gap: 10px; align-items: baseline; padding: 6px 12px; border-bottom: 1px solid var(--borde); font: 600 12px var(--fuente-texto); --tam-ec: calc(15px * var(--escala)); }
+.grp > .esc { padding: 14px 16px; background: none; border-radius: 0; overflow: visible; }
+.r2 .grp { border-style: solid; border-width: 1px; outline: 1.5px dashed var(--tinta); outline-offset: -5.5px; padding: 4px; --puerto-inset: 2.6px; }
+.r2 .grp-tit { font-family: var(--fuente-valor); text-transform: uppercase; letter-spacing: 0.1em; font-size: 10.5px; }
+.r3 .grp { border-radius: 18px; }
+.r4 .grp { border-radius: 20px; }
+
+/* ---------- editor de nodos (src/editor/editor.ts) */
+.edt { position: relative; outline: none; }
+.edt-barra { position: absolute; top: 8px; left: 8px; z-index: 8; display: inline-flex; gap: 4px; }
+.edt-boton { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--tinta); background: var(--lienzo); border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; }
+.edt-boton svg { width: 16px; height: 16px; }
+.edt-boton:disabled { opacity: 0.3; cursor: default; background: transparent; box-shadow: none; border-style: dashed; }
+.edt-boton:focus-visible { outline: 2px solid var(--g3); outline-offset: 2px; }
+.edt-boton[data-globo]:is(:hover, :focus-visible)::after { bottom: auto; top: calc(100% + 6px); left: 0; transform: none; }
+.r2 .edt-boton, .edt:has(.r2) .edt-boton { border-radius: 0; border-color: var(--tinta); }
+.edt:has(.r4) .edt-boton { border-radius: 50%; border: 1.5px solid var(--tinta); }
+.edt:has(.r3) .edt-boton { border-radius: 50%; }
+.edt-esquema > .esc { min-height: 200px; }
+.edt-rapido { position: absolute; top: 52px; left: 50px; z-index: 9; width: 360px; max-width: calc(100% - 16px); background: var(--lienzo); border: 1px solid var(--borde); border-radius: 10px; box-shadow: 0 10px 28px rgb(0 0 0 / 0.16); padding: 8px; display: grid; gap: 6px; }
+.edt-rapido input { font: 14px var(--fuente-valor); color: var(--tinta); background: var(--lienzo); border: 1px solid var(--borde); border-radius: 6px; padding: 6px 8px; min-height: 34px; }
+.edt-rapido input:focus-visible { outline: 2px solid var(--g3); outline-offset: 1px; }
+.edt:has(.r2) .edt-rapido, .edt:has(.r2) .edt-rapido input { border-radius: 0; border-color: var(--tinta); }
+.edt-ayuda { margin: 0; font-size: 11.5px; color: var(--tenue); }
+.edt-mensaje { margin: 6px 0 0; font-size: 12.5px; color: var(--mal); }
+.edt-mensaje:empty { display: none; }
+.edt-problemas { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--mal); }
+.edt-problemas:empty { display: none; }
+.edt-vacio { color: var(--tenue); list-style: none; margin-left: -18px; }
+.edt-arrastre { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; overflow: visible; }
+.edt-arrastre line { stroke-width: 2; stroke-dasharray: 5 4; }
+/* en edición, los puntos de salida se agarran para tender un cable */
+.esc.editando .pts .pt.sale { pointer-events: auto; cursor: crosshair; }
+.esc.editando .pts .pt.sale:hover { stroke-width: 4; }
+.esc.editando .tj, .esc.editando .dato { cursor: context-menu; }
+.esc.editando:has(> .esc-ajustes) { padding-top: calc(44px + 12px * var(--dens)); }
+
+/* ---------------------------------------------------------------- para enseñar (ensenar.ts) */
+/* un dato que se arrastra de costado (o con las flechas del teclado) */
+.dato.arrastrable { cursor: ew-resize; touch-action: none; user-select: none; }
+.dato.arrastrable:focus-visible { outline: 2px solid var(--acento, currentColor); outline-offset: 3px; }
+.dato.arrastrable .v { text-decoration: underline dotted 1.5px; text-underline-offset: 3px; }
+.dato.arrastrando { box-shadow: 0 0 0 2px color-mix(in srgb, var(--tinta) 35%, transparent); }
+/* un dato que viene de otro lado: punteado */
+.dato.externo { border-style: dashed !important; }
+/* los usos de un símbolo, iluminados al pasar el mouse */
+[data-uso] { border-radius: 3px; transition: background-color .15s; }
+[data-uso].ligado, .ent-s.ligado, .res-s.ligado, .sal-s.ligado { background: color-mix(in srgb, currentColor 16%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 16%, transparent); }
+.dato.ligado { box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--tinta) 30%, transparent); }
+.esc-cables path.ligado { stroke-width: 3.4; }
+/* números en lugar de los símbolos (mientras se arrastra un dato, o con revelar) */
+[data-uso].revelado { font-family: var(--fuente-numeros, 'IBM Plex Mono', ui-monospace, monospace); font-size: .78em; font-style: normal; padding: 0 2px; background: color-mix(in srgb, currentColor 10%, transparent); }
+@media (prefers-reduced-motion: reduce) { [data-uso] { transition: none; } }
+/* el cálculo desplegado: debajo de la ecuación, la fórmula con los números y el resultado */
+.ec.con-des { flex-direction: column; gap: calc(6px * var(--dens)); }
+.ec-des { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; --tam-ec: calc(15px * var(--escala)); padding-top: calc(6px * var(--dens)); border-top: 1px dashed color-mix(in srgb, var(--tinta) 25%, transparent); }
+.ec-des .ig { color: var(--tenue, currentColor); }
+.ec-des .v { font-size: 13px; }
+.r2 .ec-des { border-top-style: solid; border-top-color: var(--tinta); border-top-width: 0.75px; }
+/* tarjeta plegada: solo el título, las entradas y la salida (doble clic en el título la despliega) */
+.tj.plegada .ec, .tj.plegada[data-modo='h'] .res { display: none; }
+/* en una sola fila (horizontal) o una columna corta (vertical), en todas las pieles */
+.esc .tj.plegada[data-modo='h'] { grid-template-areas: 'ent tit sal'; grid-template-rows: auto; grid-template-columns: auto minmax(0, 1fr) auto; }
+.esc .tj.plegada[data-modo='v'] { grid-template-areas: 'tit ent' 'tit res'; grid-template-rows: auto auto; grid-template-columns: auto minmax(0, 1fr); }
+.esc .tj.plegada[data-modo='h'] .tit { align-self: stretch; justify-content: center; }
+.tj.plegada[data-modo='v'] .res > :not(.res-s) { display: none; }
+.tj.plegada .tit-texto::after { content: ' ▸'; color: var(--tenue); }
+.tj .tit { cursor: default; }
+/* un dato que se mueve solo */
+.dato.animado { box-shadow: 0 0 0 2px color-mix(in srgb, var(--tinta) 22%, transparent); }
+/* sin desplazamiento propio: la escena toma su tamaño natural y lo desplaza quien la contiene */
+.esc.sin-desplazar { overflow: visible; }
+/* con un zoom elegido, los cables y los puertos se escalan junto con el lienzo */
+.esc-cables, .esc-puertos { transform-origin: 0 0; }
+/* marcos: un valor propio de adentro (la vuelta k, la posición i), sin entrada por el borde */
+.mrc-reg.propio { border-style: dotted; }
+.mrc-reg.lista { border-width: 2px; }
+.mrc-reg.salida { border-style: solid; }
+.r3 .mrc-reg.propio { box-shadow: inset 0 0 0 1px var(--borde); }
+/* una condición de alto: con su marca en el título, a tono con cada piel */
+.tj.alto .tit-texto::before { content: 'alto · '; font-weight: 700; color: var(--tenue); }
+.tj.alto { outline: 1.5px dashed color-mix(in srgb, var(--tinta) 45%, transparent); outline-offset: 3px; }
+.r2 .tj.alto { outline-offset: 5px; }
+/* complejos: la i en itálica, con la letra de las ecuaciones */
+.v.complejo .v-i { font-family: var(--fuente-ec, serif); font-style: italic; margin-left: 0.08em; }
+/* vector o matriz grande en poco lugar: barras chicas o mapa de calor, del color del dato */
+.dato.compacta { gap: 8px; }
+.dato.compacta svg.compacta { fill: currentColor; color: var(--numero); stroke: none; flex: none; }
+.dato.compacta svg.compacta line { stroke: var(--tenue); stroke-width: 1; }
+/* nodo de salida: la píldora al final de los cables */
+.dato.salida-nodo { --puerto-inset: 0px; font-weight: 600; }
+.r2 .dato.salida-nodo { outline: 1px solid var(--tinta); outline-offset: 2px; }
+/* el lugar chico para el gráfico de la app */
+.esc-chispa { display: inline-block; width: 44px; height: 16px; vertical-align: middle; flex: none; }
+/* posiciones dadas por la app: cada nodo donde dice */
+.esc-lienzo.libre { position: relative; display: block; }
+.esc-lienzo.libre > * { position: absolute; }
+.esc.con-mover .tit, .esc.con-mover .mrc-tit { cursor: move; }
+/* tarjeta de bloque (Zona, Hoja, Libro): un resumen en vez de la ecuación y varias salidas */
+.tj.bloque .bloque-resumen { font: 13px/1.45 var(--fuente-texto); color: var(--tinta); text-align: left; max-width: 34ch; white-space: normal; }
+.tj.bloque .bloque-resumen p { margin: 0; }
+.tj.bloque .tit-nivel { font: 600 9.5px var(--fuente-valor); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tenue); margin-right: 8px; }
+.tj.bloque .res { flex-direction: column; align-items: flex-start; gap: 4px; }
+.res-bloque { display: inline-flex; gap: 7px; align-items: center; }
+.tj.bloque[data-modo='h'] .sal { flex-direction: column; justify-content: space-around; gap: 10px; }
+.tj.bloque[data-modo='v'] { grid-template-areas: 'tit ent' 'tit ec' 'tit res' 'tit sal'; }
+.tj.bloque[data-modo='v'] .sal { display: flex; grid-area: sal; justify-content: space-around; gap: 10px; }
+.tj.bloque[data-modo='v'] .tit-nivel { display: none; }
+.tj.bloque[data-modo='v'] .bloque-resumen::before { content: attr(data-nivel); display: block; font: 600 9.5px var(--fuente-valor); letter-spacing: 0.08em; text-transform: uppercase; color: var(--tenue); margin-bottom: 4px; }
+.tj.bloque .bloque-resumen { flex-direction: column; align-items: flex-start; justify-content: center; }
+/* R4: el título del lomo va solo junto a la ventana, entre sus juntas (como en las otras tarjetas) */
+.r4 .tj.bloque[data-modo='v'] { grid-template-areas: '. ent' 'tit ec' '. res' '. sal'; }
+/* el botón de ajustes, más chico y discreto hasta que se lo busca */
+.esc-ajustes { width: 28px; height: 28px; min-height: 0; opacity: 0.5; transition: opacity .15s; }
+.esc-ajustes:hover, .esc-ajustes:focus-visible, .esc-ajustes[aria-expanded="true"] { opacity: 1; }
+.esc-ajustes svg { width: 16px; height: 16px; }
+/* la tabla de una búsqueda (BUSCARV): la fila y la columna elegidas, y su cruce */
+.ec.con-tabla { flex-direction: column; gap: calc(8px * var(--dens)); }
+.tj-tabla { border-collapse: collapse; font: 12px var(--fuente-valor); color: var(--tinta); }
+.tj-tabla caption { caption-side: bottom; font: 10.5px var(--fuente-texto); color: var(--tenue); padding-top: 3px; }
+.tj-tabla th { font: 600 11px var(--fuente-texto); color: var(--tenue); padding: 2px 8px; border-bottom: 1px solid var(--borde); }
+.tj-tabla td { padding: 2px 8px; border-bottom: 1px solid color-mix(in srgb, var(--borde) 60%, transparent); }
+.tj-tabla td.num { text-align: right; }
+.tj-tabla tr.fila td, .tj-tabla .col { background: color-mix(in srgb, var(--c, var(--tinta)) 10%, transparent); }
+.tj-tabla td.cruce { background: color-mix(in srgb, var(--c, var(--tinta)) 26%, transparent); font-weight: 700; outline: 1.5px solid color-mix(in srgb, var(--c, var(--tinta)) 70%, transparent); outline-offset: -1.5px; }
+.r2 .tj-tabla th, .r2 .tj-tabla td { border-color: var(--tinta); }
+/* qué hacer si no verifica */
+.res.con-que-hacer { flex-wrap: wrap; }
+.que-hacer { flex-basis: 100%; font: italic 12px var(--fuente-texto); color: var(--tinta); white-space: normal; max-width: 36ch; }
+.que-hacer::before { content: '→ '; color: var(--mal, currentColor); font-style: normal; }

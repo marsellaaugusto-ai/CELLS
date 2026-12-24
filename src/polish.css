@@ -122,29 +122,16 @@
 .pg-walk { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
 .pg-walk b { color: var(--text); font-family: var(--mono); font-weight: 500; }
 
-/* The equation diagram, drawn by motor-esquemas: its canvas takes the panel's colors, and the
-   numbers read like the sheet's (monospace, decimal comma). */
-.cm-esquema {
-  --me-fondo-circuito: transparent; --me-fondo-plano: transparent;
-  --me-lienzo: var(--card); --me-tinta: var(--text); --me-suave: var(--muted); --me-tenue: var(--muted);
-}
-:root[data-theme='light'] .cm-esquema { --me-lienzo: #fff; }
-.cm-diagram { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.cm-bar { position: sticky; left: 0; }
-.cm-esquema .katex { font-size: 1.08em; }
-.cm-esquema .me-in .katex, .cm-esquema .me-out .katex { font-size: 1em; }
-.cm-sim { font-weight: 700; color: var(--me-c, inherit); }
-.cm-esquema .me-ligado .cm-sim, .cm-esquema .me-ligado.cm-sim { text-decoration: underline 2px; text-underline-offset: 3px; }
-.cm-dato, .cm-res { display: inline-flex; align-items: center; gap: 5px; }
-.cm-eq { color: var(--me-suave); }
-.cm-val { font: 500 13px var(--mono, monospace); color: var(--me-num); font-variant-numeric: tabular-nums; }
-.cm-note { font-size: 12px; color: var(--me-suave); font-style: italic; }
-.cm-spark:empty { display: none; }
-.cm-funcion { --me-c: var(--me-pg); }
-@media print { .cm-bar { display: none; } }
+/* The equation diagram, drawn by motor-esquemas (.esc): its numbers read like the sheet's
+   (the app's monospace). A finger held on a card or a pill opens Cells' menu, not the system's
+   text callout. */
+.equation-dag .esc { --fuente-valor: var(--mono, ui-monospace, monospace); }
+/* The scene is as wide as the panel (the engine fits its zoom to that width); what it draws wider
+   (zoomed in) goes past it and the panel scrolls sideways. */
+.dag-zoom { overflow: visible; }
+.dag-zoom > .equation-dag { width: auto; }
+.equation-dag :is(.tj, .dato) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .license-text { white-space: pre-wrap; font-size: 10.5px; line-height: 1.4; color: var(--muted); max-height: 180px; overflow: auto; margin: 0; padding: 8px; background: var(--well); border-radius: 6px; }
-/* A finger held on a card or a pill opens Cells' menu, not the system's text callout. */
-.cm-esquema .me-nodo { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* The level of the diagram (Celda · Zona · Hoja · Libro) and the path to it. */
 .level-bar { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
@@ -154,8 +141,6 @@
 .level-step { background: none; border: 0; padding: 0 2px; color: var(--accent, #4b9ff0); cursor: pointer; font: inherit; }
 .level-step:hover { text-decoration: underline; }
 .level-sep { margin: 0 2px; }
-.cm-summary { font-size: 13px; color: var(--me-suave); font-style: normal; }
-.cm-nivel { cursor: pointer; }
 
 /* Matrices in the diagram: the strip over it (where the entry is, and where it comes from), the
    small grids of numbers (or heat maps) and the pills of whole matrices. */
@@ -175,13 +160,6 @@
 .cm-grid td.cm-g-a { background: #7b4fc9 !important; color: #fff; }
 .cm-grid td.cm-g-b { background: #1b8a5a !important; color: #fff; }
 .cm-g-cut { font-size: 10.5px; color: var(--muted); }
-.cm-matrix-pill { flex-direction: column; align-items: flex-start; gap: 4px; }
-.cm-matrix-name { display: inline-flex; gap: 6px; align-items: baseline; }
-.cm-matrix-name small { font: 11px var(--mono, monospace); color: var(--me-suave); }
-.cm-example { font-size: 12px; color: var(--muted); margin-top: 4px; }
-/* A range read whole, as the symbol of its vector or matrix pill and as a card's input. */
-.cm-ref { font: 500 12px var(--mono, monospace); color: var(--me-c, inherit); }
-.cm-esquema .me-obj .me-grilla td { font-family: var(--mono, monospace); }
 
 /* ---- Para enseñar: acomodo a mano, probar un valor o un rango, detalle de la cuenta ---- */
 .eq-teach-bar { display: flex; align-items: center; gap: 6px; padding: 4px 12px; flex-wrap: wrap; }
@@ -266,14 +244,9 @@
 }
 .pg-canvas:hover, .display.equation:hover { scrollbar-color: var(--muted) color-mix(in srgb, var(--line) 45%, transparent); }
 
-/* v4.37: the new Esquema's skin (R2 or R3), beside the strip's other buttons. */
+/* The diagram's skin (R2 or R3), beside the strip's other buttons. */
 .eq-piel { display: inline-flex; gap: 2px; }
-.motor-view { padding: 8px 12px; }
 
 /* v4.37: the program drawn by motor-esquemas in R4 («Ver en R4»), in place of the canvas. */
 .pg-canvas-r4 { padding: 0; }
 .pg-canvas-r4 .pg-scene > .esc { min-height: 100%; border-radius: 0; overflow: visible; width: max-content; min-width: 100%; }
-/* The engine measures its cards to draw wires and joints: inside the app's CSS zoom its measures
-   and its drawing disagree, so its scenes are drawn at zoom 1 (to be removed once it measures
-   inside a zoom; see docs/prompt-motor-esquemas.md). */
-.pg-scene, .motor-view > div:first-child { zoom: calc(1 / var(--ui-scale, 1)); }

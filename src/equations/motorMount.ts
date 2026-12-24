@@ -1,274 +1,166 @@
-// The equation diagram on the page, drawn with motor-esquemas (our own engine, copied in
-// src/vendor/motor-esquemas): a pill for each number, a card for each formula and for each
-// calculus function unfolded from its text, cables from where a value is made to where it is
-// used. The equations are written with KaTeX; each symbol carries its color and data-uso, so
-// the engine lights up every use of a symbol and shows numbers in place of symbols while a
-// number is dragged. Values come from Cells' engine (Dag.recompute).
-// A big range read whole is a vector or matrix pill (bars, or a small grid or heat map) with its
-// dimension on its cables; a formula that answers VERDADERO/FALSO says if it holds; inputs that
-// close a loop are dashed return cables.
+// The equation diagram on the page, drawn by motor-esquemas (our own engine, copied in
+// src/vendor/motor-esquemas): a pill for each number, a card for each formula, wires from where a
+// value is made to where it is used. The scene comes from the engine's Cells adapter
+// (escenaDesdeCells) with the cells of a Dag (equations/motor.ts); Cells calculates, the engine
+// draws. Dragging a number recalculates with the Dag while it moves and, when it is let go, the
+// number is written in the sheet.
 
-import '../vendor/motor-esquemas/esquema.css';
-import { crearEsquema, barraEsquema, pildoraMatriz, pildoraVector, type DefDato, type DefTarjeta, type Esquema, type Piel, type Modo, type Division } from '../vendor/motor-esquemas';
-import { loadKatex, texToHtml } from '../notation/katex';
+import { crearEscena, escenaDesdeCells, type Configuracion, type Escena, type DatosEscena } from '../vendor/motor-esquemas';
+import '../vendor/motor-esquemas/estilos';
+import type { Workbook, Value } from '../model/types';
+import type { Finding } from './audit';
 import type { Dag, DagCell } from './dag';
-import { motorModel, sampleGrid, type MotorModel, type MotorObject } from './motorModel';
-import { diagramNumber } from './numbers';
-import { texToPlain } from './names';
-import { nextFrames } from './snapshot';
+import { diagramCells, type DiagramCells } from './motor';
+import type { TexStyle } from '../notation/tex';
+import { parseSliderFormula } from '../model/sliderFormula';
 
-export interface MotorLook {
-  piel: Piel;
-  modo: Modo;
-  division: Division;
-}
-export const DEFAULT_LOOK: MotorLook = { piel: 'circuito', modo: 'h', division: 'barra' };
+/** The skins the equation diagram offers: R2 «Plano técnico» and R3 «Circuito» (R4 is the programs'). */
+export const DIAGRAM_SKINS = ['r2', 'r3'] as const;
+export type DiagramSkin = (typeof DIAGRAM_SKINS)[number];
 
-const LOOK_KEY = 'cells:esquema';
-
-/** The skin, layout and division last chosen in the diagram's bar (kept in this browser). */
-export function readLook(): MotorLook {
-  try {
-    const v = JSON.parse(localStorage.getItem(LOOK_KEY) ?? 'null') as Partial<MotorLook> | null;
-    return {
-      piel: v?.piel === 'plano' ? 'plano' : 'circuito',
-      modo: v?.modo === 'v' ? 'v' : DEFAULT_LOOK.modo,
-      division: v?.division === 'linea' ? 'linea' : 'barra',
-    };
-  } catch {
-    return DEFAULT_LOOK;
-  }
-}
-
-export function saveLook(look: MotorLook) {
-  try {
-    localStorage.setItem(LOOK_KEY, JSON.stringify(look));
-  } catch {
-    // Private mode: the choice lasts until the page is closed.
-  }
+/** The book's settings for the diagram, read safely (the skin is R2 or R3). */
+export function lookOf(wb: Workbook): Partial<Configuracion> & { piel: DiagramSkin } {
+  const saved = (wb.esquema ?? {}) as Partial<Configuracion>;
+  return { ...saved, piel: saved.piel === 'r2' ? 'r2' : 'r3' };
 }
 
 export interface MotorMounted {
-  /** The diagram's own element (what is exported). */
+  /** The scene's own element (what is exported). */
   el: HTMLElement;
-  /** Resolves once the equations are written, the fonts are in and the cables drawn. */
+  /** Resolves once everything is drawn (fonts, cards, wires). */
   ready: Promise<void>;
-  /** The engine, once ready. */
-  esquema(): Esquema | null;
-  model: MotorModel;
-  /** Lay the cards out again (a chart appeared beside one). */
-  relayout(): void;
-  /** Gives a number a value (typed by hand) and recalculates, as a drag that ends there. */
+  escena: Escena;
+  cells: DiagramCells;
+  /** Gives a number a value (typed by hand) and recalculates the diagram only. */
   setValue(id: string, x: number): void;
+  /** The sheet calculated again with the same formulas: its values, without drawing anew. */
+  update(dag: Dag, computed: Record<string, Record<string, Value>>): void;
   dispose(): void;
 }
 
 export interface MountOptions {
-  look: MotorLook;
-  /** The line type of each color (B/W printing), by color index; empty: solid. */
-  dashes: string[];
-  /** The value a formula shows when it isn't a number (DERIVADA writes a function). */
-  text?(name: string): string | null;
-  /** A card was clicked: its cell. */
+  look: Partial<Configuracion>;
+  findings?: Finding[];
+  style?: TexStyle;
+  theme?: 'light' | 'dark';
+  /** Draw the «Personalizar» button (not when exporting). */
+  panel?: boolean;
+  /** The diagram scrolls with the panel around it, not on its own. */
+  scroll?: boolean;
+  /** A card was touched or «Ir a la celda» chosen: its cell. */
   onSelect?(cell: DagCell): void;
-  /** The bar (skin, layout, division) changed. */
-  onLook?(look: MotorLook): void;
-  /** Draw the bar above the diagram (not when exporting). */
-  bar?: boolean;
-  /** A cell's value in the sheet (to draw the ranges read whole). */
-  cellValue?(sheetId: string, key: string): unknown;
-  /** Cards and pills move anywhere by hand (then numbers are not dragged); where they were left. */
+  /** The settings changed from the engine's panel or with Ctrl + wheel. */
+  onLook?(c: Configuracion): void;
+  /** Cards move by hand; where they were left (by the engine's ids). */
   move?: boolean;
-  positions?: Record<string, { x: number; y: number }>;
-  onMoved?(pos: Record<string, { x: number; y: number }>): void;
-  /** A number's range typed by hand, by node id. */
+  positions?: DatosEscena['posiciones'];
+  onMoved?(pos: NonNullable<DatosEscena['posiciones']>): void;
+  folded?: string[];
+  onFolded?(ids: string[]): void;
+  /** A number's range typed by hand, by the Dag's name. */
   ranges?: Record<string, { min: number; max: number; step: number }>;
-  /** A number was touched without dragging it. */
-  onTapDato?(id: string): void;
+  /** A number was let go after a drag: write it in its cell. */
+  onCommit?(cell: DagCell, x: number): void;
+  /** A number was touched without dragging it (the Dag's name). */
+  onTapDato?(name: string): void;
+  /** The small chart's place beside a value (the Dag's name). */
+  onSpark?(name: string, place: HTMLElement): void;
 }
 
-const VERDICT = { si: 'verifica', no: 'no verifica', nada: '' };
-
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** The scene's values from a Dag's calculation: every formula's result, by the engine's id. */
+function sceneValues(cells: DiagramCells, outputs: Record<string, number | null>, errors: Record<string, string>, data: Record<string, number>) {
+  const v: Record<string, number | string> = {};
+  for (const [name, x] of Object.entries(data)) if (cells.ids[name]) v[cells.ids[name]] = x;
+  for (const [name, x] of Object.entries(outputs)) if (cells.ids[name] && x !== null && Number.isFinite(x)) v[cells.ids[name]] = Number(x.toPrecision(6));
+  for (const [name, e] of Object.entries(errors)) if (cells.ids[name]) v[cells.ids[name]] = e;
+  return v;
+}
 
 /** Mounts the diagram of `dag` inside `slot` (replacing what was there). */
-export function mountMotor(slot: HTMLElement, dag: Dag, opts: MountOptions): MotorMounted {
-  const model = motorModel(dag);
-  const box = document.createElement('div');
-  box.className = 'cm-diagram';
-  slot.replaceChildren(box);
-  let esq: Esquema | null = null;
-  let gone = false;
-  const values = { ...(dag.state.values as Record<string, number>) };
-  let outputs = { ...(dag.state.outputs as Record<string, number | null>) };
-  let errors = { ...((dag.state.output_errors ?? {}) as Record<string, string>) };
-  let verdicts = { ...((dag.state.verdicts ?? {}) as Record<string, boolean>) };
-  const digitsOf = new Map(model.datos.map((d) => [d.id, d.digits]));
-
-  const shown = (id: string): string => {
-    if (id in values) return diagramNumber(values[id], digitsOf.get(id) ?? 3);
-    if (errors[id]) return errors[id];
-    if (id in verdicts) return verdicts[id] ? 'VERDADERO' : 'FALSO';
-    const v = outputs[id];
-    if (v !== null && v !== undefined && Number.isFinite(v)) return diagramNumber(v, 3);
-    return opts.text?.(id) ?? '—';
-  };
-
-  const ready = (async () => {
-    const katex = await loadKatex();
-    if (gone) return;
-    const tex = (t: string) => texToHtml(katex, t, false);
-    const color = (id: string) => model.colors.get(id);
-    // A symbol in an equation: its color, and data-uso so its uses light up together.
-    const sym = (id: string) => {
-      const c = color(id);
-      const inner = `\\htmlData{uso=${id}}{${model.symbols[id] ?? '?'}}`;
-      return c === undefined ? `\\htmlClass{cm-sim}{${inner}}` : `\\htmlClass{me-c${c}}{\\htmlClass{cm-sim}{${inner}}}`;
-    };
-    const withSymbols = (body: string) => body.replace(/\\(?:use|tangle)\{(\w+)\}/g, (_, id: string) => `{${sym(id)}}`);
-    const span = (cls: string, html: string) => {
-      const e = document.createElement('span');
-      e.className = cls;
-      e.innerHTML = html;
-      return e;
-    };
-
-    const datos: DefDato[] = model.datos.map((d) => {
-      const el = document.createElement('span');
-      el.className = 'cm-dato';
-      el.dataset.tangleParam = d.id;
-      el.innerHTML = `${tex(sym(d.id))}<span class="cm-eq">=</span><b class="cm-val" data-val="${d.id}">${esc(shown(d.id))}</b>`;
-      // Where a small chart of how the result changes with this number goes (EquationView fills it).
-      el.append(span('cm-spark', ''));
-      (el.lastChild as HTMLElement).dataset.sparkParam = d.id;
-      return {
-        id: d.id,
-        el,
-        color: color(d.id) ?? null,
-        ayuda: `${texToPlain(d.symbol)}: ${d.label} · ${d.cell.key}. Arrastrá de costado (o con las flechas) para probar otros valores.`,
-        valor: {
-          leer: () => values[d.id],
-          min: opts.ranges?.[d.id]?.min ?? d.min,
-          max: opts.ranges?.[d.id]?.max ?? d.max,
-          paso: opts.ranges?.[d.id]?.step ?? d.step,
-          alCambiar: (x, fin) => change(d.id, x, fin),
-        },
-      };
-    });
-
-    // The ranges read whole: a vector or a matrix pill, with their values in the sheet.
-    datos.push(...model.objects.map((o): DefDato => {
-      const read = (key: string) => {
-        const v = opts.cellValue?.(o.sheetId, key);
-        return typeof v === 'number' ? v : null;
-      };
-      const simbolo = `<span class="cm-ref">${esc(o.ref)}</span>`;
-      const formato = (x: number) => diagramNumber(x, 3);
-      const grid = gridOf(o, read);
-      const el = o.kind === 'vector'
-        ? pildoraVector({ simbolo, valores: grid.flat().map((x) => x ?? NaN), formato })
-        : pildoraMatriz({ simbolo, valores: sampleGrid(grid), formato });
-      return { id: o.id, el, color: color(o.id) ?? null, tipo: o.kind, dim: o.dim, ayuda: `${o.ref}: ${o.kind === 'vector' ? 'un rango' : 'una matriz'} de ${o.rows} × ${o.cols}, que se usa entero.` };
-    }));
-
-    const tarjetas: DefTarjeta[] = model.cards.map((c) => {
-      const ec = span('cm-ec', tex(`\\displaystyle ${sym(c.id)} = ${withSymbols(c.body)}`));
-      const res = document.createElement('span');
-      res.className = 'cm-res';
-      if (c.kind === 'function') res.innerHTML = `<span class="cm-note">función de ${esc(c.v ?? 'x')}, ${c.source ? `escrita en ${esc(c.source)}` : 'escrita entre comillas en la fórmula'}</span>`;
-      else {
-        res.innerHTML = `${tex(sym(c.id))}<span class="cm-eq">=</span><b class="cm-val" data-val="${c.id}">${esc(shown(c.id))}</b>`;
-        const spark = span('cm-spark', '');
-        spark.dataset.spark = c.id;
-        res.append(spark);
-        if (c.id in verdicts) res.append(span('me-estado', ''));
-      }
-      return {
-        id: c.id,
-        titulo: c.title,
-        codigo: c.code,
-        entradas: c.inputs.map((id) => {
-          const o = model.objects.find((x) => x.id === id);
-          return { id, html: o ? `<span class="cm-ref">${esc(o.ref)}</span>` : tex(model.symbols[id] ?? '?') };
-        }),
-        ecuacion: ec,
-        resultado: res,
-        salida: tex(model.symbols[c.id] ?? '?'),
-        color: color(c.id) ?? null,
-        clases: [c.kind === 'function' ? 'cm-funcion' : 'cm-formula'],
-      };
-    });
-
-    esq = crearEsquema(datos, tarjetas, {
-      piel: opts.look.piel,
-      modo: opts.look.modo,
-      division: opts.look.division,
-      clase: `cm-esquema${opts.dashes.some(Boolean) ? ' cm-dashes' : ''}`,
-      mover: opts.move,
-      posiciones: opts.positions,
-      alMover: (pos) => opts.onMoved?.(pos),
-      alTocar: (id) => {
-        if (model.datos.some((d) => d.id === id)) return opts.onTapDato?.(id);
-        const o = model.objects.find((x) => x.id === id);
-        const cell = dag.formulaCell[id] ?? (o && { sheetId: o.sheetId, key: o.keys[0] });
-        if (cell) opts.onSelect?.(cell);
-      },
-    });
-    // The card's own data hooks for EquationView: the right click menu and the chart slots.
-    model.cards.forEach((c) => esq!.nodo(c.id)?.setAttribute('data-node', c.id));
-    model.cards.forEach((c) => {
-      if (errors[c.id]) esq!.ponerEstado(c.id, 'no-verifica', { si: '', no: errors[c.id], nada: '' });
-    });
-    paintVerdicts();
-    if (opts.dashes.some(Boolean)) {
-      const style = document.createElement('style');
-      style.textContent = opts.dashes.map((d, i) => (d ? `.cm-dashes .me-cable.me-c${i} { stroke-dasharray: ${d}; }` : '')).join('\n');
-      box.append(style);
-    }
-    if (opts.bar !== false) {
-      const bar = barraEsquema(esq, (q) => opts.onLook?.(q));
-      bar.classList.add('cm-bar');
-      box.append(bar);
-    }
-    box.append(esq.el);
-    await document.fonts?.ready;
-    await nextFrames(3);
-  })();
-
-  /** A number was dragged: recalculate, write the new values, and show numbers in what depends on it. */
-  const change = (id: string, x: number, end: boolean) => {
-    values[id] = x;
-    const r = dag.recompute(values);
-    outputs = r.outputs;
-    errors = r.errors;
-    verdicts = r.verdicts;
-    paintVerdicts();
-    box.querySelectorAll<HTMLElement>('[data-val]').forEach((b) => (b.textContent = shown(b.dataset.val!)));
-    if (!esq) return;
-    esq.revelar(end ? new Set() : esq.dependientes(id), shown);
-    esq.redibujar();
-  };
-
-  /** A check's card: verifica or no verifica, with the values it has now. */
-  function paintVerdicts() {
-    for (const [id, ok] of Object.entries(verdicts)) esq?.ponerEstado(id, ok ? 'verifica' : 'no-verifica', VERDICT);
+export function mountMotor(slot: HTMLElement, wb: Workbook, computed: Record<string, Record<string, Value>>, dag: Dag, opts: MountOptions): MotorMounted {
+  let cells = diagramCells(wb, computed, dag, { findings: opts.findings, style: opts.style });
+  const scene = escenaDesdeCells(cells);
+  // The numbers of the Dag are dragged; a formula past the depth limit (a datum here) is not.
+  const params = dag.state.parameters as Record<string, { min_value: number; max_value: number; step: number }>;
+  let current = dag;
+  let values = { ...(dag.state.values as Record<string, number>) };
+  for (const d of scene.datos) {
+    const name = cells.names[d.id];
+    const p = name && params[name];
+    const cell = name ? dag.paramCell[name] : undefined;
+    const raw = cell ? wb.sheets.find((s) => s.id === cell.sheetId)?.cells[cell.key]?.raw ?? '' : '';
+    // a typed number or a slider; another formula (past the depth limit) is not dragged
+    if (!p || (raw.startsWith('=') && !parseSliderFormula(raw)) || typeof d.valor !== 'number') continue;
+    const typed = opts.ranges?.[name];
+    d.ajuste = { min: typed?.min ?? p.min_value, max: typed?.max ?? p.max_value, paso: typed?.step ?? p.step };
   }
+  if (opts.positions) scene.posiciones = opts.positions;
+
+  const recalc = (end: boolean) => {
+    const r = current.recompute(values);
+    escena.ponerValores(sceneValues(cells, r.outputs, r.errors, values));
+    for (const [name, ok] of Object.entries(r.verdicts)) if (cells.ids[name]) escena.ponerEstado(cells.ids[name], ok);
+    if (end) escena.revelar([]);
+  };
+
+  const escena = crearEscena(scene, {
+    ...opts.look,
+    pieles: [...DIAGRAM_SKINS],
+    tema: opts.theme === 'dark' ? 'oscuro' : opts.theme === 'light' ? 'claro' : opts.look.tema,
+    conPanel: opts.panel !== false,
+    desplazar: opts.scroll ?? false,
+    // Cells calculates: the engine only shows the values it is given.
+    recalcular: false,
+    mover: opts.move,
+    alMover: (pos) => opts.onMoved?.(pos),
+    plegadas: opts.folded,
+    alPlegar: (ids) => opts.onFolded?.(ids),
+    alCambiarConfig: (c) => opts.onLook?.(c),
+    alIrACelda: (ref) => {
+      const c = cells.celdas.find((x) => (x.ref ?? x.clave) === ref);
+      if (c) opts.onSelect?.({ sheetId: c.hoja, key: c.clave });
+    },
+    alTocar: (id) => {
+      const name = cells.names[id];
+      if (name && dag.paramCell[name] && !dag.formulaCell[name]) return opts.onTapDato?.(name);
+      const [sheetId, key] = [id.slice(0, id.indexOf('!')), id.slice(id.indexOf('!') + 1)];
+      if (sheetId && key && !key.includes(':')) opts.onSelect?.({ sheetId, key });
+    },
+    alCambiarDato: (id, x, fin) => {
+      const name = cells.names[id];
+      if (!name) return;
+      values = { ...values, [name]: x };
+      recalc(fin);
+      // while it moves, what depends on it shows its numbers
+      if (!fin) escena.revelar(escena.dependientes(id));
+      const cell = current.paramCell[name];
+      if (fin && cell) opts.onCommit?.(cell, x);
+    },
+    chispa: (id, lugar) => {
+      const name = cells.names[id];
+      if (name) opts.onSpark?.(name, lugar);
+    },
+  });
+  // The checks of the Dag (a formula that answers VERDADERO or FALSO).
+  const verdicts = (dag.state.verdicts ?? {}) as Record<string, boolean>;
+  for (const [name, ok] of Object.entries(verdicts)) if (cells.ids[name]) escena.ponerEstado(cells.ids[name], ok);
+  slot.replaceChildren(escena.raiz);
 
   return {
-    el: box,
-    ready,
-    esquema: () => esq,
-    model,
-    relayout: () => esq?.reacomodar(),
-    setValue: (id, x) => change(id, x, true),
-    dispose: () => {
-      gone = true;
-      box.remove();
+    el: escena.raiz,
+    ready: escena.listo,
+    escena,
+    cells,
+    setValue: (name, x) => {
+      values = { ...values, [name]: x };
+      recalc(true);
     },
+    update: (next, comp) => {
+      current = next;
+      cells = { ...diagramCells(wb, comp, next, { findings: opts.findings, style: opts.style }) };
+      values = { ...(next.state.values as Record<string, number>) };
+      recalc(true);
+    },
+    dispose: () => escena.raiz.remove(),
   };
-}
-
-/** A range's values, row by row (null: not a number). */
-function gridOf(o: MotorObject, read: (key: string) => number | null): (number | null)[][] {
-  return Array.from({ length: o.rows }, (_, i) => o.keys.slice(i * o.cols, (i + 1) * o.cols).map(read));
 }

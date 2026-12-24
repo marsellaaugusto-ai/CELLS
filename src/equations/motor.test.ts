@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { escenaDesdeCells } from '../vendor/motor-esquemas-2';
+import { escenaDesdeCells } from '../vendor/motor-esquemas';
 import { evaluateWorkbook } from '../engine/evaluate';
 import { newWorkbook, type Workbook } from '../model/types';
 import { spacetime } from '../examples/physics';
-import { motorCells } from './motor';
+import { diagramCells } from './motor';
+import { buildDag, type DagCell } from './dag';
+import type { Finding } from './audit';
+
+const motorCells = (wb: Workbook, values: ReturnType<typeof evaluateWorkbook>['values'], roots: DagCell[], o: { depth: number; maxFormulas: number; findings?: Finding[] }) => {
+  const dag = buildDag(wb, values, roots, { depth: o.depth, maxFormulas: o.maxFormulas })!;
+  return Object.assign(diagramCells(wb, values, dag, { findings: o.findings }), { cut: dag.cut });
+};
 
 /** The moment of inertia block from the tower workbook (the same one dag.test.ts uses). */
 function tabique(): Workbook {
@@ -65,5 +72,18 @@ describe('cells for the schematic engine', () => {
       findings: [{ kind: 'constant', severity: 'warn', sheetId, key: 'B7', title: 'Un número escrito dentro de la fórmula', detail: '' }],
     });
     expect(s.celdas.find((c) => c.clave === 'B7')?.hallazgos).toEqual([{ severidad: 'aviso', texto: 'Un número escrito dentro de la fórmula' }]);
+  });
+});
+
+describe('formulas that read each other', () => {
+  it('the reference that closes the loop goes by its name, and the engine draws it', () => {
+    const wb = newWorkbook('Ciclo');
+    wb.calc = { on: true, maxIterations: 100, maxChange: 0.001 };
+    const raw: Record<string, string> = { A1: '=A2/2+1', A2: '=A1/2+1', A3: '=A1+A2' };
+    wb.sheets[0].cells = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { raw: v }]));
+    const sheetId = wb.sheets[0].id;
+    const s = motorCells(wb, evaluateWorkbook(wb).values, [{ sheetId, key: 'A3' }], { depth: 3, maxFormulas: 20 });
+    expect(JSON.stringify(s.celdas.map((c) => c.formula))).toContain('"t":"ext"');
+    expect(() => escenaDesdeCells(s)).not.toThrow();
   });
 });

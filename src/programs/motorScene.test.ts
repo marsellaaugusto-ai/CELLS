@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXTRA_FUNCTIONS } from '../engine/functions';
-import { estadoActual, estadoFinal } from '../vendor/motor-esquemas-2/tarjeta/marco';
+import { estadoActual, historial, salidaMarco } from '../vendor/motor-esquemas';
 import { motorValue, programScene } from './motorScene';
 import { runProgram } from './run';
 import { sampleValues } from './sample';
@@ -12,7 +12,7 @@ const template = (name: string) => programFrom(PROGRAM_TEMPLATES.find((x) => x.n
 const idOf = (p: Program, what: string) => p.nodes.find((n) => ('label' in n && n.label === what) || ('name' in n && n.name === what) || n.kind === what)!.id;
 
 describe('programScene', () => {
-  it('turns COLLATZ into pills, cards and an Iterar frame with its state and condition', () => {
+  it('turns COLLATZ into data, cards, an Iterar frame with its state and condition, and outputs', () => {
     const p = template('COLLATZ');
     const run = runProgram(p, sampleValues(['7'], EXTRA_FUNCTIONS), { functions: EXTRA_FUNCTIONS, trace: true });
     const s = programScene(p, run);
@@ -20,16 +20,24 @@ describe('programScene', () => {
     expect(s.datos.map((d) => d.id).sort()).toEqual([n0, a, b, c].sort());
     expect(s.datos.find((d) => d.id === b)?.valor).toBe(2);
     const m = s.marcos![0];
-    expect(m.tarjetas.sort()).toEqual([paso, q].sort());
+    expect(m.tarjetas).toEqual(expect.arrayContaining([paso, q]));
+    expect(m.tipo).toBe('iterar');
+    // its trace, to go through it round by round
+    expect(m.traza?.estados[0]).toEqual({ n: 7 });
     expect(m.estados).toMatchObject([{ id: 'n', inicial: n0, nuevo: paso, valorFinal: 1 }]);
-    expect(m.condicion).toBeTruthy(); // the Alto: n = 1
+    // the Alto n = 1: a card of the frame with the «alto» facet
+    expect(m.tarjetas).toContain(idOf(p, 'alto'));
+    expect(s.tarjetas.find((t) => t.id === idOf(p, 'alto'))?.alto).toEqual({});
     expect(m.resultado).toEqual({ vueltas: 16, motivo: expect.stringContaining('condición') });
     const card = s.tarjetas.find((t) => t.id === paso)!;
     expect(card.entradas.map((e) => e.de)).toEqual(expect.arrayContaining([q, estadoActual(it, 'n'), a, b, c]));
     expect(JSON.stringify(card.ecuacion)).toContain('"casos"');
-    // the outputs read the frame: the history comes from the state's final value
-    expect(s.tarjetas.find((t) => t.id === idOf(p, 'historial'))?.entradas[0].de).toBe(estadoFinal(it, 'n'));
-    expect(s.tarjetas.find((t) => t.id === idOf(p, 'pasos'))?.resultado?.valor).toBe(16);
+    // the outputs are the program's results, at the end of the frame's own ports
+    expect(s.salidas?.find((o) => o.id === idOf(p, 'historial'))?.de).toBe(historial(it, 'n'));
+    expect(s.salidas?.find((o) => o.id === idOf(p, 'pasos'))).toMatchObject({ de: salidaMarco(it, 'vueltas'), valor: 16 });
+    expect(m.salidas).toMatchObject({ vueltas: true });
+    // where each outer node is on the canvas
+    expect(s.posiciones?.[it]).toMatchObject({ ancho: expect.any(Number) });
   });
 
   it('writes every template without failing', () => {

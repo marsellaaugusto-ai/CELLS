@@ -1,6 +1,30 @@
-export { crearEsquema, barraEsquema, claseColor, PIELES, type Esquema, type DefDato, type DefTarjeta, type OpcionesEsquema, type Piel, type Modo, type Division, type Ajuste, type Estado, type ValorDato } from './esquema';
-export { leer, dibujar, usos, tokens, type Item, type Dibujo } from './notacion';
-export { colorear, N_COLORES } from './colores';
-export { asignarCapas, aristasDeVuelta, ordenarCapas, posicionTransversal, cruces, esPaso } from './disposicion';
-export { cableCurvo, cablePlano, cableVuelta, type Punto, type Puerto } from './cables';
-export { dimension, formatoCorto, proporcion, ventana, htmlVector, htmlMatriz, htmlGrilla, htmlCasos, htmlControl, htmlTabla, pildoraVector, pildoraMatriz, casos, control, tabla, type TipoValor, type OpVector, type OpMatriz, type Rama, type OpControl, type OpTabla } from './objetos';
+// Punto de entrada para las apps que usan el motor.
+// Estilos: importar también 'motor-esquemas/estilos' (notación, tarjetas y panel).
+
+export * from './notacion/arbol';
+export { CONVENCIONES, eleccionesPorDefecto, expandir, type Convencion, type Elecciones } from './notacion/convenciones';
+export { FUENTES, cargarFuente, type FuenteMat } from './notacion/fuentes';
+export { escribirNumero, FORMATO_AR, type FormatoNumero } from './notacion/numeros';
+export { dibujar } from './notacion/render';
+export * from './config/configuracion';
+export { crearPanel, type OpcionesPanel, type Panel } from './config/panel';
+export { crearEscena, type Dato, type DatosEscena, type Escena, type NodoSalida, type OpcionesEscena, type PosicionNodo } from './tarjeta/escena';
+export { crearTarjeta, acomodarTitulo, dibujarJuntas, type DatosTarjeta, type Modo } from './tarjeta/tarjeta';
+export { crearGrafico, ejesValidos, valoresCurvas, type DatosGrafico, type Ejes, type Grafico, type SalidaGrafico, type VariableGrafico, type PropiedadesGrafico, PROPIEDADES_GRAFICO } from './grafico/grafico';
+export { abrirMenu, cerrarMenu, conMenu, type ItemMenu, type SeccionMenu } from './menu/menu';
+export { proceso, aNumero, type Proceso } from './calculo/pasos';
+export { armarHoja, imprimir, type Hoja } from './exportar/pdf';
+export { conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, tunel, vueltaActual, type DatosMarco, type EstadoMarco } from './tarjeta/marco';
+export { crearEditor, type Editor, type OpcionesEditor } from './editor/editor';
+export { aEscena, coloresDe, programaAJSON, programaDesdeJSON, VERSION_PROGRAMA, type MarcoEditor, type NodoEditor, type Programa, type SalidaPrograma } from './editor/programa';
+export { leerFormula, ErrorFormula } from './editor/formula';
+export { revisar, type Problema } from './tarjeta/revision';
+export { encimados, zonasCargadas, cruces, revisarCables, cablesBajoNodos, quiebresDe, paralelasCercanas, puntasTorcidas, ANGULO_MINIMO, type CableMuestreado, type ZonaCargada } from './tarjeta/reglas-cables';
+export { complejoDeTexto, escenaDesdeCells, nodoDesdeCells, simboloCells, referenciasCells, celdasDeRango, type CeldaCells, type EsquemaCells, type NodoCells, type Nombrador, type OpcionesTraduccion } from './adaptadores/cells';
+// para enseñar: datos que se arrastran, oscilador, dependencias
+export { acotar, crearOscilador, dependientes, faseDe, marcarUsos, MODOS_OSCILADOR, valorOscilante, vecinos } from './tarjeta/ensenar';
+export type { Ajuste, ModoOscilador, OpcionesOscilador, Oscilador } from './tarjeta/ensenar';
+// valores: vectores, matrices y complejos; casos que se resuelven
+export { arbolDeValor, esArreglo, esComplejo, partesDeComplejo, textoDeDimension, vistaCompacta, type Complejo, type Matriz, type Valor, type Vector } from './tarjeta/valores';
+export { evaluarCasos, type RamasEvaluadas } from './calculo/pasos';
+export { esValorUtil, valorGeneral, type ValorCalculo } from './calculo/general';

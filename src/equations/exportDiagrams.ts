@@ -8,7 +8,7 @@ import { motorModel } from './motorModel';
 import { glossaryRows, valueTexts } from './cardDetail';
 import { loadKatex, texToHtml } from '../notation/katex';
 import { makePdf } from './pdf';
-import { mountMotor, readLook } from './motorMount';
+import { lookOf, mountMotor } from './motorMount';
 import { texStyle } from './texStyle';
 
 type Theme = 'light' | 'dark';
@@ -34,24 +34,23 @@ export function describe(wb: Workbook, evaluation: Evaluation, dag: Dag, cell: D
 
 const SCALE = 2;
 
-/** The diagram on screen, for the export buttons: its .me-esquema element. */
-let live: { el: HTMLElement; dag: Dag; root: DagCell } | null = null;
+/** The diagram on screen, for the export buttons: the engine's scene (.esc). */
+let live: { el: HTMLElement; dag: Dag; root: DagCell; escena?: import('../vendor/motor-esquemas').Escena } | null = null;
 export const setLive = (v: typeof live) => void (live = v);
 export const hasLive = () => !!live;
 
-const drawing = (el: HTMLElement) => (el.matches('.me-esquema') ? el : el.querySelector<HTMLElement>('.me-esquema'));
+const drawing = (el: HTMLElement) => (el.matches('.esc') ? el : el.querySelector<HTMLElement>('.esc'));
 
-/** The zoom at which the diagram on screen fills the width of its box (null if none is shown). */
-export function fitZoom(): number | null {
-  const board = live && drawing(live.el);
-  const box = document.querySelector<HTMLElement>('.dag-zoom');
-  if (!board || !box || !board.offsetWidth) return null;
-  return (box.clientWidth - 24) / board.offsetWidth;
+/** Zooms the diagram on screen so that all of it fits its box (false if none is shown). */
+export function fitView(): boolean {
+  if (!live?.escena) return false;
+  live.escena.ajustarVista();
+  return true;
 }
 
 /** The box around the cards, the data pills and the cables. */
 function drawnArea(root: HTMLElement): DOMRect | null {
-  const parts = root.querySelectorAll('.me-nodo, .me-cables path');
+  const parts = root.querySelectorAll('.tj, .dato, .mrc, .esc-cables path');
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   parts.forEach((n) => {
     const k = n.getBoundingClientRect();
@@ -68,10 +67,10 @@ function drawnArea(root: HTMLElement): DOMRect | null {
 export async function canvasOf(el: HTMLElement, info: Caption, theme: Theme, formula?: string): Promise<HTMLCanvasElement> {
   const root = drawing(el);
   if (!root) throw new Error('No hay un esquema para exportar.');
-  const card = formula ? root.querySelector<HTMLElement>(`.me-tarjeta[data-id="${CSS.escape(formula)}"]`) : null;
+  const card = formula ? root.querySelector<HTMLElement>(`.tj[data-n="${CSS.escape(formula)}"]`) : null;
   // Just the drawing (or the card), not the empty width of the panel around it.
   const area = card ? card.getBoundingClientRect() : drawnArea(root);
-  const picture = await rasterize(root, { crop: area ?? undefined, pad: card ? 10 : 16, scale: SCALE, hide: card ? '.me-cables, .me-puertos' : undefined });
+  const picture = await rasterize(root, { crop: area ?? undefined, pad: card ? 10 : 16, scale: SCALE, hide: card ? '.esc-cables, .esc-puertos' : undefined });
   return withCaption(picture, info, PALETTES[theme], SCALE);
 }
 
@@ -80,12 +79,13 @@ export type Format = 'png' | 'pdf';
 /** Downloads the diagram on screen (all of it, or one formula's card) as a PNG or a one-page PDF. */
 export async function exportPicture(wb: Workbook, evaluation: Evaluation, theme: Theme, formula?: string, format: Format = 'png'): Promise<void> {
   if (!live) throw new Error('No hay un esquema en pantalla: elegí una celda con fórmula.');
-  const { el, dag, root } = live;
+  const { el, dag, root, escena } = live;
   const cell = formula ? dag.formulaCell[formula] : root;
+  await escena?.listo;
   if (!cell) throw new Error('No se encontró la celda de esa ecuación.');
   const d = describe(wb, evaluation, dag, cell, formula);
   const sheetName = wb.sheets.find((s) => s.id === cell.sheetId)?.name ?? '';
-  const canvas = await canvasOf(el, d.c, theme, formula);
+  const canvas = await canvasOf(el, d.c, theme, formula ? `${cell.sheetId}!${cell.key}` : undefined);
   const name = safeFileName(`${formula ? 'Ecuacion' : 'Esquema'} ${sheetName} ${cell.key}.${format}`);
   const blob = format === 'pdf' ? await makePdf([canvas], `${wb.name} · ${d.place}`) : await toPng(canvas);
   const { download } = await import('../model/csv');
@@ -186,12 +186,7 @@ export async function exportMany(
         skipped++;
         continue;
       }
-      const text = (name: string) => {
-        const c = dag.formulaCell[name];
-        const v = c ? evaluation.values[c.sheetId]?.[c.key] : null;
-        return typeof v === 'string' ? v : null;
-      };
-      const m = mountMotor(stage, dag, { look: readLook(), dashes: opts.dashes, text, bar: false, cellValue: (sheetId, key) => evaluation.values[sheetId]?.[key] });
+      const m = mountMotor(stage, wb, evaluation.values, dag, { look: { ...lookOf(wb), zoom: 1 }, theme: opts.theme, panel: false });
       try {
         await m.ready;
         const d = describe(wb, evaluation, dag, cell);

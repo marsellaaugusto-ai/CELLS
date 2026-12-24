@@ -11,7 +11,7 @@ test('el esquema escribe las funciones como en el libro o como en la planilla', 
   await rail(page, 'Ecuación');
   const eq = page.getByRole('region', { name: 'Ecuación' });
   const sw = eq.getByRole('group', { name: 'Notación del esquema' });
-  const card = eq.locator('.me-tarjeta', { hasText: 'K29' }).first();
+  const card = eq.locator('.tj[data-n$="!K29"]');
 
   // The textbook: K_ff⁻¹ (an exponent −1), no MINVERSA.
   await expect(sw.getByRole('button', { name: 'Como en el libro' })).toHaveAttribute('aria-pressed', 'true');

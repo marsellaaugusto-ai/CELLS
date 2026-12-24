@@ -1,0 +1,82 @@
+// Marcos «Iterar» (y «Para cada»): un nodo que contiene otros. Lo que pasa de una vuelta a la
+// siguiente viaja por los registros del borde (la misma idea que los lazos de los programas de flujo
+// de datos): a la izquierda, el valor actual de cada estado (xₖ), que entra desde afuera con su valor
+// inicial; a la derecha, el valor nuevo (xₖ₊₁), que sale del marco como valor final. Un valor de
+// afuera que se usa adentro pasa por un túnel del borde izquierdo.
+
+import type { Nodo } from '../notacion/arbol';
+import { fila, n, op, sub, v } from '../notacion/arbol';
+
+export interface EstadoMarco {
+  id: string;
+  /** símbolo del estado (sin índice): x, n */
+  simbolo: Nodo;
+  /** de dónde sale su valor inicial (un dato o una tarjeta de afuera) */
+  inicial: string;
+  /** qué tarjeta de adentro da su valor nuevo */
+  nuevo: string;
+  /** valor final (lo pone la app, que es la que calcula) */
+  valorFinal?: number | string;
+  unidad?: string;
+}
+
+export interface DatosMarco {
+  id: string;
+  titulo: string;
+  tipo?: 'iterar' | 'paraCada';
+  estados: EstadoMarco[];
+  /** las tarjetas que van adentro (por id) */
+  tarjetas: string[];
+  /** se detiene cuando esto se cumple */
+  condicion?: Nodo;
+  tolerancia?: number;
+  maximo?: number;
+  /** cómo terminó (lo pone la app). `motivo`: condición cumplida, convergió, máximo, ciclo, error… */
+  resultado?: { vueltas: number; motivo: string };
+  /**
+   * Salidas del marco además del valor final de cada estado, cada una con su puerto en el borde derecho:
+   * las vueltas que dio (`salidaMarco(m, 'vueltas')`), por qué paró (`salidaMarco(m, 'motivo')`) y el
+   * historial de un estado, la lista de sus valores como vector (`historial(m, estado)`). Una salida que
+   * usa alguna tarjeta se muestra aunque no esté acá.
+   */
+  salidas?: { vueltas?: boolean; motivo?: boolean; historial?: string[] };
+  /**
+   * El número de vuelta como valor de adentro (`vueltaActual(m)`), con su registro en el borde izquierdo.
+   * Se muestra si alguna tarjeta lo usa, o con `mostrar`. `desde`: la primera vuelta es 0 (por defecto) o 1.
+   */
+  vuelta?: { simbolo?: Nodo; desde?: 0 | 1; mostrar?: boolean };
+  /**
+   * Para cada: la lista que entra (de un dato o una tarjeta de afuera), el elemento de cada vuelta
+   * (`elementoDe(m)`) y su posición, desde 1 (`posicionDe(m)`), como registros de adentro.
+   */
+  lista?: { de: string; simbolo: Nodo; elemento: Nodo; posicion?: Nodo; valores?: number[] };
+  /** Para cada: la tarjeta de adentro cuyo resultado se junta en la lista que sale (`resultadosDe(m)`) */
+  resultados?: { de: string; simbolo: Nodo; valores?: number[]; unidad?: string };
+  /**
+   * Faceta «ejecución»: la traza vuelta por vuelta, para recorrerla. En la vuelta k, el valor de cada
+   * estado al empezar (estados) y el resultado de cada tarjeta de adentro (tarjetas).
+   */
+  traza?: { estados: Record<string, number>[]; tarjetas?: Record<string, number>[] };
+}
+
+/** Id del valor actual de un estado (el que usan las tarjetas de adentro): «marco:estado:k». */
+export const estadoActual = (marco: string, estado: string) => `${marco}:${estado}:k`;
+/** Id del valor final de un estado (el que sale del marco): «marco:estado». */
+export const estadoFinal = (marco: string, estado: string) => `${marco}:${estado}`;
+/** Id del túnel por el que un valor de afuera entra al marco. */
+export const tunel = (marco: string, origen: string) => `${marco}:túnel:${origen}`;
+
+/** Id de una salida del marco: las vueltas que dio o por qué paró. */
+export const salidaMarco = (marco: string, que: 'vueltas' | 'motivo') => `${marco}:salida:${que}`;
+/** Id del historial de un estado (la lista de sus valores, vuelta por vuelta). */
+export const historial = (marco: string, estado: string) => `${marco}:${estado}:historial`;
+/** Id del número de vuelta k, como valor de adentro del marco. */
+export const vueltaActual = (marco: string) => `${marco}:vuelta:k`;
+/** Para cada: id del elemento de la vuelta y de su posición (desde 1). */
+export const elementoDe = (marco: string) => `${marco}:elemento`;
+export const posicionDe = (marco: string) => `${marco}:posición`;
+/** Para cada: id de la lista de resultados que sale. */
+export const resultadosDe = (marco: string) => `${marco}:resultados`;
+
+/** Símbolo con índice de vuelta: xₖ o xₖ₊₁. */
+export const conVuelta = (s: Nodo, siguiente: boolean): Nodo => sub(s, siguiente ? fila(v('k'), op('+'), n(1)) : v('k'));

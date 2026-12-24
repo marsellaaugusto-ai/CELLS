@@ -5,7 +5,6 @@
 // matrix pill with its dimension, wired to every card that reads it.
 
 import type { Dag, DagCell } from './dag';
-import { colorear } from '../vendor/motor-esquemas/colores';
 import { parseKey } from '../model/address';
 
 export interface MotorDato {
@@ -129,7 +128,8 @@ export function motorModel(dag: Dag): MotorModel {
   datos.forEach((d) => (symbols[d.id] = d.symbol));
   formulas.forEach((f) => (symbols[f.name] = f.lhs));
   dag.analytic.forEach((a) => (symbols[a.id] = a.symbol));
-  const colors = colorear(cards.map((c) => ({ id: c.id, entradas: c.inputs })));
+  // A color per symbol, in order (the glossary and the detail only tell them apart).
+  const colors = new Map([...cards.map((c) => c.id), ...datos.map((d) => d.id), ...objects.map((o) => o.id)].map((id, i) => [id, i % 8]));
   return { datos, cards, objects, loops, symbols, colors };
 }
 
