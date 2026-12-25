@@ -19,7 +19,7 @@ import { icono } from '../grafico/grafico';
 import { crearGrafico, type DatosGrafico, type Grafico } from '../grafico/grafico';
 import { acotar, crearOscilador, dependientes, marcarUsos, MODOS_OSCILADOR, PIXELES_POR_PASO, vecinos as vecinosDe, type Ajuste, type ModoOscilador, type Oscilador } from './ensenar';
 import { formaDePuerto, tipoDeValor, type PielDePuerto, type TipoValor } from './puertos';
-import { asignarViasSinCruces, asignarViasSinEncimar, esquinas, largoParaRadio, radioMinimoTras, separaciones, transicion, flechasEn, poligonal, quiebres, recorrido, type Paso, type Punto, type Puerto } from './cables';
+import { asignarViasSinCruces, asignarViasSinEncimar, esquinas, largoParaRadio, radioMinimoTras, separaciones, transicion, escalonarCurvas, type CurvaDeHueco, flechasEn, poligonal, quiebres, recorrido, type Paso, type Punto, type Puerto } from './cables';
 import { disponer, PASO } from './capas';
 import { conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, tunel, vueltaActual, type DatosMarco } from './marco';
 import { acomodarTitulo, crearTarjeta, dibujarJuntas, formatoDe, spanDeValor, spanValor, type DatosTarjeta, type Estado, type Modo } from './tarjeta';
@@ -63,6 +63,26 @@ export interface NodoSalida {
 }
 
 /** Dónde va un nodo cuando la app da las posiciones (en píxeles del lienzo, sin zoom). */
+/**
+ * Lo que acomodó el núcleo en Python (`python -m motor_esquemas acomodar`, su campo `disposicion`): dónde
+ * va cada nodo y el recorrido de cada cable, en las medidas del lienzo. La escena los usa tal cual, sin
+ * reacomodar ni volver a trazar; si se mueve un nodo a mano, se deja de usar y la web traza como siempre.
+ */
+export interface DisposicionDelNucleo {
+  piel?: string;
+  modo?: Modo;
+  lienzo?: { ancho: number; alto: number };
+  nodos: Record<string, { x: number; y: number; ancho?: number; alto?: number }>;
+  cables: { senal: string; a?: string; d: string; clase?: string }[];
+  uniones?: { x: number; y: number }[];
+  /** con gráficos: el ancho de su ventana con que se acomodó (28vw entre 260 y 380 px: depende de la pantalla) */
+  ventana_grafico?: number;
+  /** el rótulo de cada cable de vuelta de un ciclo («↻ iterativo») */
+  rotulos?: { senal: string; x: number; y: number; ancla: 'middle' | 'start' }[];
+  /** adentro de cada marco (por id), lo que se ensanchó cada hueco antes de cada capa: el interior de un marco se acomoda con CSS */
+  huecos_de_marco?: Record<string, number[]>;
+}
+
 export interface PosicionNodo {
   x: number;
   y: number;
@@ -84,6 +104,8 @@ export interface DatosEscena {
    * los cables van directo de puerto a puerto. Así la vista de un programa coincide con el lienzo de la app.
    */
   posiciones?: Record<string, PosicionNodo>;
+  /** lo que acomodó el núcleo: los nodos van donde dice y los cables son los suyos (ver DisposicionDelNucleo) */
+  disposicion?: DisposicionDelNucleo;
 }
 
 /**
@@ -134,6 +156,13 @@ export interface OpcionesEscena extends Partial<Configuracion> {
   mover?: boolean;
   /** se movió un nodo a mano: dónde quedaron todos */
   alMover?: (posiciones: Record<string, PosicionNodo>) => void;
+  /**
+   * Con posiciones dadas: cada vez que la escena se dibuja, dónde quedó cada nodo y cuánto mide (un
+   * marco crece con sus tarjetas y corre lo que tapaba). La app puede guardar los tamaños finales.
+   */
+  alAcomodar?: (acomodo: Record<string, PosicionNodo>) => void;
+  /** las tarjetas con faceta grupo que arrancan abiertas (su programa por dentro, conectado a la tarjeta) */
+  abiertos?: string[];
   /** tarjetas plegadas al empezar: solo el título, las entradas y la salida */
   plegadas?: string[];
   /** cambió lo plegado (desde el menú o con doble clic en el título) */
@@ -272,7 +301,7 @@ const nombreDato = (x: Dato) => dibujar(x.simbolo).textContent?.trim() || x.id;
 const codigo = (i: number) => `EC‑${String(i + 1).padStart(2, '0')}`;
 
 export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Escena {
-  const { conPanel = true, alCambiarConfig, alIrACelda, edicion, alCambiarDato, alTocar, recalcular: recalcularPorDefecto = true, pieles, desplazar = true, plegadas: plegadasIniciales, alPlegar, chispa, mover, alMover, ...resto } = opciones;
+  const { conPanel = true, alCambiarConfig, alIrACelda, edicion, alCambiarDato, alTocar, recalcular: recalcularPorDefecto = true, pieles, desplazar = true, plegadas: plegadasIniciales, alPlegar, chispa, mover, alMover, alAcomodar, abiertos: abiertosIniciales, ...resto } = opciones;
   // una copia propia: los valores cambian al arrastrar un dato o al recalcular, sin tocar lo de la app
   const d: DatosEscena = { ...d0, datos: d0.datos.map((x) => ({ ...x })), tarjetas: d0.tarjetas.map((t) => ({ ...t, resultado: t.resultado && { ...t.resultado } })) };
   let config = normalizarConfig(resto).config;
@@ -284,10 +313,25 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
   const decimalesPropios = new Map<string, number>();
   /** posiciones dadas por la app o movidas a mano (null: acomodo automático) */
   let posicionesLibres: Record<string, PosicionNodo> | null = d.posiciones ? { ...d.posiciones } : null;
+  /** la disposición del núcleo, mientras valga (se deja de usar al mover un nodo a mano) */
+  let delNucleo: DisposicionDelNucleo | null = d.disposicion ?? null;
+  // (con lo del núcleo mandan sus posiciones, también sobre las que dio la app: él ya corrió lo que tapaba)
+  if (delNucleo) posicionesLibres = Object.fromEntries(Object.entries(delNucleo.nodos).map(([k, u]) => [k, { x: u.x, y: u.y }]));
+  /**
+   * Lo que acomodó el núcleo deja de valer cuando cambia algo que cambia tamaños o modos (un valor, un
+   * estado, plegar, el modo de una tarjeta, la configuración): desde ahí la web acomoda y traza como
+   * siempre (con las posiciones de la app, si las dio).
+   */
+  function soltarNucleo() {
+    if (!delNucleo) return;
+    delNucleo = null;
+    posicionesLibres = d.posiciones ? { ...d.posiciones } : null;
+  }
   /** el esquema horizontal no entraba ni achicado: se muestra en vertical hasta que vuelva a entrar */
   let enVerticalPorAncho = false;
   // con posiciones dadas por la app (pensadas a lo ancho, como su lienzo), la escena va en horizontal
-  const modoGeneral = (): Modo => (posicionesLibres ? 'h' : enVerticalPorAncho ? 'v' : config.modo);
+  // (con la disposición del núcleo, el modo con que la acomodó)
+  const modoGeneral = (): Modo => (delNucleo ? delNucleo.modo ?? 'h' : posicionesLibres ? 'h' : enVerticalPorAncho ? 'v' : config.modo);
   const raiz = el('div', 'esc');
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'esc-cables');
@@ -380,7 +424,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
   const altosDe = (m: DatosMarco) => d.tarjetas.filter((t) => m.tarjetas.includes(t.id) && t.alto);
   const conGrafico = exteriores.filter((t) => t.grafico);
   /** programas abiertos por dentro (faceta grupo) y vuelta elegida de cada marco (faceta ejecución) */
-  const gruposAbiertos = new Set<string>();
+  const gruposAbiertos = new Set<string>(abiertosIniciales ?? []);
   const idGrupo = (t: string) => `${t}·grupo`;
   const vueltaDe = new Map<string, number>();
   const anidadas = new Map<string, Escena>();
@@ -426,6 +470,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     ];
     const afuera = disponer(ids, aristas);
     capas = afuera.capas;
+    deVuelta = new Set(afuera.vuelta.map((e) => `${e.de}→${e.a}`));
     crucesHueco = afuera.cruces;
     // con posiciones dadas, los cables van directo: sin pasos por las capas
     pasos = posicionesLibres ? new Map() : new Map(afuera.pasos);
@@ -438,15 +483,28 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       const aristasM = [
         ...d.tarjetas.filter((t) => m.tarjetas.includes(t.id)).flatMap((t) => entradasDe(t).map((e) => ({ de: nodoDe(e.de), a: t.id }))),
         ...marcos.filter((x) => m.tarjetas.includes(x.id)).flatMap((x) => entraAlMarco(x).map((o) => ({ de: nodoDe(o), a: x.id }))),
-        ...m.tarjetas.filter((t) => nuevos.has(t)).map((t) => ({ de: t, a: der })),
+        // lo que sale por la derecha: un estado nuevo o la lista de resultados (que puede venir de un
+        // marco de adentro, como las vueltas de un Iterar: entonces el cable sale de ese marco)
+        ...[...nuevos].map(nodoDe).filter((n, j, xs) => m.tarjetas.includes(n) && xs.indexOf(n) === j).map((n) => ({ de: n, a: der })),
       ];
       const adentro = disponer([izq, ...m.tarjetas, der], aristasM);
+      // la columna de la derecha va siempre en la última capa (aunque no le llegue ningún cable)
+      const ult = adentro.capas.length - 1;
+      const kDer = adentro.capas.findIndex((c) => c.includes(der));
+      if (kDer >= 0 && kDer < ult && !aristasM.some((x) => x.a === der)) {
+        adentro.capas[kDer] = adentro.capas[kDer].filter((x) => x !== der);
+        adentro.capas[ult].push(der);
+      }
       capasMarco.set(m.id, adentro.capas);
+      adentro.vuelta.forEach((e) => deVuelta.add(`${e.de}→${e.a}`));
       adentro.pasos.forEach((v, k) => pasos.set(k, v));
     }
+    raiz.dataset.ciclo = deVuelta.size ? 'si' : 'no';
   }
   let pasoDe = new Map<string, HTMLElement>();
   let crucesHueco: number[] = [];
+  /** las referencias que cierran un ciclo (cálculo iterativo): van con un cable de vuelta punteado */
+  let deVuelta = new Set<string>();
 
   /** con el trazo «recto», los datos ya se corrieron hacia los puertos que alimentan (se rehace en armar) */
   let datosAlineados = false;
@@ -463,9 +521,13 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         ? el('span', 'dato arreglo compacta', dibujar(fila(x.simbolo, rel('=')), e), vistaCompacta(x.valor), el('span', 'dim', textoDeDimension(x.valor)))
         : esArreglo(x.valor)
         ? el('span', 'dato arreglo', dibujar(fila(x.simbolo, rel('='), arbolDeValor(x.valor, x.decimales)), e), el('span', 'dim', textoDeDimension(x.valor)))
+        : x.valor === undefined || x.valor === null
+        ? el('span', 'dato sin-valor', dibujar(x.simbolo, e)) // todavía sin valor (la app no lo calculó): solo el símbolo, como lo mide el núcleo
         : el('span', 'dato', dibujar(fila(x.simbolo, rel('=')), e), spanDeValor(x.valor, formatoDe(e), x.decimales));
       if (x.unidad) p.append(el('span', 'u', x.unidad));
       p.dataset.out = x.id;
+      // como las tarjetas, el dato lleva su id en data-n (para los menús de la app y las pruebas)
+      p.dataset.n = x.id;
       p.dataset.tipo = tipoDeValor(x.valor);
       if (x.ayuda) p.title = x.ayuda;
       if (x.externo) p.classList.add('externo');
@@ -645,6 +707,17 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       const n = k > 0 ? crucesHueco[k - 1] ?? 0 : 0;
       if (n > 0) (c as HTMLElement).style.setProperty('--hueco', `${Math.min(96, 16 + n * 14)}px`);
     });
+    // con la disposición del núcleo, adentro de cada marco los huecos van ensanchados como los dejó él
+    if (delNucleo?.huecos_de_marco) {
+      for (const [id, huecos] of Object.entries(delNucleo.huecos_de_marco)) {
+        const caja = lienzo.querySelector<HTMLElement>(`.mrc[data-n="${escaparSel(id)}"]`);
+        const capa = caja && [...caja.querySelectorAll<HTMLElement>('.esc-capa')].find((c) => c.closest('.mrc') === caja);
+        const capas = capa?.parentElement ? ([...capa.parentElement.children].filter((c) => c.classList.contains('esc-capa')) as HTMLElement[]) : [];
+        capas.forEach((c, i) => {
+          if (huecos[i]) c.style.setProperty('--hueco', `${huecos[i]}px`);
+        });
+      }
+    }
     pasoDe = new Map();
     lienzo.querySelectorAll<HTMLElement>('.esc-paso').forEach((p) => pasoDe.set(p.dataset.paso!, p));
     raiz.classList.toggle('mh', modoGeneral() === 'h');
@@ -734,6 +807,42 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       r.title = `Estado: entra el valor inicial; adentro, el valor de cada vuelta`;
       izq.append(r);
     }
+    // los registros de la izquierda, en el orden de los puertos que alimentan (la capa de la tarjeta y la
+    // altura del puerto): así sus cables no se cruzan al salir
+    {
+      const capasM = capasMarco.get(m.id) ?? [];
+      const capaDe = (id: string) => capasM.findIndex((c) => c.includes(id));
+      const clave = (out: string) => {
+        let mejor = Infinity;
+        for (const t of d.tarjetas) {
+          if (!m.tarjetas.includes(t.id)) continue;
+          const es = entradasDe(t);
+          es.forEach((e, i) => {
+            if (resolver(m, e.de) === out) mejor = Math.min(mejor, capaDe(t.id) * 10 + i / Math.max(1, es.length));
+          });
+        }
+        return mejor;
+      };
+      // primero, lo que entra de afuera en el orden de lo que lo da afuera (así no se cruzan al llegar a
+      // los puertos del borde); después, en el orden de lo que alimentan adentro
+      const padreM = padreDe.get(m.id);
+      const capasAfuera = padreM ? capasMarco.get(padreM.id) ?? [] : capas;
+      const rangoAfuera = (origen: string | undefined) => {
+        if (!origen) return Infinity;
+        const n = nodoDe(origen);
+        const pos = posicionesLibres?.[n];
+        if (pos && !padreM) return modoGeneral() === 'h' ? pos.y : pos.x;
+        for (let c = 0; c < capasAfuera.length; c++) {
+          const k = capasAfuera[c].indexOf(n);
+          if (k >= 0) return c * 1000 + k;
+        }
+        return Infinity;
+      };
+      const regs = [...izq.children] as HTMLElement[];
+      const claves = new Map(regs.map((r) => [r, rangoAfuera(r.dataset.in) * 100 + Math.min(clave(r.dataset.out ?? ''), 99)]));
+      const ordenados = [...regs].sort((x, y) => (claves.get(x)! === claves.get(y)! ? 0 : claves.get(x)! < claves.get(y)! ? -1 : 1));
+      if (ordenados.some((r, i) => r !== regs[i])) izq.replaceChildren(...ordenados);
+    }
     const der = el('div', 'mrc-regs der');
     /** un registro de la derecha: sale del marco por su borde derecho (o de abajo) */
     const salida = (r: HTMLElement, n: string) => {
@@ -800,8 +909,9 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
    */
   function encajar(): boolean {
     lienzo.style.zoom = '';
-    // con posiciones dadas, el lienzo mide lo que ocupan sus nodos
+    // con posiciones dadas, lo que crece corre a lo que tapa, y el lienzo mide lo que ocupan sus nodos
     if (posicionesLibres) {
+      correrLoTapado();
       const hijos = [...lienzo.children] as HTMLElement[];
       lienzo.style.width = `${Math.max(0, ...hijos.map((h) => h.offsetLeft + h.offsetWidth)) + 8}px`;
       lienzo.style.height = `${Math.max(0, ...hijos.map((h) => h.offsetTop + h.offsetHeight)) + 8}px`;
@@ -1017,6 +1127,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     // (el del esquema o el de adentro de un marco), y sus capas son las de ese lienzo
     const capasDe = (c: Element | null | undefined) => (c ? [...c.children].filter((x) => x.classList.contains('esc-capa')) as HTMLElement[] : []);
     const rutas: { o: Salida; pasos: Paso[]; l: Puerto; capa: number; ctx: HTMLElement; senal: string }[] = [];
+    const vueltas: { o: Salida; l: Puerto; senal: string }[] = [];
     raiz.querySelectorAll<HTMLElement>('[data-in]').forEach((e) => {
       if (!mio(e)) return;
       const propio = e.dataset.borde === 'propio';
@@ -1027,7 +1138,9 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       const o = salidas.get(e.dataset.in!);
       const tipo = o?.tipo;
       const l = enH ? { x: b.l, y: s.cy, dx: 1, dy: 0, c: colorDe(e), nodo: tj.dataset.n, lado: 'izq', tipo } : { x: s.cx, y: b.t, dx: 0, dy: 1, c: colorDe(e), nodo: tj.dataset.n, lado: 'arr', tipo };
-      if (o) {
+      if (o && deVuelta.has(`${nodoDe(e.dataset.in!)}→${nodoDe(tj.dataset.n!)}`)) {
+        vueltas.push({ o, l, senal: e.dataset.in! });
+      } else if (o) {
         const tramos: Paso[] = (pasos.get(`${nodoDe(e.dataset.in!)}→${nodoDe(tj.dataset.n!)}`) ?? []).map((id) => {
           const p = q(pasoDe.get(id)!);
           return horizontal
@@ -1050,6 +1163,40 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       p.dataset.senal = senal;
       svg.append(p);
     };
+    // los cables de vuelta (un ciclo, cálculo iterativo): punteados, por fuera de todo (abajo en
+    // horizontal, a la derecha en vertical), con el rótulo «↻ iterativo»
+    if (vueltas.length && !delNucleo) {
+      const nodos = [...lienzo.querySelectorAll<HTMLElement>('.tj, .dato, .mrc, .salida')].map((x) => q(x));
+      let afuera = horizontal ? Math.max(...nodos.map((b) => b.b)) : Math.max(...nodos.map((b) => b.r));
+      for (const { o, l, senal } of vueltas) {
+        afuera += 16;
+        const sale = horizontal ? { x: o.x + 14, y: o.y } : { x: o.x, y: o.y + 14 };
+        const llega = horizontal ? { x: l.x - 14, y: l.y } : { x: l.x, y: l.y - 14 };
+        const pts: Punto[] = horizontal
+          ? [o, sale, { x: sale.x, y: afuera }, { x: llega.x, y: afuera }, llega, l]
+          : [o, sale, { x: afuera, y: sale.y }, { x: afuera, y: llega.y }, llega, l];
+        const p = document.createElementNS(SVG, 'path');
+        p.setAttribute('d', esquinas(pts, 6, config.piel === 'r2' ? 'chaflan' : 'suaves'));
+        p.setAttribute('stroke', o.c);
+        p.setAttribute('class', 'vuelta de-ciclo');
+        p.dataset.senal = senal;
+        svg.append(p);
+        const t = document.createElementNS(SVG, 'text');
+        t.setAttribute('class', 'rotulo-vuelta');
+        t.setAttribute('fill', o.c);
+        if (horizontal) {
+          t.setAttribute('x', String((sale.x + llega.x) / 2));
+          t.setAttribute('y', String(afuera - 4));
+        } else {
+          t.setAttribute('x', String(afuera + 4));
+          t.setAttribute('y', String((sale.y + llega.y) / 2));
+        }
+        t.setAttribute('text-anchor', horizontal ? 'middle' : 'start');
+        t.textContent = '↻ iterativo';
+        svg.append(t);
+      }
+    }
+
     // trazo «recto» (en prueba): los datos se corren hacia los puertos que alimentan, sin cambiar su
     // orden ni encimarse, así su cable baja (o avanza) derecho en vez de doblar dos veces
     const trazo = trazoDe(config);
@@ -1092,25 +1239,139 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         });
       }
     }
+    // los cables que comparten un paso (salen de una misma columna de registros hacia una misma tarjeta)
+    // se separan 8 px, en el orden de sus salidas (si no, al doblar se cruzan y corren pegados): centrados
+    // en el paso si así quedan lejos de los nodos de la capa; si no, hacia el lado libre
+    {
+      const wDe = (p: Punto) => (horizontal ? p.y : p.x);
+      const porPaso = new Map<HTMLElement, Map<number, { r: (typeof rutas)[number]; i: number }[]>>();
+      for (const r of rutas) {
+        const capasEl = capasDe(r.ctx).slice(r.capa + 1, r.capa + 1 + r.pasos.length);
+        if (capasEl.length !== r.pasos.length) continue;
+        capasEl.forEach((c, i) => {
+          const h = Math.round(wDe(r.pasos[i].ent) * 2) / 2;
+          const m = porPaso.get(c) ?? new Map();
+          m.set(h, [...(m.get(h) ?? []), { r, i }]);
+          porPaso.set(c, m);
+        });
+      }
+      for (const [capaEl, grupos] of porPaso) {
+        const nodos = [...capaEl.children].filter((c) => !c.classList.contains('esc-paso')).map((c) => q(c));
+        const lejos = (x: number) => nodos.every((b) => (horizontal ? x < b.t - 8 || x > b.b + 8 : x < b.l - 8 || x > b.r + 8));
+        for (const [h, grupo] of grupos) {
+          if (grupo.length < 2) continue;
+          const n = grupo.length;
+          const antes = nodos.some((b) => (horizontal ? b.b < h : b.r < h));
+          const despues = nodos.some((b) => (horizontal ? b.t > h : b.l > h));
+          const centrados = lejos(h - ((n - 1) / 2) * 8) && lejos(h + ((n - 1) / 2) * 8);
+          const desde = centrados ? h - ((n - 1) / 2) * 8 : antes && !despues ? h : despues && !antes ? h - (n - 1) * 8 : h - ((n - 1) / 2) * 8;
+          [...grupo].sort((a, b) => wDe(a.r.o) - wDe(b.r.o) || wDe(a.r.l) - wDe(b.r.l)).forEach(({ r, i }, k) => {
+            const y = desde + k * 8;
+            const p = r.pasos[i];
+            r.pasos[i] = horizontal ? { ent: { ...p.ent, y }, sal: { ...p.sal, y } } : { ent: { ...p.ent, x: y }, sal: { ...p.sal, x: y } };
+          });
+        }
+      }
+    }
     const enCarril = cablesDe(config) === 'curvos' && trazo !== 'libre' && trazo !== 'suave';
     // cuántas veces doblan los cables (para comparar trazos): una S cuenta como dos
     let quiebresTotales = 0;
+    // posiciones dadas: los cables de afuera van directo de su puerto al otro. Curvo en R3; con un
+    // quiebre al medio (con chaflán en R2, redondeado en R4) en las otras. Adentro de un marco las capas
+    // siguen, y sus cables se trazan como siempre (por los pasos, con sus carriles)
+    // la disposición del núcleo: sus cables tal cual (en las medidas del lienzo), con sus uniones; la web
+    // no traza ninguno (ni los de los marcos, que el núcleo también trae)
+    if (delNucleo) {
+      const L = q(lienzo);
+      const k = lienzo.offsetWidth ? (L.r - L.l) / lienzo.offsetWidth : 1;
+      const g = document.createElementNS(SVG, 'g');
+      g.setAttribute('class', 'del-nucleo');
+      g.setAttribute('transform', `translate(${L.l.toFixed(2)} ${L.t.toFixed(2)}) scale(${k})`);
+      svg.append(g);
+      // el color de un cable: el de su salida; el de una vuelta de un marco («marco:estado:final»), el del
+      // registro de su estado (como cuando la web traza sola)
+      const registroDe = (senal: string) => {
+        const m = /^(.+):([^:]+):final$/.exec(senal);
+        return m ? raiz.querySelector<HTMLElement>(`[data-out="${escaparSel(estadoActual(m[1], m[2]))}"]`) : null;
+      };
+      const colorDeSenal = (senal: string) => {
+        const deSalida = salidas.get(senal)?.c;
+        if (deSalida) return deSalida;
+        const registro = registroDe(senal);
+        return registro ? colorDe(registro) : 'var(--tinta)';
+      };
+      for (const c of delNucleo.cables) {
+        const p = document.createElementNS(SVG, 'path');
+        p.setAttribute('d', c.d);
+        p.setAttribute('stroke', colorDeSenal(c.senal));
+        // (las flechas de una vuelta son un dibujo sobre el cable, no un cable: sin señal, como cuando la web traza sola)
+        if (c.clase !== 'vuelta-punta') p.dataset.senal = c.senal;
+        if (c.clase) p.setAttribute('class', c.clase);
+        // una vuelta se suma a los cables de su registro (no se «cruza» con ellos)
+        if (c.clase === 'vuelta') p.dataset.une = registroDe(c.senal)?.dataset.in ?? '';
+        g.append(p);
+      }
+      for (const r of delNucleo.rotulos ?? []) {
+        const t = document.createElementNS(SVG, 'text');
+        t.setAttribute('class', 'rotulo-vuelta');
+        t.setAttribute('fill', colorDeSenal(r.senal));
+        t.setAttribute('x', String(r.x));
+        t.setAttribute('y', String(r.y));
+        t.setAttribute('text-anchor', r.ancla);
+        t.textContent = '↻ iterativo';
+        g.append(t);
+      }
+      for (const u of delNucleo.uniones ?? []) {
+        const o = document.createElementNS(SVG, 'circle');
+        o.setAttribute('cx', String(u.x));
+        o.setAttribute('cy', String(u.y));
+        o.setAttribute('r', '3.5');
+        o.setAttribute('fill', 'var(--tinta)');
+        o.setAttribute('class', 'union');
+        g.append(o);
+      }
+      rutas.splice(0);
+      vueltas.splice(0);
+    }
     if (posicionesLibres) {
-      // posiciones dadas: cada cable va directo de su puerto al otro. Curvo en R3; con un quiebre al medio
-      // (con chaflán en R2, redondeado en R4) en las otras
-      for (const r of rutas) {
+      const curvo = config.piel === 'r3';
+      // los que doblan en el mismo lugar (de una misma columna a otra) doblan escalonados, 8 px uno de
+      // otro, en el orden que no los cruza: si bajan, el que sale más arriba dobla más lejos; si suben, más cerca
+      const uu = (p: Punto) => (horizontal ? p.x : p.y);
+      const ww = (p: Punto) => (horizontal ? p.y : p.x);
+      const directas = rutas.filter((x) => x.ctx === lienzo);
+      const escalon = new Map<(typeof rutas)[number], number>();
+      // juntos: los que llegan a la misma columna y salen a menos de 1 px uno de otro (sin redondear: el
+      // redondeo dependía de dónde estaba el esquema en la página)
+      const grupos: (typeof directas)[] = [];
+      for (const r of [...directas].sort((p, q) => uu(p.l) - uu(q.l) || uu(p.o) - uu(q.o))) {
+        const g = grupos.find((x) => Math.abs(uu(x[0].l) - uu(r.l)) < 1 && x.some((y) => Math.abs(uu(y.o) - uu(r.o)) < 1));
+        if (g) g.push(r);
+        else grupos.push([r]);
+      }
+      for (const g of grupos) {
+        if (g.length < 2) continue;
+        const clave = (r: (typeof rutas)[number]) => -ww(r.o) * Math.sign(ww(r.l) - ww(r.o) || 1);
+        [...g].sort((a, b) => clave(a) - clave(b)).forEach((r, k) => escalon.set(r, (k - (g.length - 1) / 2) * 8));
+      }
+      for (const r of directas) {
         const [a, b] = [r.o, r.l];
-        if (config.piel === 'r3' || cablesDe(config) === 'curvos' && config.piel !== 'r4' && config.piel !== 'r2') {
+        if (curvo) {
           const k = Math.max(30, horizontal ? Math.abs(b.x - a.x) / 2 : Math.abs(b.y - a.y) / 2);
           const c1 = horizontal ? { x: a.x + k, y: a.y } : { x: a.x, y: a.y + k };
           const c2 = horizontal ? { x: b.x - k, y: b.y } : { x: b.x, y: b.y - k };
           camino(`M${a.x.toFixed(1)} ${a.y.toFixed(1)} C${c1.x.toFixed(1)} ${c1.y.toFixed(1)} ${c2.x.toFixed(1)} ${c2.y.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`, r.o.c, r.senal);
         } else {
-          const medio = horizontal ? (a.x + b.x) / 2 : (a.y + b.y) / 2;
+          const medio = (horizontal ? (a.x + b.x) / 2 : (a.y + b.y) / 2) + (escalon.get(r) ?? 0);
           const pts: Punto[] = horizontal ? [a, { x: medio, y: a.y }, { x: medio, y: b.y }, b] : [a, { x: a.x, y: medio }, { x: b.x, y: medio }, b];
           camino(esquinas(pts, config.piel === 'r2' ? 8 : RADIO_EN_CARRIL, config.piel === 'r2' ? 'chaflan' : 'suaves'), r.o.c, r.senal);
         }
       }
+      const adentro = rutas.filter((x) => x.ctx !== lienzo);
+      rutas.splice(0, rutas.length, ...adentro);
+    }
+    if (!rutas.length) {
+      // nada más que trazar
     } else if (cablesDe(config) === 'curvos' && trazo === 'suave') {
       // curvas suaves: cada tramo entre dos capas es una S que va de borde a borde del hueco, siempre con
       // la misma forma (los puntos de control a medio hueco), así dos cables cuyo orden no cambia no se
@@ -1165,12 +1426,34 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       for (const [capa, hueco] of ensanches) capa.style.setProperty('--hueco', hueco);
       const f = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
       const par = (p: Punto) => `${f(p.x)} ${f(p.y)}`;
+      // las S de cada hueco, escalonadas donde dos se cruzarían casi paralelas (escalonarCurvas)
+      const curvasPorHueco = new Map<string, { i: number; j: number; c: CurvaDeHueco }[]>();
+      rutas.forEach((r, i) => {
+        tramosDe[i].forEach((t, j) => {
+          const b = bordes(r.ctx, t.h);
+          const c: CurvaDeHueco = {
+            senal: r.senal,
+            desde: j === 0 ? u(t.a) + 6 : u(t.a),
+            u0: Math.max(u(t.a), b.fin),
+            u1: Math.min(u(t.b), b.ini),
+            hasta: j === tramosDe[i].length - 1 ? u(t.b) - 6 : u(t.b),
+            w0: w(t.a),
+            w1: w(t.b),
+          };
+          const clave = `${contextos.indexOf(r.ctx)}:${t.h}`;
+          if (!curvasPorHueco.has(clave)) curvasPorHueco.set(clave, []);
+          curvasPorHueco.get(clave)!.push({ i, j, c });
+        });
+      });
+      const tramoEscalonado = new Map<string, CurvaDeHueco>();
+      curvasPorHueco.forEach((lista) => {
+        const escalonadas = escalonarCurvas(lista.map((x) => x.c));
+        lista.forEach((x, k) => tramoEscalonado.set(`${x.i}:${x.j}`, escalonadas[k]));
+      });
       rutas.forEach((r, i) => {
         const d: string[] = [];
         tramosDe[i].forEach((t, j) => {
-          const b = bordes(r.ctx, t.h);
-          const u0 = Math.max(u(t.a), b.fin);
-          const u1 = Math.min(u(t.b), b.ini);
+          const { u0, u1 } = tramoEscalonado.get(`${i}:${j}`)!;
           // la punta de salida (y la de llegada) quedan a 6 px del puerto, como en las otras curvas
           const desde = j === 0 ? P(u(t.a) + 6, w(t.a)) : t.a;
           const hasta = j === tramosDe[i].length - 1 ? P(u(t.b) - 6, w(t.b)) : t.b;
@@ -1321,6 +1604,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       fondoMarco.setAttribute('class', 'mrc-fondo');
       for (const [at, v] of [['x', cb.l], ['y', cb.t], ['width', cb.r - cb.l], ['height', cb.b - cb.t], ['rx', (parseFloat(getComputedStyle(caja).borderTopLeftRadius) || 0) * zc]] as const) fondoMarco.setAttribute(at, v.toFixed(1));
       svg.prepend(fondoMarco);
+      if (delNucleo) continue; // sus cables los trajo el núcleo
       const tramo = (pts: Punto[], c: string, clase: string, senal: string) => {
         const p = document.createElementNS(SVG, 'path');
         p.setAttribute('d', poligonal(pts));
@@ -1366,10 +1650,14 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         tramo(horizontal ? [{ x: a.r, y: a.cy }, { x: fb.r, y: a.cy }] : [{ x: a.cx, y: a.b }, { x: a.cx, y: fb.b }], c, 'tramo-borde', `${m.id}:${id}:final`);
         // las vueltas a 10 px una de otra; la de más afuera (j = 0) es la única con flechas
         const k = 10 + (n - 1 - j) * 10;
+        // más cerca de los registros que del borde: así queda lejos de los puertos del borde, donde entran
+        // los túneles y salen las salidas (sus cables la cruzan)
+        const kIzq = k - 4;
+        const kDer = k - 4;
         const fondo = horizontal ? fb.b - 9 - j * 10 : fb.r - 9 - j * 10;
         const pts: Punto[] = horizontal
-          ? [{ x: a.r, y: a.cy }, { x: derBase + k, y: a.cy }, { x: derBase + k, y: fondo }, { x: izqBase - k, y: fondo }, { x: izqBase - k, y: b.cy }, { x: b.l, y: b.cy }]
-          : [{ x: a.cx, y: a.b }, { x: a.cx, y: derBase + k }, { x: fondo, y: derBase + k }, { x: fondo, y: izqBase - k }, { x: b.cx, y: izqBase - k }, { x: b.cx, y: b.t }];
+          ? [{ x: a.r, y: a.cy }, { x: derBase + kDer, y: a.cy }, { x: derBase + kDer, y: fondo }, { x: izqBase - kIzq, y: fondo }, { x: izqBase - kIzq, y: b.cy }, { x: b.l, y: b.cy }]
+          : [{ x: a.cx, y: a.b }, { x: a.cx, y: derBase + kDer }, { x: fondo, y: derBase + kDer }, { x: fondo, y: izqBase - kIzq }, { x: b.cx, y: izqBase - kIzq }, { x: b.cx, y: b.t }];
         // R2: regla de no encimar paralelas. La vuelta no corre sobre los tramos de los registros: sale y
         // llega en T, perpendicular, con un punto de unión (como en un plano). En R3 y R4 se abre y se suma
         // al tramo con una curva, que se lee como una sola línea que se bifurca
@@ -1404,6 +1692,12 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     }
     raiz.dataset.quiebres = String(quiebresTotales);
     raiz.dataset.cables = String(rutas.length);
+    // un trazo por color (para imprimir en blanco y negro): cada cable dice de qué color de la paleta es
+    const indiceDe = new Map([0, 1, 2, 3, 4, 5].map((k) => [tonoDe(`c${k}`), String(k)]));
+    svg.querySelectorAll('path').forEach((p) => {
+      const k = indiceDe.get(p.getAttribute('stroke') ?? '');
+      if (k !== undefined) p.setAttribute('data-trazo', k);
+    });
     salidas.forEach((p) => punto(p, true));
     if (config.piel === 'r4') capaPuertos.prepend(dibujarJuntas(raiz, vista()));
     return rehacer;
@@ -1460,14 +1754,22 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     // si todavía pedía más lugar, se traza una vez más sin ensanchar: lo dibujado tiene que coincidir con lo que se ve
     if (otra) cables(false);
     // el aviso: pasó a vertical porque no entraba, o se pidió horizontal y hay que desplazarse
-    const desborda = horizontalForzado && lienzo.getBoundingClientRect().width / escalaRaiz() > raiz.clientWidth + 1;
+    // (también en vertical, si una capa tiene tantas tarjetas que ni achicada entra: se desplaza)
+    const ancho = lienzo.getBoundingClientRect().width / escalaRaiz();
+    // (con posiciones dadas, el lienzo es el que dio la app, más lo que crecieron sus marcos: se desplaza)
+    const desborda = ancho > raiz.clientWidth + 1 && (horizontalForzado || modoGeneral() === 'v' || !!posicionesLibres) && config.ajustarAncho && desplazar;
     aviso.hidden = !enVerticalPorAncho && !desborda;
     if (desborda) raiz.dataset.desplazando = 'si';
     else delete raiz.dataset.desplazando;
-    avisoTexto.textContent = enVerticalPorAncho ? 'No entra a lo ancho: se muestra en vertical.' : 'Se muestra en horizontal: desplazá de costado para ver todo.';
+    const verticalAncho = desborda && !horizontalForzado && !posicionesLibres;
+    avisoTexto.textContent = verticalAncho
+      ? 'No entra a lo ancho ni en vertical: desplazá de costado para ver todo.'
+      : enVerticalPorAncho ? 'No entra a lo ancho: se muestra en vertical.' : 'Se muestra en horizontal: desplazá de costado para ver todo.';
     avisoBoton.textContent = enVerticalPorAncho ? 'Ver en horizontal (desplazando)' : 'Volver a vertical';
+    avisoBoton.hidden = (verticalAncho || !!posicionesLibres) && !enVerticalPorAncho;
     // y sus cables se vuelven a ubicar cuando este esquema ya quedó en su lugar
     anidadas.forEach((a) => a.redibujar());
+    if (posicionesLibres && alAcomodar) alAcomodar(structuredCloneSimple(acomodoLibre));
   }
 
   // botón «Personalizar»: abre el mismo panel que usan las apps, como panel lateral (un <dialog> en la
@@ -1521,7 +1823,8 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     if (deBloque) return typeof deBloque.valor === 'number' || typeof deBloque.valor === 'string' ? aNumero(deBloque.valor) : NaN;
     const dato = d.datos.find((x) => x.id === id);
     // un vector o una matriz no se sustituye en el proceso de cálculo (todavía): queda como símbolo
-    if (dato) return esArreglo(dato.valor) || esComplejo(dato.valor) ? NaN : aNumero(dato.valor);
+    // (un dato sin valor todavía, como uno de un documento que la app no calculó, tampoco)
+    if (dato) return dato.valor === undefined || dato.valor === null || esArreglo(dato.valor) || esComplejo(dato.valor) ? NaN : aNumero(dato.valor);
     const t = d.tarjetas.find((x) => x.id === id);
     const r = t?.resultado?.valor;
     return r !== undefined && !esArreglo(r) && !esComplejo(r) ? aNumero(r) : NaN;
@@ -1633,6 +1936,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     const dato = d.datos.find((y) => y.id === id);
     if (!dato) return;
     const cambia = dato.valor !== x;
+    if (cambia) soltarNucleo();
     dato.valor = x;
     if (recalcularPorDefecto && cambia) recalcularDesde(id);
     alCambiarDato?.(id, x, fin);
@@ -1751,6 +2055,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     const ya = plegadas.has(id);
     const quiere = si ?? !ya;
     if (quiere === ya || !d.tarjetas.some((t) => t.id === id)) return;
+    soltarNucleo();
     if (quiere) plegadas.add(id);
     else plegadas.delete(id);
     alPlegar?.([...plegadas]);
@@ -1767,6 +2072,45 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     despues.after(lugar);
   }
   // ---------------------------------------------------------------- mover a mano
+  /**
+   * Posiciones dadas: un nodo que mide más que lo que dio la app (un marco con tarjetas más grandes que
+   * los nodos de la app) corre a la derecha lo que estaba a su derecha y abajo lo que estaba debajo,
+   * conservando las distancias. Las posiciones de la app no cambian: se recalcula lo que se muestra.
+   */
+  function correrLoTapado() {
+    const pos = posicionesLibres;
+    if (!pos) return;
+    const ids = idsAfuera.filter((id) => !id.startsWith(PASO) && elementos.get(id) && pos[id]);
+    const real = new Map(ids.map((id) => [id, { ...pos[id], w: elementos.get(id)!.offsetWidth, h: elementos.get(id)!.offsetHeight }]));
+    // de arriba a la izquierda hacia abajo a la derecha: cada uno corre a los que tapa al crecer
+    const orden = [...ids].sort((p, q) => pos[p].x - pos[q].x || pos[p].y - pos[q].y);
+    for (const id of orden) {
+      const a = real.get(id)!;
+      const dadoW = pos[id].ancho ?? a.w;
+      const dadoH = pos[id].alto ?? a.h;
+      const dx = a.w - dadoW;
+      const dy = a.h - dadoH;
+      for (const otro of ids) {
+        if (otro === id) continue;
+        const b = real.get(otro)!;
+        const solapaY = b.y < a.y + a.h && b.y + b.h > a.y;
+        const solapaX = b.x < a.x + a.w && b.x + b.w > a.x;
+        // (con un hueco de por lo menos 48 px, para que los cables que salen del borde tengan lugar)
+        if (dx > 0.5 && b.x >= a.x + dadoW - 1 && solapaY) b.x += Math.max(dx, a.x + a.w + 48 - b.x);
+        else if (dy > 0.5 && b.y >= a.y + dadoH - 1 && solapaX) b.y += Math.max(dy, a.y + a.h + 48 - b.y);
+      }
+    }
+    acomodoLibre = {};
+    for (const id of ids) {
+      const r = real.get(id)!;
+      const e = elementos.get(id)!;
+      e.style.left = `${r.x}px`;
+      e.style.top = `${r.y}px`;
+      acomodoLibre[id] = { x: r.x, y: r.y, ancho: r.w, alto: r.h };
+    }
+  }
+  /** lo que se muestra con posiciones dadas: dónde quedó cada nodo y cuánto mide */
+  let acomodoLibre: Record<string, PosicionNodo> = {};
   /** dónde está cada nodo de afuera, medido en la página (en píxeles del lienzo, sin zoom) */
   function posicionesMedidas(): Record<string, PosicionNodo> {
     const L = lienzo.getBoundingClientRect();
@@ -1799,8 +2143,10 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       if (!empezo) {
         empezo = true;
         // la primera vez se toma el acomodo de ahora como posiciones dadas
-        if (!posicionesLibres) {
+        if (!posicionesLibres || delNucleo) {
+          // (lo acomodado por el núcleo deja de valer: desde acá la web traza los cables)
           posicionesLibres = posicionesMedidas();
+          delNucleo = null;
           armar();
           redibujar();
         }
@@ -1887,6 +2233,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       { items: [
         { tipo: 'opciones', etiqueta: 'Modo', valor: tj.dataset.modo ?? 'h', opciones: [['h', 'Horizontal'], ['v', 'Vertical']], alCambiar: (m) => {
           modoPropio.set(t.id, m as Modo);
+          soltarNucleo();
           armar();
           redibujar();
         } },
@@ -1896,6 +2243,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     if (t.resultado && typeof t.resultado.valor === 'number' && !marcoDe.has(t.id)) {
       secciones[0].items.push({ tipo: 'casilla', etiqueta: 'Con los números', valor: desplegadoPropio.get(t.id) ?? config.calculo === 'numeros', alCambiar: (z) => {
         desplegadoPropio.set(t.id, z);
+        soltarNucleo();
         armar();
         redibujar();
       } });
@@ -1904,6 +2252,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       secciones[0].items.push({ tipo: 'numero', etiqueta: 'Decimales del resultado', valor: decimalesPropios.get(t.id) ?? t.resultado.decimales ?? null, min: 0, max: 8, paso: 1, vacio: 'auto', alCambiar: (z) => {
         if (z === null) decimalesPropios.delete(t.id);
         else decimalesPropios.set(t.id, Math.round(z));
+        soltarNucleo();
         armar();
         redibujar();
       } });
@@ -2013,11 +2362,23 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       });
     }).observe(lienzo);
   }
+  // la escena termina de dibujarse sola cuando entra a la página (con sus fuentes), aunque la app no
+  // espere `listo` ni cambie el tamaño: si no, con posiciones dadas el lienzo quedaba de ancho 0
+  if (typeof ResizeObserver !== 'undefined') {
+    const alEntrar = new ResizeObserver(() => {
+      if (!raiz.isConnected) return;
+      alEntrar.disconnect();
+      if (dibujos === 0) redibujar();
+      void escena.listo;
+    });
+    alEntrar.observe(raiz);
+  }
 
   const escena: Escena = {
     raiz,
     redibujar,
     cambiarModo(m: Modo) {
+      soltarNucleo();
       modoPropio.clear();
       config = { ...config, modo: m };
       armar();
@@ -2025,6 +2386,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     },
     async configurar(parcial) {
       const antes = config;
+      soltarNucleo();
       config = normalizarConfig({ ...config, ...parcial }).config;
       if (config.modo !== antes.modo) modoPropio.clear();
       if (config.calculo !== antes.calculo) desplegadoPropio.clear();
@@ -2039,6 +2401,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     hoja: (titulo) => armarHoja(datosHoja(titulo)),
     valores: () => Object.fromEntries([...d.datos.map((x) => [x.id, x.valor] as const), ...d.tarjetas.map((t) => [t.id, t.resultado?.valor] as const)]),
     ponerValores(v, o = {}) {
+      soltarNucleo();
       for (const [id, x] of Object.entries(v)) {
         const dato = d.datos.find((y) => y.id === id);
         if (dato) dato.valor = x;
@@ -2051,6 +2414,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     ponerEstado(id, e) {
       const t = d.tarjetas.find((y) => y.id === id);
       if (!t?.resultado) return;
+      soltarNucleo();
       if (e === null) delete t.resultado.verifica;
       else t.resultado.verifica = e;
       dibujarPronto();

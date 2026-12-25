@@ -68,7 +68,5 @@ export function mountMatrix(
   const { theme, ...cfg } = look;
   const escena = crearEscena({ datos, tarjetas: [card] }, { ...cfg, pieles: ['r2', 'r3'], tema: theme === 'dark' ? 'oscuro' : 'claro', desplazar: false, recalcular: false });
   slot.replaceChildren(escena.raiz);
-  // The engine finishes its drawing (measures, wires) once `listo` is asked for.
-  void escena.listo;
   return () => escena.raiz.remove();
 }

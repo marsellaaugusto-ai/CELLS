@@ -11,6 +11,7 @@ import type { Workbook, Value } from '../model/types';
 import type { Finding } from './audit';
 import type { Dag, DagCell } from './dag';
 import { diagramCells, type DiagramCells } from './motor';
+import { programGroups } from './programGroups';
 import type { TexStyle } from '../notation/tex';
 import { parseSliderFormula } from '../model/sliderFormula';
 
@@ -56,6 +57,8 @@ export interface MountOptions {
   positions?: DatosEscena['posiciones'];
   onMoved?(pos: NonNullable<DatosEscena['posiciones']>): void;
   folded?: string[];
+  /** Cards that call a program and show it open (the engine's ids). */
+  opened?: string[];
   onFolded?(ids: string[]): void;
   /** A number's range typed by hand, by the Dag's name. */
   ranges?: Record<string, { min: number; max: number; step: number }>;
@@ -95,6 +98,9 @@ export function mountMotor(slot: HTMLElement, wb: Workbook, computed: Record<str
     d.ajuste = { min: typed?.min ?? p.min_value, max: typed?.max ?? p.max_value, paso: typed?.step ?? p.step };
   }
   if (opts.positions) scene.posiciones = opts.positions;
+  // The cards whose program was opened (Cells' menu → «Ver COLLATZ por dentro») draw it beside them.
+  const groups = programGroups(wb, computed, cells, opts.opened ?? []);
+  for (const t of scene.tarjetas) if (groups[t.id]) t.grupo = groups[t.id];
 
   const recalc = (end: boolean) => {
     const r = current.recompute(values);
@@ -114,6 +120,7 @@ export function mountMotor(slot: HTMLElement, wb: Workbook, computed: Record<str
     mover: opts.move,
     alMover: (pos) => opts.onMoved?.(pos),
     plegadas: opts.folded,
+    abiertos: opts.opened,
     alPlegar: (ids) => opts.onFolded?.(ids),
     alCambiarConfig: (c) => opts.onLook?.(c),
     alIrACelda: (ref) => {

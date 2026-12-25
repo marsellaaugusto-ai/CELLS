@@ -24,5 +24,11 @@ test('el Esquema dibuja la fórmula y las que la alimentan, en R3 o R2', async (
   // kept with the book: drawn again in R2
   await cell(page, 'B7').click();
   await expect(view.locator('.esc')).toHaveClass(/\br2\b/);
+  // «Personalizar»: a stroke for each color, kept with the book too
+  await view.getByRole('button', { name: 'Personalizar' }).click();
+  await page.getByText('Un trazo por color').click();
+  await expect(view.locator('.esc')).toHaveClass(/trazos-por-color/);
+  await cell(page, 'B8').click();
+  await expect(view.locator('.esc')).toHaveClass(/trazos-por-color/);
   expect(problems).toEqual([]);
 });

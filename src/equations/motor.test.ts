@@ -76,14 +76,14 @@ describe('cells for the schematic engine', () => {
 });
 
 describe('formulas that read each other', () => {
-  it('the reference that closes the loop goes by its name, and the engine draws it', () => {
+  it('go to the engine as they are, and it lays them out', () => {
     const wb = newWorkbook('Ciclo');
     wb.calc = { on: true, maxIterations: 100, maxChange: 0.001 };
     const raw: Record<string, string> = { A1: '=A2/2+1', A2: '=A1/2+1', A3: '=A1+A2' };
     wb.sheets[0].cells = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, { raw: v }]));
     const sheetId = wb.sheets[0].id;
     const s = motorCells(wb, evaluateWorkbook(wb).values, [{ sheetId, key: 'A3' }], { depth: 3, maxFormulas: 20 });
-    expect(JSON.stringify(s.celdas.map((c) => c.formula))).toContain('"t":"ext"');
+    expect(s.celdas.filter((c) => c.formula)).toHaveLength(3);
     expect(() => escenaDesdeCells(s)).not.toThrow();
   });
 });

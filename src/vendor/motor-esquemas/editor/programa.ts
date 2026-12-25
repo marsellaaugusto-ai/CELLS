@@ -18,7 +18,7 @@ import { FORMATO_AR, type FormatoNumero } from '../notacion/numeros';
 import { asignarCapas } from '../tarjeta/capas';
 import type { DatosEscena } from '../tarjeta/escena';
 import { conVuelta, elementoDe, estadoActual, estadoFinal, posicionDe, resultadosDe, vueltaActual, type DatosMarco } from '../tarjeta/marco';
-import { leerFormula, nombreEnTitulo, nombreLegible, simbolo, ErrorFormula, type LecturaFormula } from './formula';
+import { leerFormula, leerFormula as leerFormulaPropia, nombreEnTitulo, nombreLegible, simbolo, ErrorFormula, type LecturaFormula } from './formula';
 
 export interface NodoEditor {
   id: string;
@@ -35,6 +35,28 @@ export interface NodoEditor {
   alto?: boolean;
   /** la tolerancia que muestra un nodo Alto */
   tolerancia?: number;
+  /**
+   * Un nodo «por tramos»: su texto es solo el nombre («y»), y su valor sale del primer tramo cuya
+   * condición se cumple, o del «si no». Se escribe como unos casos.
+   */
+  tramos?: { casos: { valor: string; condicion: string }[]; siNo: string };
+}
+
+/** Una entrada del programa: un argumento (en orden, cuando otro lo llama como función), con su valor de prueba. */
+export interface EntradaPrograma {
+  nombre: string;
+  /** el valor con que se prueba el programa en el editor */
+  prueba?: number | number[];
+  unidad?: string;
+  descripcion?: string;
+}
+
+/** Dónde va un nodo (o un marco) en el lienzo, guardado con el programa. */
+export interface PosicionPrograma {
+  x: number;
+  y: number;
+  ancho?: number;
+  alto?: number;
 }
 
 export interface MarcoEditor {
@@ -71,6 +93,13 @@ export const VERSION_PROGRAMA = 1;
 export interface Programa {
   /** versión del formato (VERSION_PROGRAMA) */
   version?: number;
+  /** el nombre del programa (con el que lo llaman otros) y qué hace */
+  nombre?: string;
+  descripcion?: string;
+  /** los argumentos del programa, en orden, aparte de los datos fijos (que son nodos) */
+  entradas?: EntradaPrograma[];
+  /** dónde va cada nodo y cada marco (por id), si se acomodaron a mano */
+  posiciones?: Record<string, PosicionPrograma>;
   nodos: NodoEditor[];
   marcos?: MarcoEditor[];
   /** las salidas del programa, con nombre: píldoras al final de los cables */
@@ -95,6 +124,8 @@ export function programaDesdeJSON(texto: string): Programa {
   const p = x as Programa;
   if (!p || !Array.isArray(p.nodos) || p.nodos.some((n) => typeof n?.id !== 'string' || typeof n?.texto !== 'string')) throw new ErrorFormula('el programa guardado no tiene nodos con id y texto');
   if (p.version !== undefined && p.version > VERSION_PROGRAMA) throw new ErrorFormula(`el programa es de una versión más nueva (${p.version})`);
+  if (p.entradas !== undefined && (!Array.isArray(p.entradas) || p.entradas.some((e) => typeof e?.nombre !== 'string'))) throw new ErrorFormula('las entradas del programa necesitan un nombre');
+  if (p.posiciones !== undefined && (typeof p.posiciones !== 'object' || Object.values(p.posiciones).some((q) => typeof q?.x !== 'number' || typeof q?.y !== 'number'))) throw new ErrorFormula('las posiciones del programa necesitan x e y');
   return { ...p, version: VERSION_PROGRAMA };
 }
 
@@ -106,14 +137,36 @@ export interface Problema {
 const PALETA: Color[] = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'];
 const MAXIMO = 1000;
 
+/** El texto de un nodo: el escrito, o el de sus tramos («y = tramos(v₁; c₁; …; si no)»). */
+export function textoDeNodo(nd: NodoEditor): string {
+  if (!nd.tramos) return nd.texto;
+  const nombre = nd.texto.split('=')[0].trim() || 'y';
+  return `${nombre} = tramos(${[...nd.tramos.casos.flatMap((c) => [c.valor, c.condicion]), nd.tramos.siNo].join('; ')})`;
+}
+
+/**
+ * Lo que una app con su propio cálculo le da al editor: cómo leer una fórmula (sus fórmulas, en su
+ * idioma, con sus funciones) y cómo calcular un nodo (con complejos, o llamando a otros programas).
+ */
+export interface CalculoDeAfuera {
+  /** lee «nombre = fórmula» como `leerFormula` (misma firma) */
+  leer?: typeof leerFormula;
+  /**
+   * El valor de un nodo, con los valores de sus variables por nombre. undefined: que calcule el motor.
+   * También se usa adentro de los marcos, vuelta a vuelta.
+   */
+  calcular?: (nodo: NodoEditor, valores: Record<string, ValorCalculo>) => ValorCalculo | null | undefined;
+}
+
 /** Color de cada variable: por orden de aparición, sin repetir mientras alcance la paleta. */
-export function coloresDe(p: Programa): Record<string, Color> {
+export function coloresDe(p: Programa, leer: typeof leerFormula = leerFormula): Record<string, Color> {
   const out: Record<string, Color> = {};
   let k = 0;
+  for (const e of p.entradas ?? []) if (!(e.nombre in out)) out[e.nombre] = PALETA[k++ % PALETA.length];
   for (const nd of p.nodos) {
     let nombres: string[] = [];
     try {
-      const l = leerFormula(nd.texto);
+      const l = leer(textoDeNodo(nd));
       nombres = [...(l.nombre ? [l.nombre] : []), ...l.variables];
     } catch {
       /* una fórmula mal escrita no recibe colores */
@@ -137,12 +190,12 @@ interface Condicion {
   nodo: Nodo;
 }
 const RELACIONES = ['<=', '>=', '≤', '≥', '≠', '<>', '<', '>', '='];
-export function leerCondicion(texto: string, colores: Record<string, string> = {}, mapa?: (nombre: string, s: Nodo, lado: 'izq' | 'der') => Nodo): Condicion {
+export function leerCondicionPropia(texto: string, colores: Record<string, string> = {}, mapa?: (nombre: string, s: Nodo, lado: 'izq' | 'der') => Nodo, leer: typeof leerFormula = leerFormula): Condicion {
   for (const r of RELACIONES) {
     const i = texto.indexOf(r);
     if (i > 0) {
-      const izq = leerFormula(texto.slice(0, i), colores, mapa);
-      const der = leerFormula(texto.slice(i + r.length), colores, mapa);
+      const izq = leer(texto.slice(0, i), colores, mapa);
+      const der = leer(texto.slice(i + r.length), colores, mapa);
       const s = r === '<=' ? '≤' : r === '>=' ? '≥' : r === '<>' ? '≠' : r;
       return { izq, der, rel: s, nodo: fila(izq.derecha, rel(s), der.derecha) };
     }
@@ -155,15 +208,22 @@ export function leerCondicion(texto: string, colores: Record<string, string> = {
  * Si dos nodos se necesitan entre sí fuera de un marco (un ciclo), lanza ErrorFormula: para repetir un
  * cálculo está el marco Iterar.
  */
-export function aEscena(p: Programa, elecciones: Elecciones = {}, formato: FormatoNumero = FORMATO_AR): Resultado {
-  const colores = coloresDe(p);
+/** Lee una condición escrita: «n = 1», «abs(x − 2) < 0,001». */
+export const leerCondicion = leerCondicionPropia;
+
+export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: FormatoNumero = FORMATO_AR, afuera: CalculoDeAfuera = {}): Resultado {
+  // los nodos por tramos se leen como su texto con casos
+  const p: Programa = { ...p0, nodos: p0.nodos.map((nd) => (nd.tramos ? { ...nd, texto: textoDeNodo(nd) } : nd)) };
+  const leerFormula = afuera.leer ?? leerFormulaPropia;
+  const leerCondicion = (texto: string, colores: Record<string, string> = {}, mapa?: (nombre: string, s: Nodo, lado: 'izq' | 'der') => Nodo) => leerCondicionPropia(texto, colores, mapa, leerFormula);
+  const colores = coloresDe(p, leerFormula);
   const problemas: Problema[] = [];
   const leidos = new Map<string, LecturaFormula>();
   // los nodos Alto son condiciones, no ecuaciones: se leen aparte
   const altos = new Map<string, Condicion>();
   for (const nd of p.nodos.filter((x) => x.alto)) {
     try {
-      altos.set(nd.id, leerCondicion(nd.texto, coloresDe(p)));
+      altos.set(nd.id, leerCondicion(nd.texto, colores));
     } catch (e) {
       problemas.push({ nodo: nd.id, texto: `condición de alto: ${e instanceof Error ? e.message : 'no se entiende'}` });
     }
@@ -184,8 +244,10 @@ export function aEscena(p: Programa, elecciones: Elecciones = {}, formato: Forma
   marcos.forEach((m) => m.nodos.forEach((id) => marcoDe.set(id, m)));
   const nombreDe = (id: string) => leidos.get(id)?.nombre ?? null;
 
-  // quién da cada nombre afuera de los marcos
+  // quién da cada nombre afuera de los marcos: primero las entradas del programa (sus argumentos)
   const daNombre = new Map<string, string>();
+  const idEntrada = (nombre: string) => `entrada:${nombre}`;
+  for (const en of p.entradas ?? []) daNombre.set(en.nombre, idEntrada(en.nombre));
   for (const nd of p.nodos) {
     const nombre = nombreDe(nd.id);
     if (!nombre || marcoDe.has(nd.id)) continue;
@@ -280,6 +342,13 @@ export function aEscena(p: Programa, elecciones: Elecciones = {}, formato: Forma
     return r;
   };
   const evaluar = (id: string, valorDe: (x: string) => number) => {
+    // con el cálculo de la app, si da un número
+    const nd = afuera.calcular && p.nodos.find((x) => x.id === id);
+    if (nd && afuera.calcular) {
+      const r = afuera.calcular(nd, Object.fromEntries(leidos.get(id)!.variables.map((x) => [x, valorDe(x)])));
+      if (typeof r === 'number') return r;
+      if (r === null) return NaN;
+    }
     const c = compilar(id);
     if (!c) return NaN;
     const vals: Record<string, number> = {};
@@ -333,6 +402,18 @@ export function aEscena(p: Programa, elecciones: Elecciones = {}, formato: Forma
     });
   };
 
+  // las entradas del programa: datos con su valor de prueba, en orden
+  (p.entradas ?? []).forEach((en, k) => {
+    const id = idEntrada(en.nombre);
+    const val = en.prueba ?? NaN;
+    valores[id] = typeof val === 'number' ? val : NaN;
+    if (Array.isArray(val)) {
+      listas[en.nombre] = val;
+      generales[id] = val;
+    }
+    escena.datos.push({ id, simbolo: simbolo(en.nombre, colores[en.nombre] ?? 'k'), valor: typeof val === 'number' && Number.isNaN(val) ? '—' : val, unidad: en.unidad, ayuda: `Entrada ${k + 1} del programa${en.descripcion ? `: ${en.descripcion}` : ''}${en.prueba !== undefined ? ' (valor de prueba)' : ''}` });
+  });
+
   for (const u of orden) {
     const m = marcos.find((x) => x.id === u);
     if (!m) {
@@ -352,6 +433,16 @@ export function aEscena(p: Programa, elecciones: Elecciones = {}, formato: Forma
       const fs = l.variables.map((x) => ({ variable: x, f: fuente(nd, x) }));
       for (const { variable, f } of fs) if (!f) problemas.push({ nodo: u, texto: `«${variable}» no está conectada: escribí un dato «${variable} = …» o vinculala a mano` });
       const ev = fs.map(({ variable, f }) => ({ de: f?.de ?? `libre:${variable}`, variable, valor: valorFuente(f) }));
+      // el cálculo de la app, si lo hay (complejos, otros programas como funciones…)
+      if (afuera.calcular) {
+        const r = afuera.calcular(nd, Object.fromEntries(fs.map(({ variable, f }) => [variable, valorGeneralDe(f)])));
+        if (r !== undefined) {
+          if (typeof r === 'number') valores[u] = r;
+          else if (r !== null) generales[u] = r;
+          tarjetaDe(nd, ev, r);
+          continue;
+        }
+      }
       // el resultado se calcula con el proceso paso a paso (el mismo que se muestra)
       const pr = proceso(l.nodo, ev.map((e) => ({ simbolo: simbolo(e.variable), valor: e.valor })), elecciones, formato);
       if (pr.resultado !== null && Number.isFinite(pr.resultado)) {
@@ -538,6 +629,7 @@ export function aEscena(p: Programa, elecciones: Elecciones = {}, formato: Forma
     }
     (escena.salidas ??= []).push({ id: `salida:${sp.nombre}`, de: f.de, simbolo: simbolo(sp.nombre, colores[sp.variable]) });
   }
+  if (p.posiciones && Object.keys(p.posiciones).length) escena.posiciones = structuredClone(p.posiciones);
   return { escena, valores: { ...valores, ...finales }, problemas };
 }
 

@@ -328,3 +328,114 @@ export function separaciones(intervalos: { ini: number; fin: number; senal?: str
   gaps.push(ENTRE_CARRILES);
   return gaps;
 }
+
+// ---------------------------------------------------------------- curvas escalonadas (R3)
+
+/** Una curva de un hueco: va derecha de `desde` a `u0` a la altura w0, hace la S hasta `u1` y sigue derecha
+ * hasta `hasta` a la altura w1 (u avanza con el flujo; w es la otra coordenada). */
+export interface CurvaDeHueco {
+  senal: string;
+  desde: number;
+  u0: number;
+  u1: number;
+  hasta: number;
+  w0: number;
+  w1: number;
+}
+
+/** El ángulo con que se busca que se crucen dos curvas de un hueco. */
+export const ANGULO_DE_CRUCE_BUSCADO = 45;
+
+function lineaDeCurva(c: CurvaDeHueco): Punto[] {
+  const pts: Punto[] = [{ x: c.desde, y: c.w0 }];
+  if (c.u0 > c.desde + 0.5) pts.push({ x: c.u0, y: c.w0 });
+  if (Math.abs(c.w1 - c.w0) >= 1 && c.u1 > c.u0) pts.push(...transicion(c.u0, c.w0, c.u1, c.w1, true));
+  else pts.push({ x: c.u1, y: c.w1 });
+  if (c.hasta > c.u1 + 0.5) pts.push({ x: c.hasta, y: c.w1 });
+  return pts;
+}
+
+/** Los ángulos (0 a 90°) con que se cruzan dos poligonales. */
+function angulosDeCruce(A: Punto[], B: Punto[]): number[] {
+  const res: number[] = [];
+  let ultimo: Punto | null = null;
+  for (let k = 1; k < A.length; k++) {
+    for (let l = 1; l < B.length; l++) {
+      const [p1, p2, p3, p4] = [A[k - 1], A[k], B[l - 1], B[l]];
+      const d = (p2.x - p1.x) * (p4.y - p3.y) - (p2.y - p1.y) * (p4.x - p3.x);
+      if (Math.abs(d) < 1e-9) continue;
+      const t = ((p3.x - p1.x) * (p4.y - p3.y) - (p3.y - p1.y) * (p4.x - p3.x)) / d;
+      const s = ((p3.x - p1.x) * (p2.y - p1.y) - (p3.y - p1.y) * (p2.x - p1.x)) / d;
+      if (t < 0 || t > 1 || s < 0 || s > 1) continue;
+      const c = { x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y) };
+      // un mismo cruce puede caer justo entre dos tramos: se cuenta una vez
+      if (ultimo && Math.hypot(c.x - ultimo.x, c.y - ultimo.y) < 6) continue;
+      ultimo = c;
+      let a = Math.abs(((Math.atan2(p2.y - p1.y, p2.x - p1.x) - Math.atan2(p4.y - p3.y, p4.x - p3.x)) * 180) / Math.PI) % 180;
+      if (a > 90) a = 180 - a;
+      res.push(a);
+    }
+  }
+  return res;
+}
+
+/** Cuántos cruces hay entre las curvas (de señales distintas) y cuánto les falta, sumado, para llegar al
+ * ángulo buscado. */
+function medirCruces(curvas: CurvaDeHueco[]): { cruces: number; falta: number; peor: [number, number, number] | null } {
+  const lineas = curvas.map(lineaDeCurva);
+  let cruces = 0;
+  let falta = 0;
+  let peor: [number, number, number] | null = null;
+  for (let i = 0; i < curvas.length; i++) {
+    for (let j = i + 1; j < curvas.length; j++) {
+      if (curvas[i].senal === curvas[j].senal) continue;
+      for (const a of angulosDeCruce(lineas[i], lineas[j])) {
+        cruces++;
+        falta += Math.max(0, ANGULO_DE_CRUCE_BUSCADO - a);
+        if (a < ANGULO_DE_CRUCE_BUSCADO && (!peor || a < peor[2])) peor = [i, j, a];
+      }
+    }
+  }
+  return { cruces, falta, peor };
+}
+
+/**
+ * Escalona las curvas de un hueco que se cruzan casi paralelas. Dos S con desniveles parecidos que cambian
+ * de orden se cruzan rasantes (a pocos grados) en medio del hueco y no se lee cuál es cuál. Una de las dos
+ * termina su curva antes y la otra la empieza después: así se cruzan donde una está empinada y la otra casi
+ * derecha. Se prueba de a un décimo de la curva más corta (hasta la mitad), con cada una de las dos
+ * adelante, y se queda el corrimiento más chico que llega al ángulo buscado sin sumar cruces; si ninguno
+ * llega, el que más se le acerca. Devuelve las curvas con su nuevo u0 y u1.
+ */
+export function escalonarCurvas(curvas: CurvaDeHueco[]): CurvaDeHueco[] {
+  let res = curvas.map((c) => ({ ...c }));
+  let medida = medirCruces(res);
+  for (let vuelta = 0; medida.peor && vuelta < 2 * curvas.length; vuelta++) {
+    const [i, j] = medida.peor;
+    const largo = Math.min(res[i].u1 - res[i].u0, res[j].u1 - res[j].u0);
+    let mejor: { curvas: CurvaDeHueco[]; medida: ReturnType<typeof medirCruces> } | null = null;
+    let resuelto: { curvas: CurvaDeHueco[]; medida: ReturnType<typeof medirCruces> } | null = null;
+    for (let k = 1; k <= 5 && !resuelto; k++) {
+      const corre = (largo * k) / 10;
+      for (const [antes, despues] of [[i, j], [j, i]]) {
+        const cand = res.map((c) => ({ ...c }));
+        cand[antes].u1 -= corre;
+        cand[despues].u0 += corre;
+        const m = medirCruces(cand);
+        if (m.cruces > medida.cruces || m.falta >= medida.falta - 1e-9) continue;
+        if (!mejor || m.falta < mejor.medida.falta - 1e-9) mejor = { curvas: cand, medida: m };
+        if (parResuelto(cand, i, j) && (!resuelto || m.falta < resuelto.medida.falta - 1e-9)) resuelto = { curvas: cand, medida: m };
+      }
+    }
+    const elegido = resuelto ?? mejor;
+    if (!elegido) break;
+    res = elegido.curvas;
+    medida = elegido.medida;
+  }
+  return res;
+}
+
+/** Si dos curvas ya no se cruzan, o se cruzan con el ángulo buscado. */
+function parResuelto(curvas: CurvaDeHueco[], i: number, j: number): boolean {
+  return angulosDeCruce(lineaDeCurva(curvas[i]), lineaDeCurva(curvas[j])).every((a) => a >= ANGULO_DE_CRUCE_BUSCADO);
+}

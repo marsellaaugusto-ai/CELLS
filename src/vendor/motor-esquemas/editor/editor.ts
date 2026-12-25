@@ -8,14 +8,16 @@ import { abrirMenu, type SeccionMenu } from '../menu/menu';
 import { crearEscena, type Escena, type OpcionesEscena } from '../tarjeta/escena';
 import { formatoDe } from '../tarjeta/tarjeta';
 import { dibujar as dibujarNotacion } from '../notacion/render';
-import { ErrorFormula, leerFormula, simbolo } from './formula';
-import { aEscena, leerCondicion, nuevoId, type MarcoEditor, type NodoEditor, type Programa, type Problema } from './programa';
+import { ErrorFormula, leerFormula as leerFormulaPropia, simbolo } from './formula';
+import { aEscena, leerCondicion, nuevoId, textoDeNodo, type CalculoDeAfuera, type MarcoEditor, type NodoEditor, type Programa, type Problema } from './programa';
 
 export interface OpcionesEditor extends Omit<OpcionesEscena, 'edicion'> {
   /** se llama con cada cambio (para guardar el programa) */
   alCambiar?: (p: Programa) => void;
   /** el título del esquema: lo usan el PDF, la revisión y los lectores de pantalla; se conserva al editar */
   titulo?: string;
+  /** para una app con su propio cálculo: cómo leer sus fórmulas y cómo calcular cada nodo */
+  calculoPropio?: CalculoDeAfuera;
 }
 
 export interface Editor {
@@ -41,7 +43,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, clase = '', ...hijos:
 }
 
 export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): Editor {
-  const { alCambiar, titulo, ...resto } = opciones;
+  const { alCambiar, titulo, calculoPropio, ...resto } = opciones;
+  // las fórmulas se leen con el lector de la app, si tiene uno
+  const leerFormula = calculoPropio?.leer ?? leerFormulaPropia;
   let config: Configuracion = normalizarConfig(resto).config;
   let programa: Programa = structuredClone(inicial);
   const historia: string[] = [JSON.stringify(programa)];
@@ -84,7 +88,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
   // ---------------------------------------------------------------- cambios con historia
   function cambiar(nuevo: Programa): string | null {
     try {
-      aEscena(nuevo, config.notaciones, formatoDe(config.notaciones));
+      aEscena(nuevo, config.notaciones, formatoDe(config.notaciones), calculoPropio);
     } catch (e) {
       const m = e instanceof ErrorFormula ? e.message : 'no se pudo aplicar el cambio';
       mensaje.textContent = `No se hizo el cambio: ${m}.`;
@@ -141,7 +145,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
   // ---------------------------------------------------------------- menús de cada nodo y del fondo
   const nombreDe = (n: NodoEditor) => {
     try {
-      return leerFormula(n.texto).nombre;
+      return leerFormula(textoDeNodo(n)).nombre;
     } catch {
       return null;
     }
@@ -151,7 +155,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
     if (!n) return [];
     let l: ReturnType<typeof leerFormula> | null = null;
     try {
-      l = leerFormula(n.texto);
+      l = leerFormula(textoDeNodo(n));
     } catch {
       /* se puede corregir desde el campo */
     }
@@ -201,7 +205,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
             { tipo: 'accion', etiqueta: 'Meter en un marco Iterar nuevo', accion: () => conMarcos((ms) => [...ms, { id: nuevoId(), nodos: [id], tolerancia: 1e-9, maximo: 100 }]) },
             { tipo: 'accion', etiqueta: 'Meter en un marco Para cada nuevo', accion: () => {
               // la lista: el primer dato que es una lista
-              const lista = programa.nodos.map((x) => { try { const y = leerFormula(x.texto); return y.lista ? y.nombre : null; } catch { return null; } }).find((x) => !!x) ?? undefined;
+              const lista = programa.nodos.map((x) => { try { const y = leerFormula(textoDeNodo(x)); return y.lista ? y.nombre : null; } catch { return null; } }).find((x) => !!x) ?? undefined;
               conMarcos((ms) => [...ms, { id: nuevoId(), tipo: 'paraCada', nodos: [id], lista, elemento: 'x', resultado: id }]);
             } },
             ...marcos.map((m) => ({ tipo: 'accion' as const, etiqueta: m.titulo ? `Meter en el marco «${m.titulo}»` : `Meter en el marco de ${m.nodos.map((x) => nombreDe(programa.nodos.find((n) => n.id === x)!) ?? '?').join(', ')}`, accion: () => conMarcos((ms) => ms.map((x) => (x.id === m.id ? { ...x, nodos: [...x.nodos, id] } : x))) })),
@@ -210,7 +214,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
       if (suyo && suyo.tipo !== 'paraCada') items.push({ tipo: 'casilla', etiqueta: 'Es una condición de alto (n = 1, abs(x − 2) < 0,001)', valor: !!n.alto, alCambiar: (z) => {
         if (z) {
           try {
-            leerCondicion(n.texto);
+            leerCondicion(n.texto, {}, undefined, calculoPropio?.leer);
           } catch (e) {
             mensaje.textContent = `No es una condición: ${e instanceof Error ? e.message : 'no se entiende'}.`;
             return;
@@ -242,7 +246,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
       { tipo: 'texto', etiqueta: 'Hasta que', valor: m.condicion ?? '', ayuda: 'n = 1   ·   abs(x − 2) < 0,001', alCambiar: (t) => {
         if (t.trim()) {
           try {
-            leerCondicion(t);
+            leerCondicion(t, {}, undefined, calculoPropio?.leer);
           } catch (e) {
             mensaje.textContent = `No se cambió la condición: ${e instanceof Error ? e.message : 'no se entiende'}.`;
             return;
@@ -303,7 +307,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
     if (!destino || !origen || desde === haciaTarjeta) return;
     let vars: string[] = [];
     try {
-      vars = leerFormula(destino.texto).variables;
+      vars = leerFormula(textoDeNodo(destino)).variables;
     } catch {
       return;
     }
@@ -380,11 +384,21 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
 
   // ---------------------------------------------------------------- dibujo
   function dibujar() {
-    const r = aEscena(programa, config.notaciones, formatoDe(config.notaciones));
+    const r = aEscena(programa, config.notaciones, formatoDe(config.notaciones), calculoPropio);
     escena = crearEscena(r.escena, {
       ...config,
       edicion: { menuNodo, menuFondo, menuMarco },
       alCambiarConfig: (c) => (config = c),
+      // con `mover`, los nodos se mueven a mano y sus posiciones se guardan con el programa
+      mover: resto.mover,
+      alMover: (pos) => {
+        programa = { ...programa, posiciones: pos };
+        historia.splice(posicion + 1);
+        historia.push(JSON.stringify(programa));
+        posicion = historia.length - 1;
+        bDes.disabled = false;
+        alCambiar?.(programa);
+      },
     });
     // cada cambio arma el esquema de nuevo: conserva su título
     if (titulo) escena.raiz.dataset.titulo = titulo;

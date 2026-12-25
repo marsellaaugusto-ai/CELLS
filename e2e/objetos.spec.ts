@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { cell, newBook, openApp, rail, type } from './helpers';
 
 // Objects in the equation diagram: a range read whole is a vector or matrix pill with its
-// dimension, a VERDADERO/FALSO formula says if it holds, and formulas in a loop are drawn too.
+// dimension, a VERDADERO/FALSO formula says if it holds, and formulas in a loop get a wire back.
 
-test('un rango entero es un vector o una matriz, un control verifica y un bucle se dibuja', async ({ page }) => {
+test('un rango entero es un vector o una matriz, un control verifica y un bucle da la vuelta', async ({ page }) => {
   const problems = await openApp(page);
   await newBook(page);
   for (let i = 1; i <= 10; i++) await type(page, `A${i}`, String(i));
@@ -28,8 +28,10 @@ test('un rango entero es un vector o una matriz, un control verifica y un bucle 
   await expect(matrix).toContainText('C1:D6');
   await expect(matrix).toContainText('6×2');
   await expect(diagram.locator('.tj[data-n$="!F2"]')).toContainText('verifica');
-  // F4 and F5 read each other: both are drawn, the loop closed by its name (no wire back).
+  // F4 and F5 read each other: both are drawn, and the loop closes with a dotted wire back.
   await expect(diagram.locator('.tj[data-n$="!F4"]')).toBeVisible();
-  await expect(diagram.locator('.tj[data-n$="!F5"]')).toContainText('F4');
+  await expect(diagram.locator('.tj[data-n$="!F5"]')).toBeVisible();
+  await expect(diagram).toHaveAttribute('data-ciclo', 'si');
+  await expect(diagram.getByText('↻ iterativo').first()).toBeVisible();
   expect(problems).toEqual([]);
 });

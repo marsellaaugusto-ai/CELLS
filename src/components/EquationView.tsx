@@ -13,6 +13,8 @@ import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
 import { setLive, exportPicture } from '../equations/exportDiagrams';
 import { lookOf, mountMotor, type MotorMounted } from '../equations/motorMount';
+import { diagramCells } from '../equations/motor';
+import { calledProgram } from '../equations/programGroups';
 import { mountMatrix } from '../equations/matrixMount';
 import { MatrixStrip, useMatrixView } from './MatrixStrip';
 import { useTexStyle } from './NotationSwitch';
@@ -114,6 +116,8 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
   const [rangeVersion, setRangeVersion] = useState(0);
   const [resetVersion, setResetVersion] = useState(0);
   const [form, setForm] = useState<{ kind: ValueFormKind; id: string; x: number; y: number } | null>(null);
+  // The cards whose program is open inside the diagram (by the engine's ids).
+  const [opened, setOpened] = useState<string[]>([]);
   const mounted = useRef<(MotorMounted & { shape: string }) | null>(null);
   const touched = useRef(false);
   const model = useMemo(() => (dag ? motorModel(dag) : null), [dag]);
@@ -229,7 +233,12 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
       setLive(null);
       return;
     }
+    const read = diagramCells(wb, evaluation.values, dag, { style });
     const shape = JSON.stringify([
+      // the formulas as drawn: one with its function in a cell changes with that cell's text
+      read.celdas.map((c) => c.formula),
+      // an open program is drawn with the run of its cell's arguments
+      opened.length ? [opened, read.celdas.map((c) => c.valor), wb.programs] : null,
       Object.values(dag.formulaCell).map((c) => `${c.sheetId}!${c.key}=${wb.sheets.find((s) => s.id === c.sheetId)?.cells[c.key]?.raw ?? ''}`),
       Object.values(dag.paramCell).map((c) => `${c.sheetId}!${c.key}`),
       lookKey, moving, rangeVersion, resetVersion, style, theme, findings?.length ?? 0,
@@ -255,6 +264,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
       move: moving,
       positions: stored && Object.keys(stored.pos).length ? stored.pos : undefined,
       folded: stored?.folded,
+      opened,
       onMoved: (pos) => {
         saveLayout(layoutKey, { pos: Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { x: Math.round(p.x), y: Math.round(p.y) }])), folded: m.escena.plegadas });
         setLayoutVersion((v) => v + 1);
@@ -265,7 +275,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
         // On a tablet, touching a number opens the number keyboard to type a value.
         if (!touched.current) return;
         const id = m.cells.ids[name];
-        const r = id ? box.querySelector(`.dato[data-out="${CSS.escape(id)}"]`)?.getBoundingClientRect() : null;
+        const r = id ? box.querySelector(`.dato[data-n="${CSS.escape(id)}"]`)?.getBoundingClientRect() : null;
         if (r) setForm({ kind: 'valor', id: name, x: r.left, y: r.bottom + 6 });
       },
       onSelect: (c) => calls.current.onSelect(c),
@@ -301,7 +311,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dag, lookKey, moving, rangeVersion, resetVersion, style, theme, findings]);
+  }, [dag, lookKey, moving, rangeVersion, resetVersion, style, theme, findings, opened]);
   // Gone from the page: the scene goes too.
   useEffect(
     () => () => {
@@ -327,7 +337,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
     const nameOf = (id: string | undefined) => (id ? mounted.current?.cells.names[id] : undefined);
     /** Cells' menu for the card or pill under the target; false when it is neither. */
     const openMenuAt = (e: Event, target: Element, x: number, y: number) => {
-      const num = nameOf((target.closest?.('.dato') as HTMLElement | null)?.dataset.out);
+      const num = nameOf((target.closest?.('.dato') as HTMLElement | null)?.dataset.n);
       const card = nameOf((target.closest?.('.tj') as HTMLElement | null)?.dataset.n);
       const pick = num && dag.paramCell[num] && !dag.formulaCell[num] ? { kind: 'chip' as const, name: num } : card && dag.formulaCell[card] ? { kind: 'card' as const, name: card } : null;
       if (!pick) return false;
@@ -486,6 +496,9 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
             if (!f) return null;
             const sym = texToPlain(f.symbol);
             const curveKey = keyOf('card', f.name, 'curva');
+            const cells = mounted.current?.cells;
+            const id = cells?.ids[f.name] ?? '';
+            const program = calledProgram(wb, cells?.celdas.find((c) => `${c.hoja}!${c.clave}` === id)?.formula);
             return (
               <>
                 <div className="ctx-title">{sym} · {cellText(dag.formulaCell[f.name])}</div>
@@ -496,6 +509,11 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
                 )}
                 {Object.keys(params).length > 0 && (
                   <button type="button" onClick={() => open({ param, out: f.name, from: '', to: '' })}>Ampliar en el gráfico grande</button>
+                )}
+                {program && (
+                  <button type="button" onClick={() => setOpened((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))}>
+                    {opened.includes(id) ? `Cerrar ${program}` : `Ver ${program} por dentro`}
+                  </button>
                 )}
                 <button type="button" onClick={() => dag.formulaCell[f.name] && onSelect(dag.formulaCell[f.name])}>Ir a la celda {cellText(dag.formulaCell[f.name])}</button>
                 <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'pdf').catch((e) => notify((e as Error).message))}>Exportar esta ecuación como PDF</button>

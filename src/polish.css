@@ -249,4 +249,6 @@
 
 /* v4.37: the program drawn by motor-esquemas in R4 («Ver en R4»), in place of the canvas. */
 .pg-canvas-r4 { padding: 0; }
+/* the scene fills the canvas, so its background has no edge below a short program */
+.pg-canvas-r4 .pg-scene { display: grid; min-height: 100%; }
 .pg-canvas-r4 .pg-scene > .esc { min-height: 100%; border-radius: 0; overflow: visible; width: max-content; min-width: 100%; }

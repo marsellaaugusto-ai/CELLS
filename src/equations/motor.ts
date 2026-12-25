@@ -4,6 +4,7 @@ import { parseKey, toKey } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { hasUnits, inferUnits } from '../units/infer';
+import { ANALYTIC_NAMES, cellsInText, engineCalls } from './analyticCalls';
 import type { Finding } from './audit';
 import type { Dag, DagCell } from './dag';
 import { cellVarId, colVarId, headerFor, symbolFromHeader } from './names';
@@ -109,12 +110,20 @@ export function diagramCells(wb: Workbook, computed: Record<string, Record<strin
     } catch {
       continue; // unreadable: shown as its value
     }
+    // «Como en la planilla» writes the calls as the cell does; else they go in the engine's order.
+    if (opts.style !== 'planilla')
+      tree = engineCalls(tree, (r) => {
+        const s = r.sheet ? byName.get(r.sheet) : byId.get(c.sheetId);
+        const v = s && computed[s.id]?.[r.key];
+        return s && typeof v === 'string' && !s.cells[r.key]?.raw.startsWith('=') ? v : null;
+      });
     cell.formula = tree;
     for (const n of walk(tree)) {
       const sheetId = 'sheet' in n && n.sheet ? byName.get(n.sheet)?.id : c.sheetId;
       if (!sheetId) continue;
       if (n.t === 'ref') add({ sheetId, key: n.key });
       // a range: its first cell gives its name; small ones are written cell by cell
+      if (n.t === 'str') cellsInText(n.v).forEach((key) => byId.get(sheetId)?.cells[key] && add({ sheetId, key }));
       if (n.t === 'range') cellsIn(n.from, n.to).slice(0, 4).forEach((key) => add({ sheetId, key }));
     }
   }
@@ -131,8 +140,6 @@ export function diagramCells(wb: Workbook, computed: Record<string, Record<strin
     }
   }
 
-  breakCycles(cells, byName);
-
   const ids: Record<string, string> = {}, names: Record<string, string> = {};
   for (const [name, c] of [...Object.entries(dag.formulaCell), ...Object.entries(dag.paramCell)]) {
     ids[name] = sceneId(c);
@@ -142,7 +149,10 @@ export function diagramCells(wb: Workbook, computed: Record<string, Record<strin
     celdas: [...cells.values()],
     hojas: Object.fromEntries([...byName].map(([name, s]) => [name, s.id])),
     separador: ';',
-    ...(opts.style === 'planilla' ? { nombres: AS_IN_SHEET } : {}),
+    // The book's programs keep their name as it is written, COLLATZ (the engine writes others in lower case).
+    nombres: { ...(opts.style === 'planilla' ? AS_IN_SHEET : ANALYTIC_NAMES), ...Object.fromEntries((wb.programs ?? []).map((p) => [p.name.toUpperCase(), p.name])) },
+    // DERIVADA, INTEGRAR…: the function typed as text gets its own card, f(x) = …
+    funcionesAparte: true,
     // A range read whole goes with its numbers (bars or a heat map when big).
     valoresRango: (hoja, desde, hasta) => {
       const vals = computed[hoja] ?? {};
@@ -163,39 +173,4 @@ export function diagramCells(wb: Workbook, computed: Record<string, Record<strin
     ids,
     names,
   };
-}
-
-/**
- * Formulas that read each other (an iterative calculation: F4 reads F5, F5 reads F4) make a loop the
- * engine can't lay out. The reference that closes each loop is written by its name, without a wire:
- * its symbol still shows in the equation.
- */
-export function breakCycles(cells: Map<string, CeldaCells>, byName: Map<string, { id: string }>) {
-  const keyOf = (from: CeldaCells, r: { sheet?: string; key: string }) => `${(r.sheet && byName.get(r.sheet)?.id) || from.hoja}!${r.key}`;
-  const state = new Map<string, 'open' | 'done'>();
-  const visit = (k: string) => {
-    const c = cells.get(k);
-    state.set(k, 'open');
-    const cut = (n: CeldaCells['formula']): CeldaCells['formula'] => {
-      if (!n || !c) return n;
-      if (n.t === 'ref') {
-        const to = keyOf(c, n);
-        if (!cells.get(to)?.formula) return n;
-        if (state.get(to) === 'open') {
-          // its name as typed, or its address written upright (F4, not F with subscript 4)
-          const sym = cells.get(to)!.simbolo;
-          return sym ? { t: 'name', name: sym } : { t: 'ext', text: n.key };
-        }
-        if (!state.has(to)) visit(to);
-        return n;
-      }
-      if (n.t === 'fn') return { ...n, args: n.args.map((x) => cut(x)!) };
-      if (n.t === 'op') return { ...n, a: cut(n.a)!, b: cut(n.b)! };
-      if (n.t === 'neg' || n.t === 'pct' || n.t === 'par') return { ...n, a: cut(n.a)! };
-      return n;
-    };
-    if (c?.formula) c.formula = cut(c.formula);
-    state.set(k, 'done');
-  };
-  for (const k of cells.keys()) if (!state.has(k)) visit(k);
 }

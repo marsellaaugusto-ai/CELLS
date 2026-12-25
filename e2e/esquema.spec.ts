@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { cell, openApp, openExample, rail } from './helpers';
+import { cell, openApp, openExample, rail, type } from './helpers';
 
 // The equation diagram drawn by motor-esquemas: cards and data pills, dragging a number (written
 // in its cell when let go), Cells' menu on a card and exporting.
@@ -20,8 +20,8 @@ test('el esquema dibuja INTEGRAR, recalcula al arrastrar un dato, lo escribe en 
   // number is written in its cell when it is let go.
   const value = integral.locator('.res');
   const before = await value.textContent();
-  const id = await eq.locator('.dato[role="slider"][aria-valuenow="2"]').getAttribute('data-out');
-  const pill = eq.locator(`.dato[data-out="${id}"]`);
+  const id = await eq.locator('.dato[role="slider"][aria-valuenow="2"]').getAttribute('data-n');
+  const pill = eq.locator(`.dato[data-n="${id}"]`);
   const box = (await pill.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -57,4 +57,32 @@ test('con el zoom del esquema achicado, el esquema se ve aunque al abrirlo la ce
   const box = page.locator('.dag-zoom');
   await expect(page.locator('.equation-dag .tj').first()).toBeVisible();
   await expect.poll(async () => (await box.boundingBox())?.height ?? 0).toBeGreaterThan(40);
+});
+
+test('una integral se lee como en el libro, con su función en una tarjeta; un programa se abre por dentro', async ({ page }) => {
+  const problems = await openApp(page);
+  await openExample(page, 'DERIVAR, DERIVADA, INTEGRAR y EVALUAR');
+  await cell(page, 'B11').click();
+  await rail(page, 'Ecuación');
+  const diagram = page.getByRole('region', { name: 'Ecuación' }).locator('.esc');
+  // ∫ f(x) dx, not a function's name; and f(x) = … in a card of its own
+  await expect(diagram.locator('.tj[data-n$="!B11"]')).not.toContainText(/integrate|integrar/i);
+  await expect(diagram.locator('.tj[data-n^="funcion:"]')).toBeVisible();
+
+  // the program of a cell that calls it, run with that cell's number
+  await rail(page, 'Programas');
+  await page.locator('.pg-template', { hasText: 'Collatz' }).first().click();
+  await page.locator('nav.right-rail button.rail-btn', { hasText: 'Programas' }).click();
+  await type(page, 'E30', '27');
+  await type(page, 'E31', '=COLLATZ(E30;"pasos")');
+  await cell(page, 'E31').click();
+  const card = diagram.locator('.tj[data-n$="!E31"]');
+  await expect(card).toContainText('111');
+  await card.locator('.tit').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Ver COLLATZ por dentro' }).click();
+  await expect(diagram.locator('.mrc').first()).toContainText('111');
+  await card.locator('.tit').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Cerrar COLLATZ' }).click();
+  await expect(diagram.locator('.mrc')).toHaveCount(0);
+  expect(problems).toEqual([]);
 });

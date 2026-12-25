@@ -38,6 +38,9 @@
 /* hueco extra entre capas con cruces (ver «zonas cargadas» en src/tarjeta/reglas-cables.ts) */
 .esc.mh :is(.esc-lienzo, .mrc-lienzo) > .esc-capa { margin-left: calc(var(--hueco, 0px) * var(--dens)); }
 .esc.mv :is(.esc-lienzo, .mrc-lienzo) > .esc-capa { margin-top: calc(var(--hueco, 0px) * var(--dens)); }
+/* el ensanche de un hueco es de esa capa: ni un marco ni un esquema de adentro (un grupo abierto)
+   heredan el de la capa de afuera donde están (si no, sus capas de adentro se corrían lo mismo) */
+.mrc, .esc { --hueco: 0px; }
 .esc.mv .esc-capa { display: flex; flex-direction: row; gap: calc(22px * var(--dens)); align-items: flex-start; justify-content: center; }
 .esc.mv .esc-capa:first-child { gap: 12px; flex-wrap: wrap; max-width: 960px; }
 .esc-paso { display: block; flex: none; align-self: stretch; pointer-events: none; }
@@ -260,6 +263,9 @@
 .esc-cables path.tramo-borde { stroke-width: 2; }
 /* la vuelta: rayada en R2 (con chaflanes, como sus cables), punteada y redonda en R3, rayas redondeadas en R4 */
 .esc-cables path.vuelta { stroke-width: 1.25; stroke-dasharray: 5 4; }
+/* un ciclo de la hoja (cálculo iterativo): el lienzo deja lugar abajo (o a la derecha) para su cable */
+.esc-cables text.rotulo-vuelta { font: 600 11px/1 var(--fuente-texto, system-ui, sans-serif); letter-spacing: 0.02em; }
+.esc[data-ciclo='si'] .esc-lienzo { padding-bottom: 44px; padding-right: 96px; }
 .esc-cables path.vuelta-punta { stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .esc-cables rect.mrc-fondo { fill: color-mix(in srgb, var(--tinta) 3%, transparent); stroke: none; }
 .r2 .esc-cables rect.mrc-fondo { fill: none; }
@@ -392,7 +398,6 @@
 .mrc-reg.salida { border-style: solid; }
 .r3 .mrc-reg.propio { box-shadow: inset 0 0 0 1px var(--borde); }
 /* una condición de alto: con su marca en el título, a tono con cada piel */
-.tj.alto .tit-texto::before { content: 'alto · '; font-weight: 700; color: var(--tenue); }
 .tj.alto { outline: 1.5px dashed color-mix(in srgb, var(--tinta) 45%, transparent); outline-offset: 3px; }
 .r2 .tj.alto { outline-offset: 5px; }
 /* complejos: la i en itálica, con la letra de las ecuaciones */
@@ -408,7 +413,10 @@
 .esc-chispa { display: inline-block; width: 44px; height: 16px; vertical-align: middle; flex: none; }
 /* posiciones dadas por la app: cada nodo donde dice */
 .esc-lienzo.libre { position: relative; display: block; }
-.esc-lienzo.libre > * { position: absolute; }
+.esc-lienzo.libre > * { position: absolute; width: max-content; }
+/* lo de adentro de un marco no se encoge: cada pieza mide su contenido (si no, con posiciones dadas, el
+   marco toma el ancho del lienzo y las ecuaciones se salen de sus cajas) */
+.mrc-lienzo > .esc-capa, .mrc-lienzo > .esc-capa > * { flex-shrink: 0; }
 .esc.con-mover .tit, .esc.con-mover .mrc-tit { cursor: move; }
 /* tarjeta de bloque (Zona, Hoja, Libro): un resumen en vez de la ecuación y varias salidas */
 .tj.bloque .bloque-resumen { font: 13px/1.45 var(--fuente-texto); color: var(--tinta); text-align: left; max-width: 34ch; white-space: normal; }
@@ -442,3 +450,10 @@
 .res.con-que-hacer { flex-wrap: wrap; }
 .que-hacer { flex-basis: 100%; font: italic 12px var(--fuente-texto); color: var(--tinta); white-space: normal; max-width: 36ch; }
 .que-hacer::before { content: '→ '; color: var(--mal, currentColor); font-style: normal; }
+
+/* un trazo por color (para imprimir en blanco y negro): el color 0 lleno, y los demás con su patrón */
+.esc.trazos-por-color .esc-cables path[data-trazo='1']:not(.vuelta) { stroke-dasharray: 8 4; }
+.esc.trazos-por-color .esc-cables path[data-trazo='2']:not(.vuelta) { stroke-dasharray: 0.1 4.5; stroke-linecap: round; }
+.esc.trazos-por-color .esc-cables path[data-trazo='3']:not(.vuelta) { stroke-dasharray: 9 3.5 0.1 3.5; stroke-linecap: round; }
+.esc.trazos-por-color .esc-cables path[data-trazo='4']:not(.vuelta) { stroke-dasharray: 16 5; }
+.esc.trazos-por-color .esc-cables path[data-trazo='5']:not(.vuelta) { stroke-dasharray: 9 3.5 0.1 3.5 0.1 3.5; stroke-linecap: round; }

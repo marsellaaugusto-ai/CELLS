@@ -42,6 +42,11 @@ export interface Configuracion {
    * vale para R2 (con chaflanes).
    */
   trazo: TrazoCurvo;
+  /**
+   * Un trazo por color, para imprimir en blanco y negro: cada color de la paleta lleva su trazo en los
+   * cables (lleno, guiones, puntos, guion y punto, guiones largos, guion y dos puntos)
+   */
+  trazosPorColor: boolean;
   /** códigos de ecuación (EC‑01) en la franja del título */
   codigos: boolean;
   unidades: boolean;
@@ -86,6 +91,7 @@ export const CONFIG_POR_DEFECTO: Configuracion = {
   colores: PALETAS.viva.map(([c]) => c),
   cables: 'piel',
   trazo: 'piel',
+  trazosPorColor: false,
   codigos: true,
   unidades: true,
   verifica: true,
@@ -179,6 +185,7 @@ export function normalizarConfig(entrada: unknown): { config: Configuracion; avi
     colores,
     cables: uno(x.cables, ['piel', 'curvos', 'rectos'], d.cables),
     trazo: uno(x.trazo, ['piel', 'libre', 'suave', 'carril', 'diagonal', 'recto'], d.trazo),
+    trazosPorColor: si(x.trazosPorColor, d.trazosPorColor),
     codigos: si(x.codigos, d.codigos),
     unidades: si(x.unidades, d.unidades),
     verifica: si(x.verifica, d.verifica),
@@ -215,6 +222,7 @@ export function aplicarConfig(raiz: HTMLElement, c: Configuracion): void {
   raiz.classList.remove('r2', 'r3', 'r4');
   raiz.classList.add('esc', c.piel);
   raiz.classList.toggle('sin-codigos', !c.codigos);
+  raiz.classList.toggle('trazos-por-color', c.trazosPorColor);
   raiz.classList.toggle('sin-unidades', !c.unidades);
   raiz.classList.toggle('sin-verifica', !c.verifica);
   if (c.tema === 'sistema') delete raiz.dataset.tema;

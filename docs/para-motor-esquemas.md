@@ -192,28 +192,10 @@ Cells dejó la copia vieja del motor. `src/vendor/motor-esquemas` es ahora el `s
   - El número de vuelta k es `vueltaActual`. El elemento y la posición son `elementoDe` y `posicionDe`. Un marco dentro de otro va en sus `tarjetas`.
   - Las salidas del programa son `DatosEscena.salidas`. Las posiciones del lienzo de Cells van en `posiciones`, y `mover`/`alMover` guarda en el programa lo que se mueve en R4.
 
-### Problemas encontrados (para arreglar en el motor)
+### Problemas encontrados
 
-1. **Un ciclo rompe la escena.** Dos fórmulas que se leen entre sí (cálculo iterativo de una hoja: F4 lee F5 y F5 lee F4) hacen que `crearEscena` tire `Hay un ciclo en el esquema que pasa por …` (`tarjeta/capas.ts`).
-   - Cells, por ahora, escribe la referencia que cierra el ciclo por su nombre, sin cable (`breakCycles` en `equations/motor.ts`).
-   - El motor viejo dibujaba un cable de vuelta («↻ iterativo»). Propuesta: que `escenaDesdeCells` o el acomodo corten el ciclo solos y dibujen ese cable punteado con su rótulo.
-2. **La escena no termina de dibujarse si nadie pide `listo`.** Sin leer `escena.listo` (ni un cambio de tamaño), el lienzo con `posiciones` queda con ancho 0 y centrado, y los nodos quedan corridos. Cells hace `void escena.listo` después de montar. Propuesta: que la escena se dibuje sola cuando entra a la página.
-3. **Posiciones dadas y marcos que crecen.** Con `posiciones`, un marco se arma con sus tarjetas R4, que son más grandes que los nodos del lienzo de Cells, y crece más que su `ancho`. Los nodos que están a su derecha (las salidas de COLLATZ) quedan encima de su borde. Captura: `programa-iterar-alto-salidas.png`. Propuesta: correr a la derecha (y abajo) lo que un marco tapa al crecer, o avisar el tamaño final para que la app acomode.
-4. **Ecuación más ancha que su caja.** En R4, «condición = residuo(nₖ; b) = 0» y el «si condición» de Por tramos se salen del recuadro blanco de la ecuación y se pisan con los rótulos de los puertos (misma captura). Pasa con nombres de varias letras escritos rectos.
-5. **Registro de resultados de Para cada.** Queda en el borde izquierdo del marco, y el cable que le llega desde la derecha cruza por debajo de las tarjetas. Captura: `programa-para-cada.png`. Propuesta: ponerlo en el borde derecho, junto a la salida.
-6. **Píldoras de datos y tarjetas usan atributos distintos.** Un dato lleva su id en `data-out` y una tarjeta en `data-n`. Para el menú de la app y las pruebas convendría que todos los nodos tengan `data-n`.
-7. **Sumatoria de un rango grande.** `SUMA(A1:A10)` se escribe ∑ con `A1:A10` abajo y otra vez como término. Alcanza con una de las dos.
-8. **Funciones de cálculo.** `DERIVADA`, `DERIVAR` e `INTEGRAR` no tienen notación propia: se escriben como funciones con su nombre. El esquema viejo de Cells abría la función escrita en el texto (f(x) = …) como una tarjeta más, con su ∫ o su d/dx. Propuesta: que el adaptador reconozca estas tres y las escriba como en el libro.
-9. **Guiones por color (blanco y negro).** El motor viejo aceptaba un trazo distinto por color de cable, para imprimir en blanco y negro. Cells sacó esa opción («Un tipo de línea por color») hasta que el motor la tenga. Propuesta: una configuración `trazosPorColor`.
-
-### Lo que Cells dejó de tener con el cambio
-
-- La tarjeta desplegada de la función de DERIVADA o INTEGRAR (punto 8).
-- El cable de vuelta de un cálculo iterativo (punto 1).
-- Los gráficos de barras de un rango dentro de una tarjeta: el motor ya muestra el rango como vector o matriz, con barras o mapa de calor.
-- La disposición propia de cada tarjeta («Pasar esta tarjeta a vertical»): ahora la da el panel «Personalizar».
-- Un tipo de línea por color, para imprimir en blanco y negro (punto 9).
-- Arrastrar el fondo del esquema para recorrerlo y el doble clic para acercar: se recorre con las barras del panel y se acerca con Ctrl + rueda o los botones.
+Los 9 (ciclos, dibujarse sola, marcos que crecen, ecuaciones anchas, resultados de Para cada, `data-n`,
+sumatorias, funciones de cálculo y trazo por color) están resueltos en el main `6f1ec92`. Ver la sección que sigue.
 
 ### El editor de nodos del motor (`crearEditor`) frente al de Cells
 
@@ -229,3 +211,55 @@ Cells no reemplazó su editor de Programas. Lo que le falta al editor del motor 
 8. **Plantillas** (programas de ejemplo para empezar).
 
 Con 1, 2 y 4 se podría probar `crearEditor` detrás de una opción y traducir con `programaAJSON` / `programaDesdeJSON`.
+
+Los puntos 1 a 5 están en el main `6f1ec92`. Ver «El editor de nodos con el cálculo de Cells», más abajo.
+
+## Cells con el main `6f1ec92`, v4.39
+
+`src/vendor/motor-esquemas` es el `src/` del main `6f1ec92` (sin las pruebas), sin tocar. Capturas,
+con la app al 80 % y al 90 %, en [capturas/motor-nuevo-2](capturas/motor-nuevo-2).
+
+### Qué sacó y qué usa ahora Cells
+
+- **Ciclos:** se fue `breakCycles`. Las celdas en ciclo van tal cual, y el motor dibuja la vuelta con «↻ iterativo».
+- **Dibujarse sola:** se fueron las esperas de `listo` al montar. Quedan la de exportar y la que ubica los gráficos chicos.
+- **Datos:** se buscan por `data-n`.
+- **Posiciones:** solo se guardan las que se mueven a mano (`alMover`). `alAcomodar` no hizo falta.
+- **DERIVADA, DERIVAR, INTEGRAR y EVALUAR:** con `funcionesAparte`, la función va en su tarjeta f(x) = …, también cuando está escrita en otra celda. Cells traduce las llamadas al orden del motor (`src/equations/analyticCalls.ts`, ver el punto 1).
+- **Programa llamado desde una celda** (`=COLLATZ(A1)`): «Ver COLLATZ por dentro», en el menú de su tarjeta, lo abre con la corrida de esa celda (faceta `grupo` y `abiertos`; `src/equations/programGroups.ts`).
+- **Un trazo por color:** se elige en «Personalizar» y se guarda en el libro con el resto.
+- **Disposición del núcleo en Python:** no se usa. Cells no tiene nada que corra en un servidor; exporta desde el navegador.
+
+### Para arreglar o agregar en el motor
+
+1. **Los argumentos de las funciones de cálculo no son los de Cells** (`adaptadores/cells.ts`, `nodoDesdeCells`).
+   - `parseFormula` da los nombres en inglés (`NDERIV`, `DERIVATIVE`, `INTEGRATE`, `EVALEXPR`), que no están en `EN_CASTELLANO`: sin traducir, se lee «integrate(f; a; x₀)».
+   - El orden es otro: en Cells la variable va al final y es opcional.
+
+   | En Cells | En el motor |
+   | --- | --- |
+   | `DERIVAR(f; x₀; [orden]; [variable])`, la derivada en un punto | `DERIVADA(f; x; x₀)` |
+   | `DERIVADA(f; [orden]; [variable])`, la derivada escrita | `DERIVAR(f; x)` |
+   | `INTEGRAR(f; desde; hasta; [variable])` | `INTEGRAR(f; x; a; b)` |
+   | `EVALUAR(f; x₀; [variable])` | `EVALUAR(f; x; x₀)` |
+
+   Propuesta: que el adaptador lea estas cuatro como las escribe Cells.
+2. **Derivadas de orden 2 o más.** No tienen notación (d²/dx², f″(x₀)): Cells las deja con su nombre.
+3. **Límites infinitos.** `"-inf"` e `"inf"` son textos en Cells. Cells los pasa como −∞ y ∞; convendría que los lea el adaptador.
+4. **Espacio antes de una función.** «x sen(x)» se dibuja «xsen(x)». Captura: `integrar-90.png`.
+5. **El rótulo «↻ iterativo» se pisa con un cable.** Pasa si otro cable va por abajo, junto a la vuelta: en R2 el rótulo queda encima del cable; en R3 el cable y la vuelta corren casi pegados. Capturas: `iterativo-R2-dark-80.png`, `iterativo-R3-light-90.png`.
+6. **Un grupo con `posiciones` en un esquema vertical.** Las posiciones dadas son de un lienzo horizontal, y los cables de adentro se tuercen. Cells no las pasa. Propuesta: que un grupo las ignore cuando el esquema va en vertical.
+7. **Abrir y cerrar un programa sin volver a montar.** `abiertos` es solo inicial, y el menú de Cells reemplaza al del motor. Falta `escena.abrir(id, si?)`, y un aviso `alAbrir(ids)`, como `plegar` y `alPlegar`.
+8. **`FacetaGrupo` no se exporta** en `src/index.ts`.
+
+### El editor de nodos con el cálculo de Cells
+
+Cells no tiene el editor del motor detrás de una opción. Se probó aparte, con `aEscena(programa, {}, formato, { leer, calcular })`:
+
+- **Anda:** Collatz con `SI(ES.PAR(n); n/2; 3*n+1)` y un Alto da las 111 vueltas de 27; una fórmula con complejos da 54 + 2i; y `COLLATZ(n; "pasos")`, otro programa llamado como función, da 111. No se probó la edición en pantalla.
+- **Falta, frente al editor de Cells:**
+  1. Valores que no son un número, un complejo ni una lista: `ValorCalculo` no tiene matriz, texto ni VERDADERO/FALSO, que en Cells viajan por los cables.
+  2. Una forma corta de escribir `leer`. Hay que armar una `LecturaFormula` entera a mano. Alcanzaría con una ayuda que reciba el nombre, el árbol dibujable y las variables.
+  3. Exportar `CalculoDeAfuera`, `LecturaFormula` y `ValorCalculo` en `src/index.ts`.
+  4. El cálculo exacto con fracciones y la parada por ciclo de los estados.
+  5. El gráfico de trayectorias, comparar valores de inicio, «A la hoja» y las plantillas. Son de Cells: el editor tendría que dejarles un lugar.

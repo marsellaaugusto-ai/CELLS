@@ -61,8 +61,9 @@ export const texNumber = (s: string) => s.replace(/,/g, '{,}').replace(/\./g, '{
 
 /** A body with \use{id} and \tangle{id} replaced by each value (in parentheses when negative). */
 export function withNumbers(body: string, shown: (id: string) => string): string {
-  return body.replace(/\\(?:use|tangle)\{(\w+)\}/g, (_, id: string) => {
+  return body.replace(/\\(?:use|tangle)\{(\w+)\}/g, (match, id: string) => {
     const s = shown(id);
+    if (s === '—') return match; // no number (a function, f′(2)): its symbol stays
     if (!/^[−-]?[\d.,\s]+(e[−-]?\d+)?$/i.test(s)) return `\\text{${s.replace(/[{}\\]/g, '')}}`;
     const t = texNumber(s.replace('−', '-'));
     return s.startsWith('-') || s.startsWith('−') ? `\\left(${t}\\right)` : `{${t}}`;
@@ -123,12 +124,16 @@ export function cardDetail(wb: Workbook, dag: Dag, model: MotorModel, id: string
       value: o ? o.dim : shown(x),
     };
   });
+  const withSymbols = (body: string) => body.replace(/\\(?:use|tangle)\{(\w+)\}/g, (_, x: string) => {
+    const o = model.objects.find((y) => y.id === x);
+    return `{${model.symbols[x] ?? (o ? `\\text{${o.ref}}` : '?')}}`;
+  });
   return {
     id,
     title: titleOnly(card.title, cell?.key),
     cell: cellName(wb, cell, here),
-    tex: `${card.symbol} = ${card.body.replace(/\\(?:use|tangle)\{(\w+)\}/g, (_, x: string) => `{${model.symbols[x] ?? (model.objects.find((o) => o.id === x) ? `\\text{${model.objects.find((o) => o.id === x)!.ref}}` : '?')}}`)}`,
-    texNumbers: `${card.symbol} = ${withNumbers(card.body, (x) => (model.objects.find((o) => o.id === x) ? model.objects.find((o) => o.id === x)!.ref : shown(x)))}`,
+    tex: `${card.symbol} = ${withSymbols(card.body)}`,
+    texNumbers: `${card.symbol} = ${withSymbols(withNumbers(card.body, (x) => model.objects.find((o) => o.id === x)?.ref ?? shown(x)))}`,
     value: shown(id),
     inputs,
     usedBy: cell ? usersOf(wb, cell).map((c) => ({ name: cellName(wb, c, here), at: c })) : [],

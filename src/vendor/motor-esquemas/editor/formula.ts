@@ -161,7 +161,7 @@ export function leerFormula(texto: string, colores: Record<string, string> = {},
       i++;
       return par(fila(...dentro));
     }
-    if (t.k === 'id' && ts[i] && ts[i].k === '(' && (t.v === 'si' || t.v === 'residuo' || DE_LA_HOJA[t.v.toLowerCase()])) {
+    if (t.k === 'id' && ts[i] && ts[i].k === '(' && (t.v === 'si' || t.v === 'tramos' || t.v === 'residuo' || DE_LA_HOJA[t.v.toLowerCase()])) {
       i++;
       // los argumentos, separados por «;» (la coma es la decimal)
       const args: Nodo[][] = [];
@@ -186,6 +186,17 @@ export function leerFormula(texto: string, colores: Record<string, string> = {},
       if (t.v === 'si') {
         if (args.length !== 3 || !condiciones[0]) throw new ErrorFormula('si(condición; si se cumple; si no)');
         return casos([fila(...args[1]), fila(txt('si'), condiciones[0])], [fila(...args[2]), txt('si no')]);
+      }
+      // por tramos: tramos(v₁; c₁; v₂; c₂; …; si no): una fila por tramo, y la última «si no»
+      if (t.v === 'tramos') {
+        const filas: [Nodo, Nodo][] = [];
+        for (let k = 0; k + 1 < args.length; k += 2) {
+          if (condiciones[k] || !condiciones[k + 1]) throw new ErrorFormula('tramos(valor; condición; …; si no)');
+          filas.push([fila(...args[k]), fila(txt('si'), condiciones[k + 1]!)]);
+        }
+        if (args.length % 2 !== 1 || condiciones[args.length - 1] || !filas.length) throw new ErrorFormula('tramos(valor; condición; …; si no): falta el valor «si no»');
+        filas.push([fila(...args[args.length - 1]), txt('si no')]);
+        return casos(...filas);
       }
       if (t.v === 'residuo') {
         if (args.length !== 2) throw new ErrorFormula('residuo(a; b)');

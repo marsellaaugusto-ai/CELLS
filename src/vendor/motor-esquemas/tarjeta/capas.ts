@@ -8,6 +8,29 @@ export interface Arista {
   puerto?: number;
 }
 
+/**
+ * Corta los ciclos (dos fórmulas que se leen entre sí, como en el cálculo iterativo de una hoja):
+ * recorre en el orden dado y aparta cada arista que vuelve a un nodo de la cadena que se está
+ * recorriendo. Lo que queda no tiene ciclos; lo apartado se dibuja como un cable de vuelta.
+ */
+export function cortarCiclos(ids: string[], aristas: Arista[]): { aristas: Arista[]; vuelta: Arista[] } {
+  const salientes = new Map<string, Arista[]>();
+  for (const e of aristas) salientes.set(e.de, [...(salientes.get(e.de) ?? []), e]);
+  const estado = new Map<string, 'recorriendo' | 'listo'>();
+  const vuelta = new Set<Arista>();
+  const recorrer = (id: string) => {
+    estado.set(id, 'recorriendo');
+    for (const e of salientes.get(id) ?? []) {
+      const s = estado.get(e.a);
+      if (s === 'recorriendo') vuelta.add(e);
+      else if (!s) recorrer(e.a);
+    }
+    estado.set(id, 'listo');
+  };
+  for (const id of [...ids, ...aristas.map((e) => e.de)]) if (!estado.has(id)) recorrer(id);
+  return { aristas: aristas.filter((e) => !vuelta.has(e)), vuelta: [...vuelta] };
+}
+
 export function asignarCapas(ids: string[], aristas: Arista[]): Map<string, number> {
   const capa = new Map<string, number>();
   const entrantes = new Map<string, string[]>(ids.map((i) => [i, []]));
@@ -70,6 +93,8 @@ export interface Disposicion {
   pasos: Map<string, string[]>;
   /** cruces que quedan entre la capa k y la k+1 (después de ordenar): con muchos, el hueco se ensancha */
   cruces: number[];
+  /** las aristas que cerraban un ciclo: se apartan del acomodo y se dibujan como cables de vuelta */
+  vuelta: Arista[];
 }
 
 /**
@@ -94,7 +119,8 @@ export function contarCruces(capas: string[][], tramos: Arista[]): number[] {
  * Como `ordenarCapas`, pero una arista que salta capas se parte en tramos con nodos de paso,
  * que ocupan un lugar en cada capa intermedia. Así el cable pasa entre las tarjetas y no por encima.
  */
-export function disponer(ids: string[], aristas: Arista[]): Disposicion {
+export function disponer(ids: string[], todas: Arista[]): Disposicion {
+  const { aristas, vuelta } = cortarCiclos(ids, todas);
   const capa = asignarCapas(ids, aristas);
   const todos = [...ids];
   const tramos: Arista[] = [];
@@ -109,5 +135,5 @@ export function disponer(ids: string[], aristas: Arista[]): Disposicion {
     for (let k = 0; k + 1 < nodos.length; k++) tramos.push({ de: nodos[k], a: nodos[k + 1], puerto: e.puerto });
   }
   const capas = ordenarCapas(todos, tramos);
-  return { capas, pasos, cruces: contarCruces(capas, tramos) };
+  return { capas, pasos, cruces: contarCruces(capas, tramos), vuelta };
 }

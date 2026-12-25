@@ -53,8 +53,6 @@ export function ProgramScene({ program, run, theme, onPick, onMove }: {
     });
     el.replaceChildren(esc.raiz);
     esc.ponerValores(frameValues(program, run));
-    // The engine finishes its drawing (measures, wires, joints) once `listo` is asked for.
-    void esc.listo;
     return () => esc.raiz.remove();
     // Positions moved here come back in `program`: the scene is drawn again only when something else changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps

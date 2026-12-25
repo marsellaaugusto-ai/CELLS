@@ -50,7 +50,8 @@ export interface DatosTarjeta {
    * Tarjeta de bloque (Zona, Hoja o Libro de CELLS): en vez de una ecuación, un resumen; las entradas y
    * varias salidas, cada una con su id y su puerto.
    */
-  bloque?: { nivel: 'zona' | 'hoja' | 'libro'; resumen?: string; salidas?: { id: string; simbolo: Nodo; valor?: Valor; unidad?: string; decimales?: number }[] };
+  /** el nivel: los de CELLS (zona, hoja, libro) llevan su nombre; cualquier otro (un nivel genérico de un documento) se muestra como viene */
+  bloque?: { nivel: 'zona' | 'hoja' | 'libro' | (string & {}); resumen?: string; salidas?: { id: string; simbolo: Nodo; valor?: Valor; unidad?: string; decimales?: number }[] };
   modo?: Modo;
   /** faceta «celda»: la tarjeta es una fórmula de una hoja de cálculo */
   celda?: FacetaCelda;
@@ -92,7 +93,9 @@ function el(tag: string, clase: string, ...hijos: (Node | string)[]): HTMLElemen
 }
 
 /** El valor de un dato o un resultado, escrito: un número, un texto o un complejo (la i en itálica). */
-export function spanDeValor(valor: number | string | Complejo, fmt: FormatoNumero, decimales?: number): HTMLElement {
+export function spanDeValor(valor: number | string | boolean | Complejo, fmt: FormatoNumero, decimales?: number): HTMLElement {
+  // un sí o no (un interruptor, un control que llega de un documento): como lo escribe el núcleo
+  if (typeof valor === 'boolean') return spanValor(valor ? 'sí' : 'no');
   if (!esComplejo(valor)) return spanValor(escribirNumero(valor, fmt, decimales));
   const { texto, conI } = partesDeComplejo(valor, (x) => escribirNumero(x, fmt, decimales));
   const s = spanValor(texto);
@@ -153,13 +156,15 @@ export function crearTarjeta(d: DatosTarjeta, elecciones: Elecciones = {}): HTML
   const tj = el('div', 'tj');
   tj.dataset.n = d.id;
   tj.dataset.modo = d.modo ?? 'h';
-  tj.dataset.titulo = d.titulo;
+  // una condición de alto lleva la marca en el texto del título (así se reparte y se mide con él)
+  const titulo = d.alto ? `alto · ${d.titulo}` : d.titulo;
+  tj.dataset.titulo = titulo;
   if (d.alto) tj.classList.add('alto');
   tj.tabIndex = 0;
   tj.setAttribute('aria-label', d.titulo);
   tj.style.setProperty('--c', `var(${COLOR_VAR[d.color]})`);
 
-  const tit = el('div', 'tit', el('span', 'tit-texto', d.titulo));
+  const tit = el('div', 'tit', el('span', 'tit-texto', titulo));
   tit.dataset.pieza = 'tit';
   // código de la ecuación (EC‑01) o, si la tarjeta es una celda, su dirección (B7)
   const cod = d.celda?.ref ?? d.codigo;
@@ -196,8 +201,9 @@ export function crearTarjeta(d: DatosTarjeta, elecciones: Elecciones = {}): HTML
   if (d.bloque) {
     tj.classList.add('bloque', `bloque-${d.bloque.nivel}`);
     // en vertical, el nivel va al comienzo del resumen (en el lomo alargaría el título)
-    ec.dataset.nivel = { zona: 'Zona', hoja: 'Hoja', libro: 'Libro' }[d.bloque.nivel];
-    tit.prepend(el('span', 'tit-nivel', { zona: 'Zona', hoja: 'Hoja', libro: 'Libro' }[d.bloque.nivel]));
+    const nivel = ({ zona: 'Zona', hoja: 'Hoja', libro: 'Libro' } as Record<string, string>)[d.bloque.nivel] ?? d.bloque.nivel;
+    ec.dataset.nivel = nivel;
+    tit.prepend(el('span', 'tit-nivel', nivel));
   }
   // el cálculo desplegado («con los números»): debajo de la ecuación, la misma fórmula con los números
   // puestos. El resultado va en su renglón, justo abajo: se lee «= 0,1215 · 20 · 1,5» y «W = 3,64 t»

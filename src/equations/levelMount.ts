@@ -5,6 +5,7 @@
 import { crearEscena, nodoDesdeCells, simboloCells, txt, type Color, type Configuracion, type Dato, type DatosTarjeta, type Escena, type Nodo } from '../vendor/motor-esquemas';
 import '../vendor/motor-esquemas/estilos';
 import type { Value, Workbook } from '../model/types';
+import { ANALYTIC_NAMES, engineCalls } from './analyticCalls';
 import { parseFormula } from './parse';
 import { texToPlain } from './names';
 import { rawName } from './motor';
@@ -34,12 +35,16 @@ export function formulaNode(wb: Workbook, values: Record<string, Record<string, 
   };
   try {
     return nodoDesdeCells(
-      parseFormula(raw),
+      engineCalls(parseFormula(raw), (r) => {
+        const s = r.sheet ? byName.get(r.sheet) : sheet;
+        const v = s && values[s.id]?.[r.key];
+        return s && typeof v === 'string' && !s.cells[r.key]?.raw.startsWith('=') ? v : null;
+      }),
       {
         ref: (r) => simboloCells(name(r.sheet, r.key)),
         rango: (r) => ({ celdas: [txt(`${r.from}:${r.to}`)] }),
       },
-      { separador: ';' },
+      { separador: ';', nombres: ANALYTIC_NAMES },
     );
   } catch {
     return null;
@@ -99,7 +104,5 @@ export function mountLevel(
     },
   );
   slot.replaceChildren(escena.raiz);
-  // The engine finishes its drawing (measures, wires) once `listo` is asked for.
-  void escena.listo;
   return { el: escena.raiz, ready: escena.listo, escena, dispose: () => escena.raiz.remove() };
 }
