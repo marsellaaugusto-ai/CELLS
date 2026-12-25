@@ -20,6 +20,7 @@ import { NodeCard, KIND_NAME } from './NodeCard';
 import { FrameBox, FramePorts } from './FrameBox';
 import type { WireStart } from './PortDot';
 import { Recorrer, type Scrub } from './Recorrer';
+import { MotorEditor } from './MotorEditor';
 import { ProgramScene } from './ProgramScene';
 import { QuickAdd } from './QuickAdd';
 import { plottable, TrajectoryPanel, type ToSheet } from './TrajectoryPanel';
@@ -75,11 +76,18 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
     setPlotPref(on);
     writePref('cells:pgPlot', on);
   };
-  /** The program drawn by motor-esquemas in R4, in place of the canvas (only to look at). */
+  /** The program drawn by motor-esquemas in R4 in place of the canvas: only to look at, or in the engine's own editor. */
   const [r4, setR4State] = useState(() => readPref<boolean>('cells:pgR4', false));
+  const [engine, setEngineState] = useState(() => readPref<boolean>('cells:pgEngine', false));
   const setR4 = (on: boolean) => {
     setR4State(on);
     writePref('cells:pgR4', on);
+    if (on) setEngine(false);
+  };
+  const setEngine = (on: boolean) => {
+    setEngineState(on);
+    writePref('cells:pgEngine', on);
+    if (on) setR4(false);
   };
   /** The Gráfico panel's width (px), set by dragging its edge. */
   const [plotW, setPlotW] = useState(() => readPref<number>('cells:pgPlotW', 380));
@@ -337,10 +345,34 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   })();
   const plotOpen = plotPref ?? plottable(program, run.values).some((t) => t.trajectory.complex);
   const iterFrames = program.nodes.filter((n): n is FrameNode => isFrame(n) && run.frames.has(n.id));
+  const plot = plotOpen && (
+    <TrajectoryPanel
+      program={program}
+      values={run.values}
+      traces={run.frames}
+      scrub={scrub}
+      setScrub={setScrub}
+      onClose={() => setPlot(false)}
+      runFrom={runFrom}
+      walk={walking}
+      setWalk={(start) => {
+        setWalk(start);
+        setScrub(null);
+      }}
+      setSample={(v) => change((p) => {
+        const first = analyze(p).inputs[0];
+        return first ? { ...p, nodes: p.nodes.map((n) => (n.id === first.id ? { ...n, sample: v } : n)) } : p;
+      })}
+      setCompare={(list) => change((p) => ({ ...p, compare: list.length ? list : undefined }))}
+      setLink={(link) => change((p) => ({ ...p, sheetLink: link }))}
+      toSheet={toSheet}
+      theme={theme}
+    />
+  );
   return (
     <div className="pg-editor" tabIndex={-1} onKeyDown={onKey}>
       <div className="pg-toolbar" role="toolbar" aria-label="Agregar nodos">
-        {ADD.map((k) => (
+        {!engine && ADD.map((k) => (
           <button key={k} type="button" className={`pg-add pg-add-${k}`} title={ADD_HELP[k]} onClick={() => add(k)}>
             + {KIND_NAME[k]}
           </button>
@@ -351,10 +383,13 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
         <button type="button" className={`pg-add pg-r4-toggle${r4 ? ' pg-on' : ''}`} aria-pressed={r4} title="Mirá el programa con el diseño R4 del motor de esquemas. Para editarlo, volvé al lienzo o tocá un nodo." onClick={() => setR4(!r4)}>
           Ver en R4
         </button>
-        <span className="pg-spacer pg-quick-tip" title="Doble clic en el lienzo, o soltá un cable en el vacío, para crear un nodo escribiendo">
-          Doble clic en el lienzo: un nodo nuevo
+        <button type="button" className={`pg-add pg-engine-toggle${engine ? ' pg-on' : ''}`} aria-pressed={engine} title="Editá el programa escribiendo sus ecuaciones (y = 2*x), con el editor R4 del motor de esquemas" onClick={() => setEngine(!engine)}>
+          Editar en R4
+        </button>
+        <span className="pg-spacer pg-quick-tip" title={engine ? 'Doble clic en el fondo o la tecla N para escribir un nodo; clic derecho en uno para cambiarlo' : 'Doble clic en el lienzo, o soltá un cable en el vacío, para crear un nodo escribiendo'}>
+          {engine ? 'Doble clic en el fondo: un nodo nuevo' : 'Doble clic en el lienzo: un nodo nuevo'}
         </span>
-        <ZoomControl
+        {!engine && <ZoomControl
           label="del programa"
           value={zoom}
           onChange={setZoom}
@@ -369,11 +404,15 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             setZoom(clampZoom(Math.min(1.5, Math.min(box.width / k / size.w, box.height / k / size.h)), PG_ZOOM.min, PG_ZOOM.max));
             requestAnimationFrame(() => el.scrollTo({ left: 0, top: 0 }));
           }}
-        />
+        />}
       </div>
       {general.length > 0 && <p className="pg-general pg-bad">{general.join(' · ')}</p>}
       <div className="pg-main" style={{ '--pg-plot-w': `${plotW}px` } as CSSProperties}>
-      {r4 ? (
+      {engine ? (
+        <div className="pg-canvas pg-canvas-r4 pg-canvas-engine">
+          <MotorEditor key={program.id} program={program} change={change} functions={functions} theme={theme}>{plot}</MotorEditor>
+        </div>
+      ) : r4 ? (
         <div className="pg-canvas pg-canvas-r4">
           <ProgramScene
             program={program}
@@ -504,7 +543,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
         )}
       </div>
       )}
-        {plotOpen && (
+        {plotOpen && !engine && (
           <div
             className="pg-plot-resizer"
             role="separator"
@@ -538,28 +577,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             }}
           />
         )}
-        {plotOpen && <TrajectoryPanel
-            program={program}
-            values={run.values}
-            traces={run.frames}
-            scrub={scrub}
-            setScrub={setScrub}
-            onClose={() => setPlot(false)}
-            runFrom={runFrom}
-            walk={walking}
-            setWalk={(start) => {
-              setWalk(start);
-              setScrub(null);
-            }}
-            setSample={(v) => change((p) => {
-              const first = analyze(p).inputs[0];
-              return first ? { ...p, nodes: p.nodes.map((n) => (n.id === first.id ? { ...n, sample: v } : n)) } : p;
-            })}
-            setCompare={(list) => change((p) => ({ ...p, compare: list.length ? list : undefined }))}
-            setLink={(link) => change((p) => ({ ...p, sheetLink: link }))}
-            toSheet={toSheet}
-            theme={theme}
-          />}
+        {!engine && plot}
       </div>
       {iterFrames.length > 0 && <Recorrer frames={iterFrames} traces={run.frames} scrub={scrub} setScrub={setScrub} start={walking} onSample={() => setWalk(null)} />}
     </div>

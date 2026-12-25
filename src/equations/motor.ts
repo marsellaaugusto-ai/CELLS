@@ -4,7 +4,7 @@ import { parseKey, toKey } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { hasUnits, inferUnits } from '../units/infer';
-import { ANALYTIC_NAMES, cellsInText, engineCalls } from './analyticCalls';
+import { cellsOfTexts, withReadableCalls } from './analyticCalls';
 import type { Finding } from './audit';
 import type { Dag, DagCell } from './dag';
 import { cellVarId, colVarId, headerFor, symbolFromHeader } from './names';
@@ -110,22 +110,23 @@ export function diagramCells(wb: Workbook, computed: Record<string, Record<strin
     } catch {
       continue; // unreadable: shown as its value
     }
-    // «Como en la planilla» writes the calls as the cell does; else they go in the engine's order.
-    if (opts.style !== 'planilla')
-      tree = engineCalls(tree, (r) => {
-        const s = r.sheet ? byName.get(r.sheet) : byId.get(c.sheetId);
-        const v = s && computed[s.id]?.[r.key];
-        return s && typeof v === 'string' && !s.cells[r.key]?.raw.startsWith('=') ? v : null;
-      });
+    const textOf = (r: Extract<Node, { t: 'ref' }>) => {
+      const v = computed[(r.sheet ? byName.get(r.sheet)?.id : c.sheetId) ?? '']?.[r.key];
+      return typeof v === 'string' ? v : null;
+    };
+    // The functions written as text name cells too: they are data of the formula.
+    const inTexts = cellsOfTexts(tree, textOf);
+    // «Como en la planilla» writes the calls as the cell does.
+    if (opts.style !== 'planilla') tree = withReadableCalls(tree, textOf);
     cell.formula = tree;
     for (const n of walk(tree)) {
       const sheetId = 'sheet' in n && n.sheet ? byName.get(n.sheet)?.id : c.sheetId;
       if (!sheetId) continue;
       if (n.t === 'ref') add({ sheetId, key: n.key });
       // a range: its first cell gives its name; small ones are written cell by cell
-      if (n.t === 'str') cellsInText(n.v).forEach((key) => byId.get(sheetId)?.cells[key] && add({ sheetId, key }));
       if (n.t === 'range') cellsIn(n.from, n.to).slice(0, 4).forEach((key) => add({ sheetId, key }));
     }
+    for (const key of inTexts) add({ sheetId: c.sheetId, key });
   }
   for (const c of Object.values(dag.paramCell)) add(c);
 
@@ -150,7 +151,7 @@ export function diagramCells(wb: Workbook, computed: Record<string, Record<strin
     hojas: Object.fromEntries([...byName].map(([name, s]) => [name, s.id])),
     separador: ';',
     // The book's programs keep their name as it is written, COLLATZ (the engine writes others in lower case).
-    nombres: { ...(opts.style === 'planilla' ? AS_IN_SHEET : ANALYTIC_NAMES), ...Object.fromEntries((wb.programs ?? []).map((p) => [p.name.toUpperCase(), p.name])) },
+    nombres: { ...(opts.style === 'planilla' ? AS_IN_SHEET : {}), ...Object.fromEntries((wb.programs ?? []).map((p) => [p.name.toUpperCase(), p.name])) },
     // DERIVADA, INTEGRAR…: the function typed as text gets its own card, f(x) = …
     funcionesAparte: true,
     // A range read whole goes with its numbers (bars or a heat map when big).

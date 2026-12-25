@@ -18,7 +18,7 @@ import { FORMATO_AR, type FormatoNumero } from '../notacion/numeros';
 import { asignarCapas } from '../tarjeta/capas';
 import type { DatosEscena } from '../tarjeta/escena';
 import { conVuelta, elementoDe, estadoActual, estadoFinal, posicionDe, resultadosDe, vueltaActual, type DatosMarco } from '../tarjeta/marco';
-import { leerFormula, leerFormula as leerFormulaPropia, nombreEnTitulo, nombreLegible, simbolo, ErrorFormula, type LecturaFormula } from './formula';
+import { leerFormula, leerFormula as leerFormulaPropia, nombreEnTitulo, nombreLegible, simbolo, ErrorFormula, valorEscrito, type LecturaFormula } from './formula';
 
 export interface NodoEditor {
   id: string;
@@ -46,7 +46,7 @@ export interface NodoEditor {
 export interface EntradaPrograma {
   nombre: string;
   /** el valor con que se prueba el programa en el editor */
-  prueba?: number | number[];
+  prueba?: ValorCalculo;
   unidad?: string;
   descripcion?: string;
 }
@@ -153,7 +153,8 @@ export interface CalculoDeAfuera {
   leer?: typeof leerFormula;
   /**
    * El valor de un nodo, con los valores de sus variables por nombre. undefined: que calcule el motor.
-   * También se usa adentro de los marcos, vuelta a vuelta.
+   * También se usa adentro de los marcos, vuelta a vuelta (ahí el resultado tiene que ser un número, o
+   * VERDADERO/FALSO, que valen 1 y 0; las variables de afuera llegan con el valor que tengan).
    */
   calcular?: (nodo: NodoEditor, valores: Record<string, ValorCalculo>) => ValorCalculo | null | undefined;
 }
@@ -179,8 +180,14 @@ export function coloresDe(p: Programa, leer: typeof leerFormula = leerFormula): 
 export interface Resultado {
   escena: DatosEscena;
   valores: Record<string, number>;
+  /** todos los valores calculados, por id: también los que no son un número (complejos, listas, matrices, textos, VERDADERO/FALSO) */
+  resultados: Record<string, ValorCalculo>;
   problemas: Problema[];
 }
+
+const esLista = (x: ValorCalculo): x is number[] => Array.isArray(x) && !Array.isArray(x[0]);
+/** un valor escrito, como lo muestra un dato */
+const comoDato = (x: ValorCalculo): Valor => (typeof x === 'boolean' ? (x ? 'VERDADERO' : 'FALSO') : x);
 
 /** Una condición escrita: dos expresiones y una relación. */
 interface Condicion {
@@ -301,7 +308,7 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
   const deFuente = (f: Fuente) => (f.tipo === 'final' || f.tipo === 'lista' ? f.de.split(':')[0] : f.tipo === 'nodo' ? unidadDe(f.de) : null);
   for (const nd of p.nodos) {
     const l = leidos.get(nd.id);
-    if (!l || l.constante !== null) continue;
+    if (!l || valorEscrito(l) !== undefined) continue;
     for (const x of l.variables) {
       const f = fuente(nd, x);
       const de = f && deFuente(f);
@@ -345,8 +352,14 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     // con el cálculo de la app, si da un número
     const nd = afuera.calcular && p.nodos.find((x) => x.id === id);
     if (nd && afuera.calcular) {
-      const r = afuera.calcular(nd, Object.fromEntries(leidos.get(id)!.variables.map((x) => [x, valorDe(x)])));
+      // (una variable de afuera que no es un número llega con su valor: una lista, una matriz, un texto)
+      const general = (x: string): ValorCalculo => {
+        const f = fuente(nd, x);
+        return f && generales[f.de] !== undefined ? generales[f.de] : valorDe(x);
+      };
+      const r = afuera.calcular(nd, Object.fromEntries(leidos.get(id)!.variables.map((x) => [x, general(x)])));
       if (typeof r === 'number') return r;
+      if (typeof r === 'boolean') return Number(r);
       if (r === null) return NaN;
     }
     const c = compilar(id);
@@ -377,14 +390,17 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
   };
   /** las listas de los datos (para recorrer con Para cada) */
   const listas: Record<string, number[]> = {};
-  /** los valores que no son un número real: complejos y listas (de datos, de nodos y de un Para cada) */
+  /** los valores que no son un número real: complejos, listas (de datos, de nodos y de un Para cada), matrices, textos y VERDADERO/FALSO */
   const generales: Record<string, ValorCalculo> = {};
   const valorGeneralDe = (f: Fuente | null): ValorCalculo => (f && generales[f.de] !== undefined ? generales[f.de] : valorFuente(f));
   /** un valor calculado, como valor de una tarjeta */
   const aValor = (x: number | null | ValorCalculo): Valor | undefined => {
     if (x === null) return undefined;
     if (typeof x === 'number') return Number.isFinite(x) ? Number(x.toPrecision(6)) : undefined;
-    if (Array.isArray(x)) return x.map((y) => Number(y.toPrecision(6)));
+    if (typeof x === 'string') return x;
+    if (typeof x === 'boolean') return x ? 'VERDADERO' : 'FALSO';
+    const corto = (y: number) => Number(y.toPrecision(6));
+    if (Array.isArray(x)) return Array.isArray(x[0]) ? (x as number[][]).map((f) => f.map(corto)) : (x as number[]).map(corto);
     return { re: Number(x.re.toPrecision(6)), im: Number(x.im.toPrecision(6)) };
   };
 
@@ -407,11 +423,9 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     const id = idEntrada(en.nombre);
     const val = en.prueba ?? NaN;
     valores[id] = typeof val === 'number' ? val : NaN;
-    if (Array.isArray(val)) {
-      listas[en.nombre] = val;
-      generales[id] = val;
-    }
-    escena.datos.push({ id, simbolo: simbolo(en.nombre, colores[en.nombre] ?? 'k'), valor: typeof val === 'number' && Number.isNaN(val) ? '—' : val, unidad: en.unidad, ayuda: `Entrada ${k + 1} del programa${en.descripcion ? `: ${en.descripcion}` : ''}${en.prueba !== undefined ? ' (valor de prueba)' : ''}` });
+    if (typeof val !== 'number') generales[id] = val;
+    if (esLista(val)) listas[en.nombre] = val;
+    escena.datos.push({ id, simbolo: simbolo(en.nombre, colores[en.nombre] ?? 'k'), valor: typeof val === 'number' && Number.isNaN(val) ? '—' : comoDato(val), unidad: en.unidad, ayuda: `Entrada ${k + 1} del programa${en.descripcion ? `: ${en.descripcion}` : ''}${en.prueba !== undefined ? ' (valor de prueba)' : ''}` });
   });
 
   for (const u of orden) {
@@ -420,14 +434,15 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
       const nd = p.nodos.find((x) => x.id === u)!;
       const l = leidos.get(u)!;
       const nombre = l.nombre ?? u;
-      // un dato: un número (o su valor de prueba), una lista o un complejo
-      if (l.constante !== null || l.lista || l.complejo) {
+      // un dato: un número (o su valor de prueba), una lista, un complejo u otro valor que leyó la app
+      const escrito = valorEscrito(l);
+      if (escrito !== undefined) {
         const prueba = p.prueba?.[nombre];
-        const val = prueba ?? l.constante ?? l.lista ?? l.complejo!;
+        const val = prueba ?? escrito;
         valores[u] = typeof val === 'number' ? val : NaN;
-        if (l.lista) listas[nombre] = l.lista;
+        if (esLista(val)) listas[nombre] = val;
         if (typeof val !== 'number') generales[u] = val;
-        escena.datos.push({ id: u, simbolo: simbolo(nombre, colores[nombre] ?? 'k'), valor: val, unidad: nd.unidad, ...(prueba !== undefined ? { ayuda: `Valor de prueba (escrito: ${l.constante})` } : {}) });
+        escena.datos.push({ id: u, simbolo: simbolo(nombre, colores[nombre] ?? 'k'), valor: comoDato(val), unidad: nd.unidad, ...(prueba !== undefined ? { ayuda: `Valor de prueba (escrito: ${l.constante})` } : {}) });
         continue;
       }
       const fs = l.variables.map((x) => ({ variable: x, f: fuente(nd, x) }));
@@ -630,7 +645,7 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     (escena.salidas ??= []).push({ id: `salida:${sp.nombre}`, de: f.de, simbolo: simbolo(sp.nombre, colores[sp.variable]) });
   }
   if (p.posiciones && Object.keys(p.posiciones).length) escena.posiciones = structuredClone(p.posiciones);
-  return { escena, valores: { ...valores, ...finales }, problemas };
+  return { escena, valores: { ...valores, ...finales }, resultados: { ...valores, ...finales, ...generales }, problemas };
 }
 
 let contador = 0;

@@ -116,9 +116,10 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
   const [rangeVersion, setRangeVersion] = useState(0);
   const [resetVersion, setResetVersion] = useState(0);
   const [form, setForm] = useState<{ kind: ValueFormKind; id: string; x: number; y: number } | null>(null);
-  // The cards whose program is open inside the diagram (by the engine's ids).
-  const [opened, setOpened] = useState<string[]>([]);
-  const mounted = useRef<(MotorMounted & { shape: string }) | null>(null);
+  // The cards whose program is open inside the diagram (by the engine's ids): the scene opens and
+  // closes them itself; they are kept for when it is drawn anew.
+  const opened = useRef<string[]>([]);
+  const mounted = useRef<(MotorMounted & { shape: string; insides: string }) | null>(null);
   const touched = useRef(false);
   const model = useMemo(() => (dag ? motorModel(dag) : null), [dag]);
   const hasLayout = useMemo(() => !!readLayout(layoutKey), [layoutKey, layoutVersion, moving]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -237,14 +238,16 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
     const shape = JSON.stringify([
       // the formulas as drawn: one with its function in a cell changes with that cell's text
       read.celdas.map((c) => c.formula),
-      // an open program is drawn with the run of its cell's arguments
-      opened.length ? [opened, read.celdas.map((c) => c.valor), wb.programs] : null,
       Object.values(dag.formulaCell).map((c) => `${c.sheetId}!${c.key}=${wb.sheets.find((s) => s.id === c.sheetId)?.cells[c.key]?.raw ?? ''}`),
       Object.values(dag.paramCell).map((c) => `${c.sheetId}!${c.key}`),
       lookKey, moving, rangeVersion, resetVersion, style, theme, findings?.length ?? 0,
     ]);
-    if (mounted.current?.shape === shape) {
-      mounted.current.update(dag, evaluation.values);
+    // An open program is drawn with the run of its cell's arguments: other values, or the program
+    // changed, draw it anew. With none open the scene is kept (it runs the program when it is opened).
+    const insides = wb.programs?.length ? JSON.stringify([read.celdas.map((c) => c.valor), wb.programs]) : '';
+    if (mounted.current?.shape === shape && (!opened.current.length || mounted.current.insides === insides)) {
+      mounted.current.insides = insides;
+      mounted.current.update(wb, dag, evaluation.values);
       setLive({ el: mounted.current.el, dag, root, escena: mounted.current.escena });
       return;
     }
@@ -264,7 +267,8 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
       move: moving,
       positions: stored && Object.keys(stored.pos).length ? stored.pos : undefined,
       folded: stored?.folded,
-      opened,
+      opened: opened.current,
+      onOpened: (ids) => { opened.current = ids; },
       onMoved: (pos) => {
         saveLayout(layoutKey, { pos: Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { x: Math.round(p.x), y: Math.round(p.y) }])), folded: m.escena.plegadas });
         setLayoutVersion((v) => v + 1);
@@ -300,7 +304,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
       box.replaceChildren(p);
       return;
     }
-    mounted.current = Object.assign(m, { shape });
+    mounted.current = Object.assign(m, { shape, insides });
     setLive({ el: m.el, dag, root, escena: m.escena });
     let alive = true;
     void m.ready.then(() => {
@@ -311,7 +315,7 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dag, lookKey, moving, rangeVersion, resetVersion, style, theme, findings, opened]);
+  }, [dag, lookKey, moving, rangeVersion, resetVersion, style, theme, findings]);
   // Gone from the page: the scene goes too.
   useEffect(
     () => () => {
@@ -511,8 +515,8 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, 
                   <button type="button" onClick={() => open({ param, out: f.name, from: '', to: '' })}>Ampliar en el gráfico grande</button>
                 )}
                 {program && (
-                  <button type="button" onClick={() => setOpened((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))}>
-                    {opened.includes(id) ? `Cerrar ${program}` : `Ver ${program} por dentro`}
+                  <button type="button" onClick={() => mounted.current?.escena.abrir(id)}>
+                    {mounted.current?.escena.abiertos.includes(id) ? `Cerrar ${program}` : `Ver ${program} por dentro`}
                   </button>
                 )}
                 <button type="button" onClick={() => dag.formulaCell[f.name] && onSelect(dag.formulaCell[f.name])}>Ir a la celda {cellText(dag.formulaCell[f.name])}</button>

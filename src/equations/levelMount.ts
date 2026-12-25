@@ -5,7 +5,7 @@
 import { crearEscena, nodoDesdeCells, simboloCells, txt, type Color, type Configuracion, type Dato, type DatosTarjeta, type Escena, type Nodo } from '../vendor/motor-esquemas';
 import '../vendor/motor-esquemas/estilos';
 import type { Value, Workbook } from '../model/types';
-import { ANALYTIC_NAMES, engineCalls } from './analyticCalls';
+import { withReadableCalls } from './analyticCalls';
 import { parseFormula } from './parse';
 import { texToPlain } from './names';
 import { rawName } from './motor';
@@ -33,18 +33,19 @@ export function formulaNode(wb: Workbook, values: Record<string, Record<string, 
     const s = (sheetName && byName.get(sheetName)) || sheet;
     return rawName(wb, s, values[s.id] ?? {}, k).symbol ?? k;
   };
+  const textOf = (r: { sheet?: string; key: string }) => {
+    const v = values[(r.sheet ? byName.get(r.sheet) : sheet)?.id ?? '']?.[r.key];
+    return typeof v === 'string' ? v : null;
+  };
   try {
     return nodoDesdeCells(
-      engineCalls(parseFormula(raw), (r) => {
-        const s = r.sheet ? byName.get(r.sheet) : sheet;
-        const v = s && values[s.id]?.[r.key];
-        return s && typeof v === 'string' && !s.cells[r.key]?.raw.startsWith('=') ? v : null;
-      }),
+      withReadableCalls(parseFormula(raw), textOf),
       {
         ref: (r) => simboloCells(name(r.sheet, r.key)),
         rango: (r) => ({ celdas: [txt(`${r.from}:${r.to}`)] }),
+        texto: (r) => textOf(r) ?? undefined,
       },
-      { separador: ';', nombres: ANALYTIC_NAMES },
+      { separador: ';' },
     );
   } catch {
     return null;

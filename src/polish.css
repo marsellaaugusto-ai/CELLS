@@ -251,4 +251,19 @@
 .pg-canvas-r4 { padding: 0; }
 /* the scene fills the canvas, so its background has no edge below a short program */
 .pg-canvas-r4 .pg-scene { display: grid; min-height: 100%; }
+/* v4.40: the engine's own editor («Editar en R4»), with Cells' inputs and Gráfico under its diagram. */
+.pg-canvas-engine { background: var(--card); }
+.pg-engine > .edt { min-height: 100%; }
+.pg-engine .edt-barra { position: sticky; left: 8px; margin: 8px 0 0 8px; }
+.pg-engine .edt-esquema > .esc { border-radius: 0; overflow: visible; width: max-content; min-width: 100%; }
+.pg-engine .edt-mensaje, .pg-engine .edt-problemas { margin-left: 12px; }
+.pg-engine-note, .pg-engine-no { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--muted); }
+.pg-engine-no { padding: 24px; font-size: 13px; }
+.pg-engine-templates { background: var(--card); }
+.pg-engine-panel { position: sticky; left: 0; border-top: 1px solid var(--line); background: var(--card); }
+.pg-engine-inputs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; font-size: 12px; }
+.pg-engine-inputs label, .pg-engine-inputs form { display: inline-flex; align-items: center; gap: 6px; }
+.pg-engine-inputs input { width: 92px; min-height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--text); font: inherit; }
+.pg-engine-inputs input[aria-invalid="true"] { border-color: var(--bad); }
+.pg-engine-panel > .pg-plot-panel { width: auto; max-width: none; border-left: 0; border-top: 1px solid var(--line); max-height: none; min-height: 420px; }
 .pg-canvas-r4 .pg-scene > .esc { min-height: 100%; border-radius: 0; overflow: visible; width: max-content; min-width: 100%; }

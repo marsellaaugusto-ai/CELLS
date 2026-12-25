@@ -28,12 +28,8 @@ type Fns = Record<string, (...args: never[]) => unknown>;
 const IDENT_START = /[A-Za-z_À-ɏ]/;
 const IDENT_PART = /[\w.À-ɏ]/;
 
-/**
- * The formula in the engine's terms, with each variable renamed _V0, _V1…: the engine reads a
- * bare n as the column N, so names can't go through as they are.
- */
-function renamed(formula: string, index: Map<string, number>): string {
-  const src = translateFormula(formula.replace(/^=/, ''));
+/** The formula with its names (not functions, nor what is between quotes) changed by `name`; undefined leaves one as it is. */
+export function mapNames(src: string, name: (word: string) => string | undefined): string {
   let out = '';
   let i = 0;
   while (i < src.length) {
@@ -55,8 +51,7 @@ function renamed(formula: string, index: Map<string, number>): string {
       while (j < src.length && IDENT_PART.test(src[j])) j++;
       const word = src.slice(i, j);
       const call = /^\s*\(/.test(src.slice(j));
-      const n = call ? undefined : index.get(word.toLowerCase());
-      out += n === undefined ? word : `_V${n}`;
+      out += (call ? undefined : name(word)) ?? word;
       i = j;
       continue;
     }
@@ -65,6 +60,16 @@ function renamed(formula: string, index: Map<string, number>): string {
   }
   return out;
 }
+
+/**
+ * The formula in the engine's terms, with each variable renamed _V0, _V1…: the engine reads a
+ * bare n as the column N, so names can't go through as they are.
+ */
+const renamed = (formula: string, index: Map<string, number>): string =>
+  mapNames(translateFormula(formula.replace(/^=/, '')), (word) => {
+    const n = index.get(word.toLowerCase());
+    return n === undefined ? undefined : `_V${n}`;
+  });
 
 /** Runs formulas for one program run: one engine instance, the sheet's functions and the book's programs. */
 export class FormulaRunner {

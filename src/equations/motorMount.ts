@@ -35,7 +35,7 @@ export interface MotorMounted {
   /** Gives a number a value (typed by hand) and recalculates the diagram only. */
   setValue(id: string, x: number): void;
   /** The sheet calculated again with the same formulas: its values, without drawing anew. */
-  update(dag: Dag, computed: Record<string, Record<string, Value>>): void;
+  update(wb: Workbook, dag: Dag, computed: Record<string, Record<string, Value>>): void;
   dispose(): void;
 }
 
@@ -59,6 +59,8 @@ export interface MountOptions {
   folded?: string[];
   /** Cards that call a program and show it open (the engine's ids). */
   opened?: string[];
+  /** One was opened or closed, from Cells' menu (escena.abrir) or the engine's: those open now. */
+  onOpened?(ids: string[]): void;
   onFolded?(ids: string[]): void;
   /** A number's range typed by hand, by the Dag's name. */
   ranges?: Record<string, { min: number; max: number; step: number }>;
@@ -98,9 +100,13 @@ export function mountMotor(slot: HTMLElement, wb: Workbook, computed: Record<str
     d.ajuste = { min: typed?.min ?? p.min_value, max: typed?.max ?? p.max_value, paso: typed?.step ?? p.step };
   }
   if (opts.positions) scene.posiciones = opts.positions;
-  // The cards whose program was opened (Cells' menu → «Ver COLLATZ por dentro») draw it beside them.
-  const groups = programGroups(wb, computed, cells, opts.opened ?? []);
-  for (const t of scene.tarjetas) if (groups[t.id]) t.grupo = groups[t.id];
+  // A card that calls a program can show it beside it (Cells' menu → «Ver COLLATZ por dentro»).
+  // The run is asked for when the card is opened: with the values of that moment.
+  let groups = programGroups(wb, computed, cells);
+  for (const t of scene.tarjetas) {
+    const first = groups[t.id];
+    if (first) t.grupo = { get nombre() { return (groups[t.id] ?? first).nombre; }, get escena() { return (groups[t.id] ?? first).escena; } };
+  }
 
   const recalc = (end: boolean) => {
     const r = current.recompute(values);
@@ -121,6 +127,7 @@ export function mountMotor(slot: HTMLElement, wb: Workbook, computed: Record<str
     alMover: (pos) => opts.onMoved?.(pos),
     plegadas: opts.folded,
     abiertos: opts.opened,
+    alAbrir: (ids) => opts.onOpened?.(ids),
     alPlegar: (ids) => opts.onFolded?.(ids),
     alCambiarConfig: (c) => opts.onLook?.(c),
     alIrACelda: (ref) => {
@@ -162,9 +169,10 @@ export function mountMotor(slot: HTMLElement, wb: Workbook, computed: Record<str
       values = { ...values, [name]: x };
       recalc(true);
     },
-    update: (next, comp) => {
+    update: (book, next, comp) => {
       current = next;
-      cells = { ...diagramCells(wb, comp, next, { findings: opts.findings, style: opts.style }) };
+      cells = diagramCells(book, comp, next, { findings: opts.findings, style: opts.style });
+      groups = programGroups(book, comp, cells);
       values = { ...(next.state.values as Record<string, number>) };
       recalc(true);
     },

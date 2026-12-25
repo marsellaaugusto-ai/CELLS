@@ -8,8 +8,30 @@ import { abrirMenu, type SeccionMenu } from '../menu/menu';
 import { crearEscena, type Escena, type OpcionesEscena } from '../tarjeta/escena';
 import { formatoDe } from '../tarjeta/tarjeta';
 import { dibujar as dibujarNotacion } from '../notacion/render';
-import { ErrorFormula, leerFormula as leerFormulaPropia, simbolo } from './formula';
-import { aEscena, leerCondicion, nuevoId, textoDeNodo, type CalculoDeAfuera, type MarcoEditor, type NodoEditor, type Programa, type Problema } from './programa';
+import type { ValorCalculo } from '../calculo/general';
+import { ErrorFormula, leerFormula as leerFormulaPropia, simbolo, valorEscrito } from './formula';
+import { aEscena, leerCondicion, nuevoId, textoDeNodo, type CalculoDeAfuera, type MarcoEditor, type NodoEditor, type Programa, type Problema, type Resultado } from './programa';
+
+/** Cómo quedó el editor después de un cambio, para lo que agrega la app. */
+export interface EstadoEditor {
+  programa: Programa;
+  /** el valor de cada nodo, por id (números, complejos, listas, matrices, textos, VERDADERO/FALSO) */
+  valores: Record<string, ValorCalculo>;
+  problemas: Problema[];
+  escena: Escena;
+}
+
+/** Los lugares del editor para lo propio de la app: un gráfico, comparar valores, plantillas… */
+export interface AgregadosEditor {
+  /** al final de la barra, después de los botones del editor (plantillas, por ejemplo): se llama una vez */
+  barra?: (lugar: HTMLElement, editor: Editor) => void;
+  /** debajo del esquema (un gráfico, una tabla para comparar valores): se llama al empezar y con cada cambio */
+  panel?: (lugar: HTMLElement, estado: EstadoEditor, editor: Editor) => void;
+  /** secciones que se suman al menú de un nodo (clic derecho) */
+  menuNodo?: (id: string, editor: Editor) => SeccionMenu[];
+  /** secciones que se suman al menú del fondo */
+  menuFondo?: (editor: Editor) => SeccionMenu[];
+}
 
 export interface OpcionesEditor extends Omit<OpcionesEscena, 'edicion'> {
   /** se llama con cada cambio (para guardar el programa) */
@@ -18,6 +40,8 @@ export interface OpcionesEditor extends Omit<OpcionesEscena, 'edicion'> {
   titulo?: string;
   /** para una app con su propio cálculo: cómo leer sus fórmulas y cómo calcular cada nodo */
   calculoPropio?: CalculoDeAfuera;
+  /** lo que agrega la app: en la barra, debajo del esquema y en los menús */
+  agregados?: AgregadosEditor;
 }
 
 export interface Editor {
@@ -25,6 +49,10 @@ export interface Editor {
   programa(): Programa;
   /** agrega un nodo escrito como texto («x = 3», «y = 2x + 1»); devuelve el error, si lo hay */
   agregar(texto: string, extra?: Partial<NodoEditor>): string | null;
+  /** cambia el programa entero (una plantilla); se puede deshacer. Devuelve el error, si lo hay */
+  cargar(p: Programa): string | null;
+  /** cómo quedó después del último cambio: el programa, sus valores y sus problemas */
+  estado(): EstadoEditor;
   deshacer(): void;
   rehacer(): void;
   redibujar(): void;
@@ -43,14 +71,15 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, clase = '', ...hijos:
 }
 
 export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): Editor {
-  const { alCambiar, titulo, calculoPropio, ...resto } = opciones;
+  const { alCambiar, titulo, calculoPropio, agregados = {}, ...resto } = opciones;
   // las fórmulas se leen con el lector de la app, si tiene uno
   const leerFormula = calculoPropio?.leer ?? leerFormulaPropia;
   let config: Configuracion = normalizarConfig(resto).config;
   let programa: Programa = structuredClone(inicial);
   const historia: string[] = [JSON.stringify(programa)];
   let posicion = 0;
-  let escena: Escena;
+  let escena!: Escena;
+  let ultimo: Resultado;
 
   const raiz = el('div', 'edt');
   raiz.tabIndex = -1;
@@ -78,12 +107,18 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
   const bDes = boton(icono2('M5.5 4 2.5 7l3 3M3 7h7a3.5 3.5 0 0 1 0 7H8'), 'Deshacer (Ctrl+Z)', () => deshacer());
   const bReh = boton(icono2('M10.5 4l3 3-3 3M13 7H6a3.5 3.5 0 0 0 0 7h2'), 'Rehacer (Ctrl+Y)', () => rehacer());
   barra.append(bMas, bDes, bReh);
+  // los lugares de la app: el de la barra y el de debajo del esquema
+  const lugarBarra = el('div', 'edt-barra-app');
+  const lugarPanel = el('div', 'edt-panel');
+  if (agregados.barra) barra.append(lugarBarra);
   const lugar = el('div', 'edt-esquema');
   const avisos = el('ul', 'edt-problemas');
   avisos.setAttribute('aria-live', 'polite');
   const mensaje = el('p', 'edt-mensaje');
   mensaje.setAttribute('aria-live', 'polite');
   raiz.append(barra, lugar, mensaje, avisos);
+  if (agregados.panel) raiz.append(lugarPanel);
+  const deLaApp = (e: Event) => lugarBarra.contains(e.target as Node) || lugarPanel.contains(e.target as Node);
 
   // ---------------------------------------------------------------- cambios con historia
   function cambiar(nuevo: Programa): string | null {
@@ -159,7 +194,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
     } catch {
       /* se puede corregir desde el campo */
     }
-    const dato = !n.alto && ((l?.constante !== null && l?.constante !== undefined) || !!l?.lista || !!l?.complejo);
+    const dato = !n.alto && !!l && valorEscrito(l) !== undefined;
     const items: SeccionMenu['items'] = [
       { tipo: 'texto', etiqueta: dato ? 'Dato' : 'Fórmula', valor: n.texto, ayuda: dato ? 'x = 3' : 'y = 2·x + 1', alCambiar: (t) => conNodo(id, (m) => ({ ...m, texto: t })) },
     ];
@@ -225,6 +260,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
       items.push({ tipo: 'nota', texto: 'Adentro de un marco, una ecuación que vuelve a calcular una variable de afuera (x = (x + a/x)/2, con x = 1 afuera) es un estado: se repite vuelta tras vuelta. En un Iterar, k es la vuelta; en un Para cada, x es el elemento e i su posición.' });
       secciones.push({ titulo: 'Iterar', items });
     }
+    secciones.push(...(agregados.menuNodo?.(id, editor) ?? []));
     secciones.push({ items: [{ tipo: 'accion', etiqueta: 'Borrar este nodo', accion: () => conNodo(id, () => null) }] });
     return secciones;
   }
@@ -264,7 +300,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
       { tipo: 'accion', etiqueta: 'Agregar un nodo aquí…', accion: () => abrirRapido(x, y) },
       { tipo: 'accion', etiqueta: 'Deshacer', accion: deshacer },
       { tipo: 'accion', etiqueta: 'Rehacer', accion: rehacer },
-    ] }];
+    ] }, ...(agregados.menuFondo?.(editor) ?? [])];
   }
 
   // ---------------------------------------------------------------- cuadro rápido
@@ -360,7 +396,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
   // ---------------------------------------------------------------- teclado y doble clic
   raiz.addEventListener('keydown', (e) => {
     const enCampo = (e.target as HTMLElement).closest('input, textarea, select');
-    if (enCampo) return;
+    if (enCampo || deLaApp(e)) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) rehacer();
@@ -378,6 +414,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
     }
   });
   raiz.addEventListener('dblclick', (e) => {
+    if (deLaApp(e)) return;
     if ((e.target as HTMLElement).closest('.tj, .dato, .grf-marco, .mrc, input, button')) return;
     abrirRapido(e.clientX, e.clientY);
   });
@@ -385,10 +422,22 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
   // ---------------------------------------------------------------- dibujo
   function dibujar() {
     const r = aEscena(programa, config.notaciones, formatoDe(config.notaciones), calculoPropio);
+    ultimo = r;
+    // cada cambio arma la escena de nuevo: lo plegado y lo abierto a mano se conserva
+    const antes = escena as Escena | undefined;
+    const [plegadas, abiertos] = antes ? [antes.plegadas, antes.abiertos] : [resto.plegadas, resto.abiertos];
     escena = crearEscena(r.escena, {
+      // (las opciones de la escena que dio la app: chispa, alTocar, conPanel…)
+      ...resto,
       ...config,
+      elecciones: undefined,
+      plegadas,
+      abiertos,
       edicion: { menuNodo, menuFondo, menuMarco },
-      alCambiarConfig: (c) => (config = c),
+      alCambiarConfig: (c) => {
+        config = c;
+        resto.alCambiarConfig?.(c);
+      },
       // con `mover`, los nodos se mueven a mano y sus posiciones se guardan con el programa
       mover: resto.mover,
       alMover: (pos) => {
@@ -398,6 +447,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
         posicion = historia.length - 1;
         bDes.disabled = false;
         alCambiar?.(programa);
+        resto.alMover?.(pos);
       },
     });
     // cada cambio arma el esquema de nuevo: conserva su título
@@ -407,21 +457,26 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
     bDes.disabled = posicion === 0;
     bReh.disabled = posicion >= historia.length - 1;
     if (raiz.isConnected) requestAnimationFrame(() => escena.redibujar());
+    agregados.panel?.(lugarPanel, estado(), editor);
   }
+  const estado = (): EstadoEditor => ({ programa, valores: ultimo.resultados, problemas: ultimo.problemas, escena });
   function mostrarProblemas(ps: Problema[]) {
     avisos.replaceChildren(...ps.map((p) => el('li', '', p.texto)));
     ps.forEach((p) => escena.raiz.querySelector(`[data-n="${p.nodo}"], [data-out="${p.nodo}"]`)?.classList.add('con-problema'));
     if (!programa.nodos.length) avisos.append(el('li', 'edt-vacio', 'Doble clic en el fondo (o la tecla N) para agregar el primer nodo: un dato como «x = 3» o una ecuación como «y = 2x + 1».'));
   }
-  dibujar();
-
-  return {
+  const editor: Editor = {
     raiz,
     programa: () => programa,
     agregar,
+    cargar: (p) => cambiar(structuredClone(p)),
+    estado,
     deshacer,
     rehacer,
     redibujar: () => escena.redibujar(),
     escena: () => escena,
   };
+  dibujar();
+  agregados.barra?.(lugarBarra, editor);
+  return editor;
 }

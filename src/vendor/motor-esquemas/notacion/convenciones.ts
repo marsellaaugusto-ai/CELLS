@@ -366,18 +366,20 @@ function resolver(x: Extract<Nodo, { t: 'sem' }>, ctx: Ctx): Nodo {
     }
 
     // ---------- cálculo
-    case 'derivada': { // a = función, b = variable; o.orden
-      const k = Number(opt.orden ?? 1);
+    case 'derivada': { // a = función, b = variable; o.orden, o un tercer argumento si el orden es un símbolo (n)
+      const simbolico = x.a[2];
+      const k = simbolico ? NaN : Number(opt.orden ?? 1);
+      const nk = simbolico ?? n(k);
       const e = elegida(ctx, 'derivada');
       const d = derecho(ctx);
-      const potencia = (y: Nodo) => (k === 1 ? y : sup(y, n(k)));
+      const potencia = (y: Nodo) => (k === 1 ? y : sup(y, nk));
       const esTiempo = b && b.t === 'letra' && b.s === 't';
       if (e === 'newton' && esTiempo && k <= 3) return acento(k === 1 ? 'punto' : k === 2 ? 'dospuntos' : 'trespuntos', a);
       if (e === 'lagrange' || (e === 'newton' && !esTiempo)) {
-        const primas = k <= 3 ? sim('′'.repeat(k)) : par(n(k));
+        const primas = k >= 1 && k <= 3 ? sim('′'.repeat(k)) : par(nk);
         return sup(a, primas);
       }
-      if (e === 'euler') return fila(subsupD(b, k), a);
+      if (e === 'euler') return fila(subsupD(b, k === 1 ? undefined : nk), a);
       return { t: 'frac', num: fila(potencia(d), a), den: fila(d, potencia(b)) };
     }
     case 'parcial': { // a = función, resto = variables (repetidas para órdenes altos)
@@ -424,8 +426,8 @@ function resolver(x: Extract<Nodo, { t: 'sem' }>, ctx: Ctx): Nodo {
   }
   return fila(txt(`¿${x.k}?`));
 
-  function subsupD(y: Nodo, k: number): Nodo {
-    return { t: 'ind', base: recta('D'), sub: y, sup: k === 1 ? undefined : n(k) };
+  function subsupD(y: Nodo, orden?: Nodo): Nodo {
+    return { t: 'ind', base: recta('D'), sub: y, sup: orden };
   }
 }
 
@@ -437,6 +439,36 @@ function conAlfabeto(x: Nodo, alf: Alfabeto): Nodo {
 }
 
 // ---------------------------------------------------------------- expansión completa
+
+/** Los signos con que termina algo que se puede multiplicar: un cierre, una prima, ∞… */
+const CIERRES = new Set([')', ']', '}', '⟩', '⌋', '⌉', '′', '′′', '′′′', '″', '‴', '%', '∞', '!']);
+
+/** Si algo empieza con el nombre de una función (sen, ln, máx…). */
+function empiezaConFuncion(x: Nodo | undefined): boolean {
+  switch (x?.t) {
+    case 'fn': return true;
+    case 'fila': return empiezaConFuncion(x.h[0]);
+    case 'ind': return !x.presub && !x.presup && empiezaConFuncion(x.base);
+    case 'color': return empiezaConFuncion(x.n);
+    default: return false;
+  }
+}
+
+/** Si algo termina en un factor (no en un operador, una apertura o un espacio). */
+function terminaEnFactor(x: Nodo | undefined): boolean {
+  switch (x?.t) {
+    case 'num': case 'letra': case 'etq': case 'fn': case 'ind': case 'frac': case 'raiz': case 'delim': case 'matriz': case 'acento': return true;
+    case 'sim': return CIERRES.has(x.s);
+    case 'fila': return terminaEnFactor(x.h[x.h.length - 1]);
+    case 'color': return terminaEnFactor(x.n);
+    default: return false;
+  }
+}
+
+/** Un factor y una función al lado llevan un espacio fino en el medio: «x sen(x)», no «xsen(x)». */
+function conEspacioAntesDeFuncion(h: Nodo[]): Nodo[] {
+  return h.flatMap((y, i) => (i && empiezaConFuncion(y) && terminaEnFactor(h[i - 1]) ? [esp(0.17), y] : [y]));
+}
 
 function letras(ctx: Ctx, s: string, alf: Alfabeto | undefined): string {
   if (alf) return enAlfabeto(s, alf);
@@ -464,7 +496,7 @@ export function expandir(x: Nodo, e: Elecciones = {}, ctxPrevio?: Ctx): Nodo {
     case 'num': return { t: 'num', v: escribirNumero(x.v, ctx.formato, x.dec), c: x.c };
     case 'letra': return x.alf === 'rm' ? x : { t: 'letra', s: letras(ctx, x.s, x.alf), alf: 'rm', c: x.c };
     case 'etq': return { t: 'etq', s: es(ctx, 'etiquetas', 'rectas') ? x.s : enAlfabeto(x.s, 'it'), c: x.c };
-    case 'fila': return { t: 'fila', h: x.h.map(X) };
+    case 'fila': return { t: 'fila', h: conEspacioAntesDeFuncion(x.h.map(X)) };
     case 'ind': return { t: 'ind', base: X(x.base), sub: Xo(x.sub), sup: Xo(x.sup), presub: Xo(x.presub), presup: Xo(x.presup) };
     case 'frac': {
       const forma = x.forma ?? (es(ctx, 'fraccion', 'linea') ? 'linea' : 'apilada');

@@ -167,6 +167,8 @@ export interface OpcionesEscena extends Partial<Configuracion> {
   plegadas?: string[];
   /** cambió lo plegado (desde el menú o con doble clic en el título) */
   alPlegar?: (ids: string[]) => void;
+  /** se abrió o se cerró un programa por dentro (desde el menú o con `abrir`): los que quedaron abiertos */
+  alAbrir?: (ids: string[]) => void;
 }
 
 export interface Escena {
@@ -201,6 +203,8 @@ export interface Escena {
   animar(id: string, si?: boolean, o?: { modo?: ModoOscilador; periodo?: number; min?: number; max?: number }): void;
   /** pliega (true), despliega (false) o da vuelta (sin `si`) una tarjeta */
   plegar(id: string, si?: boolean): void;
+  /** abre (true), cierra (false) o da vuelta (sin `si`) el programa por dentro de una tarjeta con faceta grupo */
+  abrir(id: string, si?: boolean): void;
   /** se cumple cuando la escena terminó de dibujarse (fuentes, tarjetas, cables, juntas): para exportar imágenes y para las pruebas */
   readonly listo: Promise<void>;
   /** acerca o aleja la escena entera (de 0,3 a 2) y vuelve a trazar los cables */
@@ -212,11 +216,15 @@ export interface Escena {
   /** vuelve al acomodo automático (olvida las posiciones dadas o movidas a mano) */
   volverAlAcomodo(): void;
   readonly plegadas: string[];
+  /** las tarjetas con su programa abierto por dentro */
+  readonly abiertos: string[];
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
 /** Radio de las esquinas de los cables en carril (R4), con entrada gradual («suaves»). */
 const RADIO_EN_CARRIL = 16;
+/** Lo que se aparta de un cable la vuelta de un ciclo (además de sus 16 px): entra su rótulo en el medio. */
+const AIRE_DE_VUELTA = 8;
 
 /**
  * Un tramo en carril con un trecho a 60° (trazo «diagonal», en prueba): avanza hasta cerca del carril,
@@ -301,7 +309,7 @@ const nombreDato = (x: Dato) => dibujar(x.simbolo).textContent?.trim() || x.id;
 const codigo = (i: number) => `EC‑${String(i + 1).padStart(2, '0')}`;
 
 export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Escena {
-  const { conPanel = true, alCambiarConfig, alIrACelda, edicion, alCambiarDato, alTocar, recalcular: recalcularPorDefecto = true, pieles, desplazar = true, plegadas: plegadasIniciales, alPlegar, chispa, mover, alMover, alAcomodar, abiertos: abiertosIniciales, ...resto } = opciones;
+  const { conPanel = true, alCambiarConfig, alIrACelda, edicion, alCambiarDato, alTocar, recalcular: recalcularPorDefecto = true, pieles, desplazar = true, plegadas: plegadasIniciales, alPlegar, chispa, mover, alMover, alAcomodar, abiertos: abiertosIniciales, alAbrir, ...resto } = opciones;
   // una copia propia: los valores cambian al arrastrar un dato o al recalcular, sin tocar lo de la app
   const d: DatosEscena = { ...d0, datos: d0.datos.map((x) => ({ ...x })), tarjetas: d0.tarjetas.map((t) => ({ ...t, resultado: t.resultado && { ...t.resultado } })) };
   let config = normalizarConfig(resto).config;
@@ -428,6 +436,8 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
   const idGrupo = (t: string) => `${t}·grupo`;
   const vueltaDe = new Map<string, number>();
   const anidadas = new Map<string, Escena>();
+  /** los programas abiertos que traen posiciones y se acomodaron solos (porque el esquema va en vertical) */
+  const sinPosiciones = new Set<string>();
   /** nodo «Proceso de cálculo» de cada tarjeta (con la opción «pasos»), conectado desde su salida */
   const idProceso = (t: string) => `${t}·proceso`;
   let capas: string[][] = [];
@@ -663,11 +673,18 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     // grupos abiertos: el programa por dentro, como un esquema anidado conectado a la tarjeta
     for (const t of exteriores) {
       if (!t.grupo || !gruposAbiertos.has(t.id)) continue;
+      // las posiciones de un programa están pensadas a lo ancho: si este esquema va en vertical, no se usan
+      // y el programa se acomoda solo. Al cambiar de modo se arma de nuevo
+      const sinPos = modoGeneral() === 'v' && !!(t.grupo.escena.posiciones || t.grupo.escena.disposicion);
       let sub = anidadas.get(t.id);
+      if (sub && sinPos !== sinPosiciones.has(t.id)) sub = undefined;
+      if (sinPos) sinPosiciones.add(t.id);
+      else sinPosiciones.delete(t.id);
       if (!sub) {
         // el programa por dentro va en el mismo modo que este esquema (si este pasó a vertical porque no
         // entraba, el de adentro también): con modos distintos, los estilos de uno se mezclan en el otro
-        sub = crearEscena(t.grupo.escena, { ...config, modo: modoGeneral(), conPanel: false, pasos: false, ajustarAncho: false });
+        const adentro = sinPos ? { ...t.grupo.escena, posiciones: undefined, disposicion: undefined } : t.grupo.escena;
+        sub = crearEscena(adentro, { ...config, modo: modoGeneral(), conPanel: false, pasos: false, ajustarAncho: false });
         anidadas.set(t.id, sub);
       } else void sub.configurar({ ...config, modo: modoGeneral(), pasos: false, ajustarAncho: false });
       const caja = el('div', 'grp');
@@ -1126,6 +1143,11 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     // cada cable: salida, pasos por las capas intermedias y llegada. Cada cable vive en un lienzo
     // (el del esquema o el de adentro de un marco), y sus capas son las de ese lienzo
     const capasDe = (c: Element | null | undefined) => (c ? [...c.children].filter((x) => x.classList.contains('esc-capa')) as HTMLElement[] : []);
+    // la capa de un nodo en este esquema: uno abierto por dentro está en una capa del de afuera, que no cuenta
+    const capaPropia = (x: Element) => {
+      const c = x.closest<HTMLElement>('.esc-capa');
+      return c && lienzo.contains(c) ? c : null;
+    };
     const rutas: { o: Salida; pasos: Paso[]; l: Puerto; capa: number; ctx: HTMLElement; senal: string }[] = [];
     const vueltas: { o: Salida; l: Puerto; senal: string }[] = [];
     raiz.querySelectorAll<HTMLElement>('[data-in]').forEach((e) => {
@@ -1147,8 +1169,8 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
             ? { ent: { x: p.l, y: p.cy, dx: 1, dy: 0 }, sal: { x: p.r, y: p.cy, dx: 1, dy: 0 } }
             : { ent: { x: p.cx, y: p.t, dx: 0, dy: 1 }, sal: { x: p.cx, y: p.b, dx: 0, dy: 1 } };
         });
-        const ctx = (tj.closest('.esc-capa')?.parentElement ?? lienzo) as HTMLElement;
-        const capa = Math.max(0, capasDe(ctx).indexOf(o.el.closest<HTMLElement>('.esc-capa')!));
+        const ctx = (capaPropia(tj)?.parentElement ?? lienzo) as HTMLElement;
+        const capa = Math.max(0, capasDe(ctx).indexOf(capaPropia(o.el)!));
         rutas.push({ o, pasos: tramos, l, capa, ctx, senal: e.dataset.in! });
       }
       punto(l, false);
@@ -1163,40 +1185,6 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       p.dataset.senal = senal;
       svg.append(p);
     };
-    // los cables de vuelta (un ciclo, cálculo iterativo): punteados, por fuera de todo (abajo en
-    // horizontal, a la derecha en vertical), con el rótulo «↻ iterativo»
-    if (vueltas.length && !delNucleo) {
-      const nodos = [...lienzo.querySelectorAll<HTMLElement>('.tj, .dato, .mrc, .salida')].map((x) => q(x));
-      let afuera = horizontal ? Math.max(...nodos.map((b) => b.b)) : Math.max(...nodos.map((b) => b.r));
-      for (const { o, l, senal } of vueltas) {
-        afuera += 16;
-        const sale = horizontal ? { x: o.x + 14, y: o.y } : { x: o.x, y: o.y + 14 };
-        const llega = horizontal ? { x: l.x - 14, y: l.y } : { x: l.x, y: l.y - 14 };
-        const pts: Punto[] = horizontal
-          ? [o, sale, { x: sale.x, y: afuera }, { x: llega.x, y: afuera }, llega, l]
-          : [o, sale, { x: afuera, y: sale.y }, { x: afuera, y: llega.y }, llega, l];
-        const p = document.createElementNS(SVG, 'path');
-        p.setAttribute('d', esquinas(pts, 6, config.piel === 'r2' ? 'chaflan' : 'suaves'));
-        p.setAttribute('stroke', o.c);
-        p.setAttribute('class', 'vuelta de-ciclo');
-        p.dataset.senal = senal;
-        svg.append(p);
-        const t = document.createElementNS(SVG, 'text');
-        t.setAttribute('class', 'rotulo-vuelta');
-        t.setAttribute('fill', o.c);
-        if (horizontal) {
-          t.setAttribute('x', String((sale.x + llega.x) / 2));
-          t.setAttribute('y', String(afuera - 4));
-        } else {
-          t.setAttribute('x', String(afuera + 4));
-          t.setAttribute('y', String((sale.y + llega.y) / 2));
-        }
-        t.setAttribute('text-anchor', horizontal ? 'middle' : 'start');
-        t.textContent = '↻ iterativo';
-        svg.append(t);
-      }
-    }
-
     // trazo «recto» (en prueba): los datos se corren hacia los puertos que alimentan, sin cambiar su
     // orden ni encimarse, así su cable baja (o avanza) derecho en vez de doblar dos veces
     const trazo = trazoDe(config);
@@ -1271,6 +1259,48 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
             r.pasos[i] = horizontal ? { ent: { ...p.ent, y }, sal: { ...p.sal, y } } : { ent: { ...p.ent, x: y }, sal: { ...p.sal, x: y } };
           });
         }
+      }
+    }
+    // los cables de vuelta (un ciclo, cálculo iterativo): punteados, por fuera de todo (abajo en
+    // horizontal, a la derecha en vertical), con el rótulo «↻ iterativo». «Todo» son los nodos y también
+    // los cables que pasan por el costado de una capa: el rótulo va entre ese cable y la vuelta
+    if (vueltas.length && !delNucleo) {
+      const nodos = [...lienzo.querySelectorAll<HTMLElement>('.tj, .dato, .mrc, .grf-marco, .grp, .salida')].map((x) => q(x));
+      const w = (p: Punto) => (horizontal ? p.y : p.x);
+      const deCables = posicionesLibres ? [] : rutas.filter((r) => r.ctx === lienzo).flatMap((r) => r.pasos.map((x) => w(x.ent) + AIRE_DE_VUELTA));
+      let afuera = Math.max(...nodos.map((b) => (horizontal ? b.b : b.r)), ...deCables);
+      // en vertical los rótulos van a la derecha de la última vuelta, uno debajo del otro si coinciden
+      const derecha = afuera + 16 * vueltas.length + 4;
+      const alturas: number[] = [];
+      for (const { o, l, senal } of vueltas) {
+        afuera += 16;
+        const sale = horizontal ? { x: o.x + 14, y: o.y } : { x: o.x, y: o.y + 14 };
+        const llega = horizontal ? { x: l.x - 14, y: l.y } : { x: l.x, y: l.y - 14 };
+        const pts: Punto[] = horizontal
+          ? [o, sale, { x: sale.x, y: afuera }, { x: llega.x, y: afuera }, llega, l]
+          : [o, sale, { x: afuera, y: sale.y }, { x: afuera, y: llega.y }, llega, l];
+        const p = document.createElementNS(SVG, 'path');
+        p.setAttribute('d', esquinas(pts, 6, config.piel === 'r2' ? 'chaflan' : 'suaves'));
+        p.setAttribute('stroke', o.c);
+        p.setAttribute('class', 'vuelta de-ciclo');
+        p.dataset.senal = senal;
+        svg.append(p);
+        const t = document.createElementNS(SVG, 'text');
+        t.setAttribute('class', 'rotulo-vuelta');
+        t.setAttribute('fill', o.c);
+        if (horizontal) {
+          t.setAttribute('x', String((sale.x + llega.x) / 2));
+          t.setAttribute('y', String(afuera - 4));
+        } else {
+          let y = (sale.y + llega.y) / 2;
+          while (alturas.some((z) => Math.abs(z - y) < 14)) y += 14;
+          alturas.push(y);
+          t.setAttribute('x', String(derecha));
+          t.setAttribute('y', String(y));
+        }
+        t.setAttribute('text-anchor', horizontal ? 'middle' : 'start');
+        t.textContent = '↻ iterativo';
+        svg.append(t);
       }
     }
     const enCarril = cablesDe(config) === 'curvos' && trazo !== 'libre' && trazo !== 'suave';
@@ -2063,6 +2093,20 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     redibujar();
   }
 
+  /** un programa por dentro (faceta grupo): solo el de una tarjeta de afuera, que es donde se dibuja */
+  const puedeAbrirse = (id: string) => exteriores.some((t) => t.id === id && t.grupo);
+  function abrir(id: string, si?: boolean) {
+    const ya = gruposAbiertos.has(id);
+    const quiere = si ?? !ya;
+    if (quiere === ya || !puedeAbrirse(id)) return;
+    soltarNucleo();
+    if (quiere) gruposAbiertos.add(id);
+    else gruposAbiertos.delete(id);
+    alAbrir?.([...gruposAbiertos].filter(puedeAbrirse));
+    armar();
+    redibujar();
+  }
+
   /** el lugar chico para el gráfico de la app, después del valor de un dato o de un resultado */
   function lugarDeChispa(despues: ChildNode | null, id: string) {
     if (!despues) return;
@@ -2265,14 +2309,9 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       ] });
     }
     // faceta grupo: el programa que llama la tarjeta, por dentro
-    if (t.grupo) {
+    if (t.grupo && puedeAbrirse(t.id)) {
       secciones.push({ titulo: `Programa ${t.grupo.nombre}`, items: [
-        { tipo: 'accion', etiqueta: gruposAbiertos.has(t.id) ? 'Cerrar el programa' : 'Ver el programa por dentro', accion: () => {
-          if (gruposAbiertos.has(t.id)) gruposAbiertos.delete(t.id);
-          else gruposAbiertos.add(t.id);
-          armar();
-          requestAnimationFrame(() => redibujar());
-        } },
+        { tipo: 'accion', etiqueta: gruposAbiertos.has(t.id) ? 'Cerrar el programa' : 'Ver el programa por dentro', accion: () => abrir(t.id) },
       ] });
     }
     if (edicion) secciones.push(...edicion.menuNodo(t.id));
@@ -2436,6 +2475,10 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     },
     animar,
     plegar,
+    abrir,
+    get abiertos() {
+      return [...gruposAbiertos].filter(puedeAbrirse);
+    },
     get plegadas() {
       return [...plegadas];
     },

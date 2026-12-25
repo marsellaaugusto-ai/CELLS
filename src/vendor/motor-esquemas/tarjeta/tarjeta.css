@@ -328,6 +328,10 @@
 /* ---------- editor de nodos (src/editor/editor.ts) */
 .edt { position: relative; outline: none; }
 .edt-barra { position: absolute; top: 8px; left: 8px; z-index: 8; display: inline-flex; gap: 4px; }
+/* los lugares de la app: al final de la barra y debajo del esquema (vacío, no ocupa) */
+.edt-barra-app { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+.edt-panel { margin-top: 8px; }
+.edt-panel:empty { display: none; }
 .edt-boton { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--tinta); background: var(--lienzo); border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; }
 .edt-boton svg { width: 16px; height: 16px; }
 .edt-boton:disabled { opacity: 0.3; cursor: default; background: transparent; box-shadow: none; border-style: dashed; }

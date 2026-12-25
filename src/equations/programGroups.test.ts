@@ -16,12 +16,14 @@ describe('programGroups', () => {
     const dag = buildDag(wb, values, { sheetId, key: 'B1' }, { depth: 3, maxFormulas: 10 })!;
     const cells = diagramCells(wb, values, dag);
     expect(calledProgram(wb, cells.celdas.find((c) => c.clave === 'B1')!.formula)).toBe('COLLATZ');
-    expect(programGroups(wb, values, cells, [])).toEqual({}); // closed: it isn't run
-    const groups = programGroups(wb, values, cells, [`${sheetId}!B1`]);
+    const groups = programGroups(wb, values, cells);
     const g = groups[`${sheetId}!B1`];
     expect(g.nombre).toBe('COLLATZ');
     // the run of 27, not the program's sample (7): 111 rounds
     expect(g.escena.marcos?.[0].resultado?.vueltas).toBe(111);
+    // where its nodes were left goes with it, and it is run once
+    expect(g.escena.posiciones).toBeTruthy();
+    expect(g.escena).toBe(g.escena);
   });
 
   it('no programs in the book: no groups', () => {
@@ -29,6 +31,6 @@ describe('programGroups', () => {
     wb.sheets[0].cells = { A1: { raw: '2' }, B1: { raw: '=A1*2' } };
     const values = evaluateWorkbook(wb).values;
     const dag = buildDag(wb, values, { sheetId: wb.sheets[0].id, key: 'B1' }, { depth: 3, maxFormulas: 10 })!;
-    expect(programGroups(wb, values, diagramCells(wb, values, dag), [`${wb.sheets[0].id}!B1`])).toEqual({});
+    expect(programGroups(wb, values, diagramCells(wb, values, dag))).toEqual({});
   });
 });

@@ -78,11 +78,20 @@ test('una integral se lee como en el libro, con su función en una tarjeta; un p
   await cell(page, 'E31').click();
   const card = diagram.locator('.tj[data-n$="!E31"]');
   await expect(card).toContainText('111');
+  // opened and closed in the same scene: it isn't drawn anew
+  await diagram.first().evaluate((e) => e.setAttribute('data-same', 'si'));
   await card.locator('.tit').click({ button: 'right' });
   await page.getByRole('button', { name: 'Ver COLLATZ por dentro' }).click();
   await expect(diagram.locator('.mrc').first()).toContainText('111');
   await card.locator('.tit').click({ button: 'right' });
   await page.getByRole('button', { name: 'Cerrar COLLATZ' }).click();
   await expect(diagram.locator('.mrc')).toHaveCount(0);
+  await expect(page.locator('.esc[data-same="si"]')).toHaveCount(1);
+  // another number in its cell: opened, it shows the run of that one
+  await type(page, 'E30', '7');
+  await cell(page, 'E31').click();
+  await card.locator('.tit').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Ver COLLATZ por dentro' }).click();
+  await expect(diagram.locator('.mrc').first()).toContainText('16');
   expect(problems).toEqual([]);
 });

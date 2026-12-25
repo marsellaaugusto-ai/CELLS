@@ -14,7 +14,7 @@ en un producto propio y cerrado, siempre que se conserven sus avisos de copyrigh
 | [SSF](https://github.com/SheetJS/ssf) | Formatos de número de Excel | Apache 2.0 |
 | [IBM Plex](https://github.com/IBM/plex) | Tipografía | SIL Open Font License 1.1 |
 | [wigglystuff](https://github.com/koaning/wigglystuff) (FormulaDAG) | El orden de las filas del esquema de ecuaciones (`src/equations/layout.ts`, adaptado de su código; aviso completo abajo y en `src/equations/LICENSE-wigglystuff`). El esquema en pantalla lo dibuja `motor-esquemas`, código propio. | MIT |
-| [STIX Two Math](https://github.com/stipub/stixfonts), [Libertinus Math](https://github.com/alerque/libertinus), [Noto Sans Math](https://github.com/notofonts/math), IBM Plex Math (paquetes `@fontsource/*`) | Letras de las ecuaciones del esquema (`src/vendor/motor-esquemas`: `motor-esquemas`, código propio con licencia MIT, copiado del main del repositorio `Mathster-a11y/motor-esquemas`, commit `6f1ec92`) | SIL Open Font License 1.1 |
+| [STIX Two Math](https://github.com/stipub/stixfonts), [Libertinus Math](https://github.com/alerque/libertinus), [Noto Sans Math](https://github.com/notofonts/math), IBM Plex Math (paquetes `@fontsource/*`) | Letras de las ecuaciones del esquema (`src/vendor/motor-esquemas`: `motor-esquemas`, código propio con licencia MIT, copiado del main del repositorio `Mathster-a11y/motor-esquemas`, commit `14bb989`) | SIL Open Font License 1.1 |
 | [KaTeX](https://github.com/KaTeX/KaTeX) | Dibujar las ecuaciones | MIT |
 
 ## Aviso de licencia de wigglystuff (FormulaDAG)

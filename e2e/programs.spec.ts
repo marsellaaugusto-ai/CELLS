@@ -306,3 +306,54 @@ test('Ver en R4 dibuja el programa con el motor de esquemas; tocar un nodo vuelv
   await expect(editor.locator('.pg-node.pg-selected')).toContainText('paso');
   expect(problems).toEqual([]);
 });
+
+test('Editar en R4: el editor del motor cambia el programa del libro, con las fórmulas de la hoja', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'En blanco');
+  await type(page, 'A1', '=MI.PROGRAMA(3)');
+  await expect.poll(() => shown(page, 'A1')).toBe('10');
+  const editor = page.locator('.pg-editor');
+  await editor.getByRole('button', { name: 'Editar en R4' }).click();
+  const engine = editor.getByRole('group', { name: 'Editor en R4' });
+  await expect(engine.locator('.tj')).toHaveCount(1);
+
+  // a node written with a function of the sheet, joined by name
+  await engine.getByRole('button', { name: /Agregar un nodo/ }).click();
+  await page.keyboard.type('par = SI(ES.PAR(x); 1; 0)');
+  await page.keyboard.press('Enter');
+  await expect(engine.locator('.tj')).toHaveCount(2);
+  await expect(engine.locator('.edt-problemas')).toBeEmpty();
+  // its trial value
+  await engine.getByLabel('Valor de prueba de x').fill('4');
+  await page.keyboard.press('Enter');
+  await expect(engine.locator('.tj').first()).toContainText('17');
+  // Ctrl+Z undoes one change, and only here
+  await engine.locator('.edt').focus();
+  await page.keyboard.press('Control+z');
+  await expect(engine.getByLabel('Valor de prueba de x')).toHaveValue('3');
+  await expect(engine.locator('.tj')).toHaveCount(2);
+
+  // a template: the function of the sheet is now that one; the outputs not shown here stay
+  await engine.getByRole('button', { name: /Plantillas/ }).click();
+  await page.getByRole('button', { name: 'Collatz', exact: true }).last().click();
+  await expect(engine.locator('.mrc')).toContainText('condición cumplida');
+  await expect(editor.locator('.pg-engine-note')).toContainText('historial, pasos, motivo');
+  await type(page, 'A1', '=MI.PROGRAMA(27;"pasos")');
+  await expect.poll(() => shown(page, 'A1')).toBe('111');
+
+  // back to the canvas, with the same program
+  await editor.getByRole('button', { name: 'Editar en R4' }).click();
+  await expect(editor.locator('.pg-frame')).toHaveCount(1);
+  expect(problems).toEqual([]);
+});
+
+test('Editar en R4 dice por qué un programa no se puede abrir ahí', async ({ page }) => {
+  await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'Pasos de Collatz de una lista');
+  await page.locator('.pg-editor').getByRole('button', { name: 'Editar en R4' }).click();
+  await expect(page.locator('.pg-engine-no')).toContainText('un marco adentro de otro');
+});

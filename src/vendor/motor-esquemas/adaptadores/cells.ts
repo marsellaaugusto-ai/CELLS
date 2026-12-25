@@ -85,7 +85,7 @@ export interface EsquemaCells {
   /** separador de argumentos: «,» o «;» (con coma decimal, CELLS escribe «redondear(a + b; 9)») */
   separador?: ',' | ';';
   /**
-   * DERIVADA, DERIVAR, INTEGRAR y EVALUAR reciben la función como texto («x^2*B4»): con esta opción, la
+   * DERIVAR, DERIVADA, INTEGRAR y EVALUAR reciben la función como texto («x^2*B4»): con esta opción, la
    * función va en una tarjeta propia, f(x) = …, alimentada por las celdas que nombra, y la fórmula de la
    * celda la usa por su nombre (f′(x₀), ∫ₐᵇ f(x) dx, f(x₀)). Sin ella, la función se escribe adentro.
    */
@@ -158,6 +158,8 @@ export interface Nombrador {
   ref: (r: { sheet?: string; key: string }) => Nodo;
   /** un rango: sus celdas (si son pocas, se escriben una por una) o un símbolo con índice */
   rango: (r: { sheet?: string; from: string; to: string }) => { celdas: Nodo[] } | { indice: Nodo; desde: string; hasta: string };
+  /** el texto de una celda, si lo que tiene es un texto: la función o la variable de DERIVAR, INTEGRAR… */
+  texto?: (r: { sheet?: string; key: string }) => string | undefined;
 }
 
 const sinPar = (x: NodoCells): NodoCells => (x.t === 'par' ? sinPar(x.a) : x);
@@ -181,20 +183,140 @@ const EN_CASTELLANO: Record<string, string> = {
   ESPAR: 'ISEVEN', ESIMPAR: 'ISODD', 'IM.REAL': 'IMREAL', IMAGINARIO: 'IMAGINARY', 'IM.IMAGINARIO': 'IMAGINARY', COMPLEJO: 'COMPLEX',
   'IM.ABS': 'IMABS', 'IM.ANGULO': 'IMARGUMENT', 'IM.CONJUGADA': 'IMCONJUGATE', 'IM.RAIZ2': 'IMSQRT', 'IM.EXP': 'IMEXP', 'IM.LN': 'IMLN',
   'MULTIPLO.INFERIOR': 'FLOOR', 'MULTIPLO.SUPERIOR': 'CEILING', 'REDONDEAR.A': 'ROUNDTO',
+  // las de cálculo: su nombre canónico es el que se escribe en la hoja; CELLS las guarda en inglés
+  NDERIV: 'DERIVAR', DERIVATIVE: 'DERIVADA', INTEGRATE: 'INTEGRAR', EVALEXPR: 'EVALUAR',
 };
 /** Opciones de la traducción: nombres de función propios y el separador de argumentos. */
 export interface OpcionesTraduccion {
   nombres?: Record<string, string>;
   separador?: ',' | ';';
   /**
-   * Una función escrita como texto (DERIVADA, INTEGRAR…): si la app la abre aparte, devuelve el símbolo
+   * Una función escrita como texto (DERIVAR, INTEGRAR…): si la app la abre aparte, devuelve el símbolo
    * con que se la nombra (f) después de leerla con `leer`; null para escribirla adentro.
    */
   funcion?: (leer: () => Nodo, variable: Nodo) => Nodo | null;
 }
 
-/** Una dirección de celda dentro del texto de una función, ya leída como nombre (B4 → B_4). */
-const ES_CELDA = /^[A-Z]{1,3}_\d+$/;
+/** Las funciones de cálculo, que reciben la función como texto, y dónde puede ir su variable. */
+type DeCalculo = 'DERIVAR' | 'DERIVADA' | 'INTEGRAR' | 'EVALUAR';
+const DE_CALCULO: Record<DeCalculo, { numeros: number; variableDesde: number }> = {
+  // (desde qué argumento, después de la función, un texto es la variable: DERIVADA y EVALUAR la aceptan
+  // antes del número)
+  DERIVAR: { numeros: 2, variableDesde: 1 },
+  DERIVADA: { numeros: 1, variableDesde: 0 },
+  INTEGRAR: { numeros: 2, variableDesde: 2 },
+  EVALUAR: { numeros: 1, variableDesde: 0 },
+};
+/** La variable, si no se dice cuál es: la primera de estas que usa la función. */
+const VARIABLES_COMUNES = ['x', 't', 'y', 'z'];
+const INFINITO = /^([-−+]?)\s*(?:inf|infinito|infinity|∞)$/i;
+
+/** Una dirección en el texto de una función: B4, $B$4, Hoja2!B4 o 'Hoja 2'!B4. */
+const DIRECCION = /(?:('(?:[^']|'')+'|[\p{L}_][\p{L}\w.]*)!)?(?!LOG10\s*\()\$?\b([A-Z]{1,3})\$?(\d+)\b/gu;
+
+/** Lee el texto de una función o de un límite. Las direcciones pasan por el lector como nombres, y vuelven a ser referencias. */
+function leerTexto(t: string, nom?: Nombrador) {
+  const refs: { sheet?: string; key: string }[] = [];
+  const texto = t.trim().replace(/^=/, '').replace(DIRECCION, (_, hoja: string | undefined, col: string, num: string) => {
+    refs.push({ ...(hoja ? { sheet: hoja.replace(/^'|'$/g, '').replace(/''/g, "'") } : {}), key: `${col}${num}` });
+    return `ωω_${refs.length - 1}`;
+  });
+  return leerFormula(texto, {}, (nombre, simb) => (nom && nombre.startsWith('ωω_') ? nom.ref(refs[Number(nombre.slice(3))]) : simb));
+}
+
+/** Los nombres que usa una función: los de su texto, o los de su árbol si no llegó como texto. */
+function nombresDeFuncion(texto: string | undefined, y: NodoCells | undefined): string[] {
+  if (texto !== undefined) {
+    try {
+      return leerTexto(texto).variables;
+    } catch {
+      return [];
+    }
+  }
+  if (!y) return [];
+  if (y.t === 'name') return [y.name];
+  if (y.t === 'fn') return y.args.flatMap((z) => nombresDeFuncion(undefined, z));
+  if (y.t === 'op') return [...nombresDeFuncion(undefined, y.a), ...nombresDeFuncion(undefined, y.b)];
+  return y.t === 'neg' || y.t === 'par' || y.t === 'pct' ? nombresDeFuncion(undefined, y.a) : [];
+}
+
+/**
+ * Las funciones de cálculo de CELLS, con la variable al final y optativa:
+ * - DERIVAR(f; x₀; [orden]; [variable]), la derivada en un punto: f′(x₀), f″(x₀);
+ * - DERIVADA(f; [orden]; [variable]), la derivada escrita: df/dx, d²f/dx²;
+ * - INTEGRAR(f; desde; hasta; [variable]): ∫ f dx, con «inf» y «-inf» como ∞ y −∞;
+ * - EVALUAR(f; x₀; [variable]): f(x₀).
+ * La función llega como texto («x^2*B4») o en una celda que tiene ese texto; las celdas que nombra son
+ * referencias.
+ */
+function deCalculo(f: DeCalculo, args: NodoCells[], nom: Nombrador, o: OpcionesTraduccion): Nodo {
+  const T = (y: NodoCells) => nodoDesdeCells(y, nom, o);
+  const textoDe = (y: NodoCells | undefined) => (y?.t === 'str' ? y.v : y?.t === 'ref' ? nom.texto?.(y) : undefined);
+  const [y, ...resto] = args.map((z) => sinPar(z));
+  const textoF = textoDe(y);
+
+  // cuál de los otros argumentos es la variable: un texto que es un nombre, o el que está en su lugar
+  const { numeros, variableDesde } = DE_CALCULO[f];
+  const esNombre = (z: NodoCells) => {
+    const s = textoDe(z)?.trim();
+    return !!s && /^[A-Za-zα-ωΑ-Ω]\w*$/.test(s) && !INFINITO.test(s);
+  };
+  let k = resto.findIndex((z, i) => i >= variableDesde && esNombre(z));
+  if (k < 0 && resto[numeros]?.t === 'name') k = numeros;
+  // (EVALUAR con un solo argumento más: es el punto, no la variable)
+  if (f === 'EVALUAR' && resto.length < 2) k = -1;
+  const dada = k < 0 ? undefined : resto[k];
+  // (un argumento salteado llega como un texto vacío)
+  const valores = resto.filter((_, i) => i !== k).map((z) => (z.t === 'str' && !z.v.trim() ? undefined : z));
+  if (dada?.t === 'ref') nom.ref(dada);
+  const nombres = nombresDeFuncion(textoF, y);
+  const nombreVariable = dada ? (dada.t === 'name' ? dada.name : textoDe(dada)!.trim()) : VARIABLES_COMUNES.find((x) => nombres.includes(x)) ?? 'x';
+  const variable = simboloDeNombre(nombreVariable);
+
+  const leer = (): Nodo => {
+    if (!y) return fila();
+    if (textoF === undefined) return T(y);
+    // la función está en una celda: la celda también entra
+    if (y.t === 'ref') nom.ref(y);
+    try {
+      return leerTexto(textoF, nom).derecha;
+    } catch {
+      // un texto que no se entiende se muestra como está
+      return txt(`«${textoF}»`);
+    }
+  };
+  const nombre = o.funcion?.(leer, variable) ?? null;
+  const cuerpo = nombre ? fila(nombre, par(variable)) : leer();
+  const en = (x: Nodo, punto: Nodo) => sub(delim('', '|', x), fila(variable, rel('='), punto));
+  /** un número: un límite, el punto o el orden; «inf» es ∞, y otro texto se lee como una fórmula («pi/2») */
+  const numero = (z: NodoCells | undefined): Nodo => {
+    if (!z) return fila();
+    if (z.t === 'neg') return fila(op('−'), numero(sinPar(z.a)));
+    const s = z.t === 'str' ? z.v : z.t === 'name' ? z.name : undefined;
+    const inf = s === undefined ? null : INFINITO.exec(s.trim());
+    if (inf) return inf[1] === '-' || inf[1] === '−' ? fila(op('−'), sim('∞')) : sim('∞');
+    if (z.t !== 'str') return T(z);
+    try {
+      return leerTexto(z.v, nom).derecha;
+    } catch {
+      return T(z);
+    }
+  };
+  // el orden: un número, o una celda (dⁿf/dxⁿ, con la n que dice la celda)
+  const orden = f === 'DERIVAR' ? valores[1] : f === 'DERIVADA' ? valores[0] : undefined;
+  const derivada = (g: Nodo) => (!orden || orden.t === 'num' ? sem('derivada', [g, variable], orden ? { orden: orden.v } : {}) : sem('derivada', [g, variable, numero(orden)]));
+  switch (f) {
+    case 'DERIVADA': return derivada(nombre ?? par(cuerpo));
+    case 'DERIVAR': {
+      if (!nombre) return en(derivada(par(cuerpo)), numero(valores[0]));
+      const v1 = !orden ? 1 : orden.t === 'num' ? orden.v : null;
+      const primas = v1 !== null && [1, 2, 3].includes(v1) ? sim('′'.repeat(v1)) : par(numero(orden));
+      return fila(sup(nombre, primas), par(numero(valores[0])));
+    }
+    case 'INTEGRAR': return fila(integral(numero(valores[0]), numero(valores[1])), sem('integral-d', [cuerpo, variable]));
+    case 'EVALUAR': return nombre ? fila(nombre, par(numero(valores[0]))) : en(cuerpo, numero(valores[0]));
+  }
+}
 
 /** Traduce una fórmula de CELLS al árbol del motor. */
 export function nodoDesdeCells(x: NodoCells, nom: Nombrador, o: OpcionesTraduccion = {}): Nodo {
@@ -248,35 +370,12 @@ export function nodoDesdeCells(x: NodoCells, nom: Nombrador, o: OpcionesTraducci
     }
     case 'fn': {
       const a = x.args;
-      const uno = a[0] ? T(sinPar(a[0])) : fila();
       const f = EN_CASTELLANO[x.f.toUpperCase()] ?? x.f.toUpperCase();
       // un nombre propio de la app gana sobre todo
       const propio = o.nombres?.[x.f] ?? o.nombres?.[x.f.toUpperCase()];
       if (propio) return fila(fn(propio), par(argumentos(a)));
-      // DERIVADA(«x^2*B4»; «x»; x₀), DERIVAR(f; x), INTEGRAR(f; x; a; b), EVALUAR(f; x; x₀): la función
-      // llega como texto; las celdas que nombra son referencias
-      if (f === 'DERIVADA' || f === 'DERIVAR' || f === 'INTEGRAR' || f === 'EVALUAR') {
-        const variable = a[1] ? (sinPar(a[1]).t === 'str' ? simboloDeNombre((sinPar(a[1]) as { v: string }).v.trim() || 'x') : T(sinPar(a[1]))) : v('x');
-        const leer = (): Nodo => {
-          const y = a[0] ? sinPar(a[0]) : undefined;
-          if (!y) return fila();
-          if (y.t !== 'str') return T(y);
-          // (las direcciones B4 o $B$4 se leen como el nombre B_4 y vuelven a ser la celda)
-          const texto = y.v.replace(/\$?\b([A-Z]{1,3})\$?(\d+)\b/g, '$1_$2');
-          return leerFormula(texto, {}, (nombre, simb) => (ES_CELDA.test(nombre) ? nom.ref({ key: nombre.replace('_', '') }) : simb)).derecha;
-        };
-        const nombre = o.funcion?.(leer, variable) ?? null;
-        const cuerpo = nombre ? fila(nombre, par(variable)) : leer();
-        const conPar = (x: Nodo) => (nombre ? x : par(x));
-        const en = (x: Nodo, punto: Nodo) => sub(delim('', '|', x), fila(variable, rel('='), punto));
-        const arg = (k: number) => (a[k] ? T(sinPar(a[k])) : fila());
-        switch (f) {
-          case 'DERIVAR': return sem('derivada', [conPar(cuerpo), variable]);
-          case 'DERIVADA': return nombre ? fila(sup(nombre, sim('′')), par(arg(2))) : en(sem('derivada', [par(cuerpo), variable]), arg(2));
-          case 'INTEGRAR': return fila(integral(arg(2), arg(3)), cuerpo, sem('dif', [variable]));
-          default: return nombre ? fila(nombre, par(arg(2))) : en(cuerpo, arg(2));
-        }
-      }
+      if (f in DE_CALCULO) return deCalculo(f as DeCalculo, a, nom, o);
+      const uno = a[0] ? T(sinPar(a[0])) : fila();
       switch (f) {
         case 'SUM': return terminos(a, '+', (i) => suma(i));
         case 'PRODUCT': return terminos(a, '·', (i) => ({ t: 'grande', s: '∏', abajo: i }));
@@ -437,6 +536,10 @@ export function escenaDesdeCells(e: EsquemaCells): DatosEscena {
         entra(kr, s);
         return s;
       },
+      texto: (r) => {
+        const val = porId.get(id(hojaDe(c, r.sheet), r.key))?.valor;
+        return typeof val === 'string' ? val : undefined;
+      },
       rango: (r) => {
         const hoja = hojaDe(c, r.sheet);
         const claves = celdasDeRango(r.from, r.to);
@@ -458,7 +561,7 @@ export function escenaDesdeCells(e: EsquemaCells): DatosEscena {
         return { indice, desde: r.from, hasta: r.to };
       },
     };
-    // una función escrita como texto (DERIVADA, INTEGRAR…), abierta en su propia tarjeta f(x) = …;
+    // una función escrita como texto (DERIVAR, INTEGRAR…), abierta en su propia tarjeta f(x) = …;
     // la misma función en otra celda usa la misma tarjeta
     const funcion = (leer: () => Nodo, variable: Nodo): Nodo | null => {
       if (!e.funcionesAparte) return null;
@@ -472,7 +575,7 @@ export function escenaDesdeCells(e: EsquemaCells): DatosEscena {
       if (!f) {
         const n = funcionesPorCuerpo.size;
         const fid = `funcion:${n}`;
-        f = { id: fid, nombre: v('fgh'[n % 3] + (n >= 3 ? String(Math.floor(n / 3)) : ''), { c: colorDe(fid) }) };
+        f = { id: fid, nombre: v('fgh'[n % 3], { c: colorDe(fid), ...(n >= 3 ? { sub: String(Math.floor(n / 3)) } : {}) }) };
         funcionesPorCuerpo.set(clave, f);
         funcionesAbiertas.push({ id: fid, titulo: `Función de ${c.ref ?? c.clave}`, color: colorDe(fid), entradas: propias, ecuacion: fila(f.nombre, par(variable), rel('='), cuerpo), resultado: { simbolo: fila(f.nombre, par(variable)) } });
       }
