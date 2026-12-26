@@ -1,4 +1,5 @@
 import type { Value } from '../model/types';
+import type { RecorridoMarco } from '../vendor/motor-esquemas';
 
 // Programas: small programs drawn as nodes joined by wires (Programas mode). Each one is a sheet
 // function: =COLLATZ(A1), or =PROGRAMA("COLLATZ"; A1). Values on the wires are the same as a
@@ -82,6 +83,10 @@ export interface IterateNode extends NodeBase {
   /** The names given to what comes out of it (port → name), to read it by name in the engine's editor. */
   names?: Record<string, string>;
   label?: string;
+  /** The engine's chart of its rounds, beside the frame in R4 (absent: not shown). */
+  path?: RecorridoMarco;
+  /** Where that chart was left by hand, from the frame's corner (absent: the engine puts it beside the frame). */
+  pathAt?: { x: number; y: number };
 }
 
 /** Para cada: runs its inner nodes once per element of a list, and gathers the results. */
@@ -95,6 +100,10 @@ export interface EachNode extends NodeBase {
   /** As in an Iterar: the name given to the list that comes out. */
   names?: Record<string, string>;
   label?: string;
+  /** The engine's chart of its rounds, beside the frame in R4 (absent: not shown). */
+  path?: RecorridoMarco;
+  /** Where that chart was left by hand, from the frame's corner (absent: the engine puts it beside the frame). */
+  pathAt?: { x: number; y: number };
 }
 
 /**

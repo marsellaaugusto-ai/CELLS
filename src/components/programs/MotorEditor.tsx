@@ -7,6 +7,7 @@ import { exactIds, fromEngine, limits, toEngine, type EngineProgram } from '../.
 import { PROGRAM_TEMPLATES, programFrom } from '../../programs/templates';
 import type { Program } from '../../programs/types';
 import { readPref, writePref } from '../../storage/prefs';
+import { useMenuFocus } from './useMenuFocus';
 
 // motor-esquemas' node editor (R4) on a program of the book: nodes written as text («y = 2*x»),
 // joined by name. Cells reads the formulas and calculates them (motorCalc.ts), turns the program
@@ -29,6 +30,7 @@ export function MotorEditor({ program, change, functions, theme, children }: {
   children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  useMenuFocus(box, (b) => b.querySelector<HTMLElement>('.edt'));
   const editor = useRef<Editor | null>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   /** The program being calculated: the editor's, or the first one while the editor is being made. */

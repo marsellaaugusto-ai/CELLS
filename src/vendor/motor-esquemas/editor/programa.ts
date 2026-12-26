@@ -21,6 +21,7 @@ import { FORMATO_AR, type FormatoNumero } from '../notacion/numeros';
 import { asignarCapas } from '../tarjeta/capas';
 import type { DatosEscena } from '../tarjeta/escena';
 import { conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, vueltaActual, type DatosMarco } from '../tarjeta/marco';
+import type { RecorridoMarco } from '../tarjeta/recorrido';
 import { leerFormula, nombreEnTitulo, nombreLegible, simbolo, ErrorFormula, valorEscrito, type LecturaFormula } from './formula';
 
 export interface NodoEditor {
@@ -109,6 +110,8 @@ export interface MarcoEditor {
   resultado?: string;
   /** Para cada: el nombre de la lista que sale, para usarla afuera (por defecto, el del resultado en mayúscula) */
   salida?: string;
+  /** el gráfico del recorrido, al lado del marco: qué muestra (vacío: el primer estado según la vuelta) */
+  recorrido?: RecorridoMarco;
 }
 
 /** Una salida del programa: un nombre y la variable que da su valor. */
@@ -907,7 +910,7 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
         },
         ...(deResultado ? { resultados: { de: deResultado, simbolo: simbolo(salidaDeMarco(m), colores[nombreDe(deResultado) ?? '']), valores } } : {}),
         ...(sal.vueltas ? { salidas: { vueltas: true } } : {}),
-        resultado, traza,
+        resultado, traza, ...(m.recorrido ? { recorrido: m.recorrido } : {}),
       });
       return;
     }
@@ -927,7 +930,7 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
       condicion: cond?.nodo,
       tolerancia: m.tolerancia ?? undefined,
       maximo: maximoDe(m),
-      resultado, traza,
+      resultado, traza, ...(m.recorrido ? { recorrido: m.recorrido } : {}),
       ...(historiales.length || sal.vueltas || sal.motivo ? { salidas: { vueltas: !!sal.vueltas, motivo: !!sal.motivo, historial: historiales } } : {}),
       ...(conOtraForma.length ? { historiales: Object.fromEntries(conOtraForma.map((x) => [x, aValor(valorDe(historial(m.id, x))) ?? '—'])) } : {}),
     });

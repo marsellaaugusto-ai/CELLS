@@ -17,7 +17,7 @@ import { crearPanel } from '../config/panel';
 import { abrirMenu, conMenu, type SeccionMenu } from '../menu/menu';
 import { cargarFuente, FUENTES } from '../notacion/fuentes';
 import { conSimbolos, formatoDe } from '../tarjeta/tarjeta';
-import { decimalesDe, escala, marcas, marcasLog, pasoRedondo, redondear, type Escala } from './escalas';
+import { decimalesDe, escala, marcas, marcasLog, parejar, pasoRedondo, redondear, type Escala } from './escalas';
 import { rangoY, tramos, valoresX, type Punto2 } from './muestreo';
 
 export interface VariableGrafico {
@@ -63,7 +63,32 @@ export interface DatosGrafico {
   variables: VariableGrafico[];
   salidas: SalidaGrafico[];
   ejes?: Partial<Ejes>;
+  /** los valores ya vienen hechos, en el orden de las vueltas de un marco (ver `graficoDeRecorrido`): no se usa `f` */
+  recorrido?: RecorridoGrafico;
 }
+
+/** Un recorrido: un punto por vuelta, en orden. La única variable del gráfico es la del eje. */
+export interface RecorridoGrafico {
+  /** el número de cada vuelta */
+  vueltas: number[];
+  /** el valor en el eje de la variable, por vuelta */
+  xs: (number | null)[];
+  /** el valor de cada salida, por vuelta */
+  ys: Record<string, (number | null)[]>;
+  /** de qué salida del marco viene cada una (su cable) */
+  de: Record<string, string>;
+  /** une los puntos en el orden de las vueltas */
+  unir: boolean;
+  /** la misma escala en los dos ejes */
+  parejos: boolean;
+  /** el eje de la variable es el número de vuelta */
+  porVuelta: boolean;
+  /** el símbolo de la vuelta: k (o i) */
+  simbolo: Nodo;
+}
+
+/** hasta cuántas vueltas se dibuja un punto en cada una; con más, solo la línea y sus puntas */
+export const PUNTOS_A_LA_VISTA = 40;
 
 /** Propiedades propias de un gráfico (se cambian con el clic derecho; la app las puede guardar). */
 export interface PropiedadesGrafico {
@@ -90,6 +115,10 @@ export interface OpcionesGrafico extends Partial<Configuracion> {
    */
   entradaDe?: string;
   alCambiarEjes?: (e: Ejes) => void;
+  /** en un recorrido: se tocó (o se eligió con Enter) la vuelta de esta posición; null: otra vez la elegida */
+  alElegir?: (k: number | null) => void;
+  /** opciones de la app para el menú de propiedades, antes de las del gráfico */
+  menuPropio?: () => SeccionMenu[];
 }
 
 export interface Grafico {
@@ -102,6 +131,8 @@ export interface Grafico {
   fijarPropiedades(p: Partial<PropiedadesGrafico>): void;
   /** abre el menú de propiedades (lo mismo que el clic derecho) */
   abrirMenu(x: number, y: number): void;
+  /** en un recorrido: marca la vuelta de esa posición (null: ninguna) */
+  elegir(k: number | null): void;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -216,11 +247,24 @@ export function icono(nombre: 'cambiar' | 'escala-x' | 'escala-y' | 'tabla' | 'a
   return s;
 }
 
+/** El menor y el mayor (sin repartirlos como argumentos: un recorrido puede tener 100 000 vueltas). */
+function extremos(ys: number[]): [number, number] {
+  let [a, b] = [Infinity, -Infinity];
+  for (const y of ys) {
+    if (!Number.isFinite(y)) continue;
+    if (y < a) a = y;
+    if (y > b) b = y;
+  }
+  return a <= b ? [a, b] : [0, 1];
+}
+
 export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): Grafico {
-  const { conPanel = true, alCambiarEjes, entradaDe, propiedades: props0, alCambiarPropiedades, ...resto } = opciones;
+  const { conPanel = true, alCambiarEjes, entradaDe, propiedades: props0, alCambiarPropiedades, alElegir, menuPropio, ...resto } = opciones;
   let props: PropiedadesGrafico = { ...PROPIEDADES_GRAFICO, ...props0 };
   let config = normalizarConfig(resto).config;
   let ejes = ejesValidos(d, d.ejes);
+  const rec = d.recorrido;
+  let elegida: number | null = null;
   const valores: Record<string, number> = Object.fromEntries(d.variables.map((v) => [v.id, v.valor]));
   /** la variable con el rango propio que se le haya dado (clic derecho) */
   const varDe = (id: string): VariableGrafico => {
@@ -246,6 +290,12 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
     }
     const dec = paso !== undefined ? decimalesDe(paso) : a >= 100 ? 1 : a >= 1 ? 3 : 4;
     return escribirNumero(Number(x.toFixed(dec)), fmt(), dec);
+  };
+
+  /** un valor de un recorrido, con 8 cifras: cerca de donde converge, las vueltas se distinguen recién ahí */
+  const cifras = (x: number): string => {
+    const a = Math.abs(x);
+    return !Number.isFinite(x) || (a !== 0 && (a >= 1e9 || a < 1e-3)) ? numero(x) : escribirNumero(Number(x.toPrecision(8)), fmt());
   };
 
   const raiz = el('div', 'grf');
@@ -295,7 +345,7 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
       b.setAttribute('aria-pressed', String(s.id === ejes.salida));
       b.disabled = d.salidas.length === 1;
       b.onclick = () => fijar({ salida: s.id });
-      if (entradaDe && s.id === ejes.salida) b.dataset.in = entradaDe;
+      if (entradaDe && s.id === ejes.salida) b.dataset.in = rec?.de[s.id] ?? entradaDe;
       return b;
     });
     const variables = d.variables.map((v) => {
@@ -304,6 +354,7 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
       sel.setAttribute('aria-label', `Rol de ${v.nombre}`);
       sel.title = `${v.nombre}: ${NOMBRE_ROL[rol]}`;
       for (const r of ['x', 'c', 'p'] as Rol[]) sel.append(new Option(`${glifos[r]} · ${NOMBRE_ROL[r]}`, r, false, r === rol));
+      sel.disabled = !!rec; // (en un recorrido, lo que va en el eje se elige en el menú)
       sel.onchange = () => cambiar(conRol(d, ejes, v.id, sel.value as Rol));
       const rolEl = el('span', `grf-rol ${rol}`, el('span', '', glifos[rol]), sel);
       const fila_ = el('span', 'grf-var', rolEl, mt(v.simbolo));
@@ -396,7 +447,7 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
     const vc = ejes.curvas ? varDe(ejes.curvas) : null;
     const familia = vc ? (props.curvas.length ? props.curvas.slice(0, MAX_CURVAS) : valoresCurvas(vc)) : [NaN];
     const pasoFam = familia.length > 1 && !(vc && vc.log) ? Math.min(...familia.slice(1).map((c, i) => Math.abs(c - familia[i]))) : undefined;
-    const xs = valoresX(v.desde, v.hasta, 241, ejes.logVariable, v.entera);
+    const xs = rec ? rec.xs.map((x) => x ?? NaN) : valoresX(v.desde, v.hasta, 241, ejes.logVariable, v.entera);
     const evaluar = (args: Record<string, number>) => {
       try {
         return s.f(args);
@@ -405,7 +456,8 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
       }
     };
     const series = familia.map((c, i) => {
-      const pts = xs.map((x) => {
+      const pts = xs.map((x, k) => {
+        if (rec) return { x, y: rec.ys[s.id][k] ?? NaN };
         const args = { ...valores, [v.id]: x };
         if (vc) args[vc.id] = c;
         return { x, y: evaluar(args) };
@@ -418,7 +470,8 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
     let logSal = ejes.logSalida;
     if (logSal && !ys.some((y) => y > 0)) logSal = false;
     aviso.textContent = ejes.logSalida && !logSal ? 'La escala logarítmica necesita valores positivos: queda lineal.' : '';
-    let [y0, y1] = rangoY(logSal ? ys.filter((y) => y > 0) : ys);
+    // (un recorrido se ve entero: el pico de Collatz no es una asíntota)
+    let [y0, y1] = (rec ? extremos : rangoY)(logSal ? ys.filter((y) => y > 0) : ys);
     if (logSal) {
       y0 = 10 ** Math.floor(Math.log10(y0));
       y1 = 10 ** Math.ceil(Math.log10(y1));
@@ -433,20 +486,40 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
     const ancho = Math.max(260, util > 0 ? util : 420);
     const [kAlto, minAlto, maxAlto] = props.alto === 'bajo' ? [0.32, 130, 190] : props.alto === 'alto' ? [0.62, 230, 380] : [0.44, 170, 260];
     const alto = Math.round(Math.min(maxAlto, Math.max(minAlto, ancho * kAlto)));
-    const domV: [number, number] = [v.desde, v.hasta];
+    let domV: [number, number] = [v.desde, v.hasta];
     const nV = ejes.traspuesto ? Math.max(3, Math.round(alto / 50)) : Math.max(3, Math.round(ancho / 85));
     const nS = ejes.traspuesto ? Math.max(3, Math.round(ancho / 85)) : Math.max(3, Math.round(alto / 50));
-    const domS: [number, number] = logSal || fijo ? [y0, y1] : redondear(y0, y1, nS);
-    const tV = ejes.logVariable ? marcasLog(v.desde, v.hasta) : marcas(v.desde, v.hasta, nV);
-    const tS = logSal ? marcasLog(domS[0], domS[1]) : marcas(domS[0], domS[1], nS);
-    const pasoV = tV.length > 1 ? tV[1] - tV[0] : 1;
-    const pasoS = tS.length > 1 ? tS[1] - tS[0] : 1;
-    const txtV = tV.map((x) => numero(x, ejes.logVariable ? undefined : pasoV));
-    const txtS = tS.map((x) => numero(x, logSal ? undefined : pasoS));
+    let domS: [number, number] = logSal || fijo ? [y0, y1] : redondear(y0, y1, nS);
+    // el valor que va en el eje de un recorrido (que no es la vuelta) también empieza y termina en una marca
+    const propio = (props.rangos[v.id] ?? []).some((q) => q !== null);
+    if (rec && !v.entera && !propio) domV = ejes.logVariable ? [10 ** Math.floor(Math.log10(v.desde)), 10 ** Math.ceil(Math.log10(v.hasta))] : redondear(v.desde, v.hasta, nV);
     const largoTxt = (t: string[]) => Math.max(0, ...t.map((x) => x.length)) * 6.1;
-    const izq = Math.ceil(largoTxt(ejes.traspuesto ? txtV : txtS)) + 10;
     const arr = 20; // lugar para el rótulo del eje vertical
     const aba = 30; // marcas y rótulo del eje horizontal
+    /** las marcas de los dos ejes, sus textos y lo que ocupan los del vertical */
+    const marcar = () => {
+      const deV = ejes.logVariable ? marcasLog(domV[0], domV[1]) : marcas(domV[0], domV[1], nV).filter((x) => !v.entera || Number.isInteger(x));
+      const deS = logSal ? marcasLog(domS[0], domS[1]) : marcas(domS[0], domS[1], nS);
+      const pV = deV.length > 1 ? deV[1] - deV[0] : 1;
+      const pS = deS.length > 1 ? deS[1] - deS[0] : 1;
+      const aV = deV.map((x) => numero(x, ejes.logVariable ? undefined : pV));
+      const aS = deS.map((x) => numero(x, logSal ? undefined : pS));
+      return { tV: deV, tS: deS, pasoV: pV, pasoS: pS, txtV: aV, txtS: aS, izq: Math.ceil(largoTxt(ejes.traspuesto ? aV : aS)) + 10 };
+    };
+    let m = marcar();
+    if (rec?.parejos && !ejes.logVariable && !logSal && !propio && !fijo) {
+      const [baseV, baseS] = [domV, domS];
+      // dos veces: al agrandar un dominio pueden cambiar los textos del eje, y con ellos el lugar que queda
+      for (let i = 0; i < 2; i++) {
+        const lados: [number, number] = [ancho - 8 - m.izq, alto - aba - arr];
+        if (ejes.traspuesto) [domS, domV] = parejar(baseS, baseV, ...lados);
+        else [domV, domS] = parejar(baseV, baseS, ...lados);
+        const antes = m.izq;
+        m = marcar();
+        if (i) m.izq = antes;
+      }
+    }
+    const { tV, tS, pasoV, txtV, txtS, izq } = m;
     const rangoCorte: [number, number] = logSal ? [y0, y1] : domS;
     const eV: Escala = ejes.traspuesto ? escala(domV, [alto - aba, arr], ejes.logVariable) : escala(domS, [alto - aba, arr], logSal);
     // rótulos al final de cada curva (solo el valor), si quedan separados; si no, alcanza con la leyenda
@@ -498,16 +571,51 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
       if (ejes.traspuesto) cero.append(sv('line', { x1: eH.a(0), x2: eH.a(0), y1: arr, y2: abajo }));
       else cero.append(sv('line', { x1: izq, x2: ancho - der, y1: eV.a(0), y2: eV.a(0) }));
     }
+    if (rec && !ejes.logVariable && domV[0] < 0 && domV[1] > 0) {
+      if (ejes.traspuesto) cero.append(sv('line', { x1: izq, x2: ancho - der, y1: eV.a(0), y2: eV.a(0) }));
+      else cero.append(sv('line', { x1: eH.a(0), x2: eH.a(0), y1: arr, y2: abajo }));
+    }
     const curvas = sv('g', { class: 'grf-curvas' });
     const clip = `grf-clip-${Math.random().toString(36).slice(2, 8)}`;
     const defs = sv('defs');
     const cp = sv('clipPath', { id: clip });
-    const holgura = v.entera ? 6 : 2;
+    const holgura = v.entera || rec ? 6 : 2;
     cp.append(sv('rect', { x: izq - holgura, y: arr - holgura, width: ancho - der - izq + 2 * holgura, height: abajo - arr + 2 * holgura }));
     defs.append(cp);
     curvas.setAttribute('clip-path', `url(#${clip})`);
+    /** si un punto se puede dibujar (con una escala logarítmica, solo los valores positivos) */
+    const sirve = (p: Punto2) => Number.isFinite(p.x) && Number.isFinite(p.y) && !(logSal && p.y <= 0) && !(ejes.logVariable && p.x <= 0);
     for (const se of series) {
-      if (v.entera) {
+      if (rec) {
+        const punto = (p: Punto2, clase: string, r: number) => {
+          const q = P(p);
+          curvas.append(sv('circle', { cx: q.x, cy: q.y, r, class: clase, ...(clase === 'grf-inicio' ? { stroke: se.color } : { fill: se.color }) }));
+        };
+        const buenos = se.pts.filter(sirve);
+        if (rec.unir) {
+          let linea = '';
+          let sigue = false;
+          for (const p of se.pts) {
+            if (sirve(p)) {
+              const q = P(p);
+              linea += `${sigue ? ' L' : `${linea ? ' ' : ''}M`}${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
+            }
+            sigue = sirve(p);
+          }
+          curvas.append(sv('path', { d: linea, stroke: se.color, class: 'grf-linea grf-recorrido' }));
+        }
+        if (!rec.unir || buenos.length <= PUNTOS_A_LA_VISTA) buenos.forEach((p) => punto(p, 'grf-punto', rec.unir ? 3 : 3.5));
+        // de dónde sale (hueco) y dónde termina (más grande): en una trayectoria no se ve de otra forma
+        if (rec.unir && buenos.length) {
+          if (!rec.porVuelta) punto(buenos[0], 'grf-inicio', 4);
+          punto(buenos[buenos.length - 1], 'grf-punto grf-fin', 4.5);
+        }
+        const e = elegida === null ? undefined : se.pts[elegida];
+        if (e && sirve(e)) {
+          const q = P(e);
+          curvas.append(sv('circle', { cx: q.x, cy: q.y, r: 7, class: 'grf-elegida' }));
+        }
+      } else if (v.entera) {
         for (const p of se.pts) {
           if (!Number.isFinite(p.y) || (logSal && p.y <= 0)) continue;
           const q = P(p);
@@ -577,11 +685,13 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
       }
       const x = xs[i];
       cruz.style.display = '';
+      // (en una trayectoria se lee un punto, no una columna: va sin la recta)
+      linea.style.display = rec && !rec.porVuelta ? 'none' : '';
       const pos = ejes.traspuesto ? { x1: izq, x2: ancho - der, y1: eV.a(x), y2: eV.a(x) } : { x1: eH.a(x), x2: eH.a(x), y1: arr, y2: abajo };
       for (const [k, val] of Object.entries(pos)) linea.setAttribute(k, String(val));
       series.forEach((se, k) => {
         const p = se.pts[i];
-        const ok = Number.isFinite(p.y) && p.y >= rangoCorte[0] && p.y <= rangoCorte[1] && !(logSal && p.y <= 0);
+        const ok = sirve(p) && p.y >= rangoCorte[0] && p.y <= rangoCorte[1] && !(logSal && p.y <= 0);
         puntos[k].style.display = ok ? '' : 'none';
         if (ok) {
           const q = P(p);
@@ -590,30 +700,54 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
         }
       });
       // el valor primero; la variable arriba
-      tip.replaceChildren(el('div', 'grf-tip-var', mt(fila(v.simbolo, rel('='))), el('strong', '', numero(x, ejes.logVariable ? undefined : pasoV / 10)), v.unidad ? el('span', 'u', v.unidad) : ''));
+      tip.replaceChildren(el('div', 'grf-tip-var', mt(fila(v.simbolo, rel('='))), el('strong', '', v.entera ? numero(x, 1) : rec ? cifras(x) : numero(x, ejes.logVariable ? undefined : pasoV / 10)), v.unidad ? el('span', 'u', v.unidad) : ''));
+      if (rec && !rec.porVuelta) tip.prepend(el('div', 'grf-tip-var', mt(fila(rec.simbolo, rel('='))), el('strong', '', numero(rec.vueltas[i], 1))));
       for (const se of series) {
         const clave = el('i', 'grf-clave');
         clave.style.background = se.color;
-        tip.append(el('div', 'grf-tip-fila', clave, el('strong', '', numero(se.pts[i].y)), s.unidad ? el('span', 'u', s.unidad) : '', vc ? el('span', 'grf-tip-nombre', mt(fila(vc.simbolo, rel('='))), se.nombre) : ''));
+        tip.append(el('div', 'grf-tip-fila', clave, el('strong', '', rec ? cifras(se.pts[i].y) : numero(se.pts[i].y)), s.unidad ? el('span', 'u', s.unidad) : '', vc ? el('span', 'grf-tip-nombre', mt(fila(vc.simbolo, rel('='))), se.nombre) : ''));
       }
       tip.hidden = false;
-      const q = ejes.traspuesto ? { x: izq + 10, y: eV.a(x) } : { x: eH.a(x), y: arr };
+      const q = rec && !rec.porVuelta && sirve(series[0].pts[i]) ? P(series[0].pts[i]) : ejes.traspuesto ? { x: izq + 10, y: eV.a(x) } : { x: eH.a(x), y: arr };
       const derecha = q.x > ancho / 2;
       tip.style.left = derecha ? '' : `${q.x + 10}px`;
       tip.style.right = derecha ? `${ancho - q.x + 10}px` : '';
       tip.style.top = `${Math.min(alto - 90, Math.max(0, q.y))}px`;
-      sensor.setAttribute('aria-valuetext', `${v.nombre} ${numero(x)}: ${series.map((se) => `${se.nombre} ${numero(se.pts[i].y)}`).join(', ')}`);
+      sensor.setAttribute('aria-valuetext', `${rec && !rec.porVuelta ? `vuelta ${rec.vueltas[i]}, ` : ''}${v.nombre} ${numero(x)}: ${series.map((se) => `${se.nombre} ${numero(se.pts[i].y)}`).join(', ')}`);
     };
     const indice = (e: PointerEvent) => {
       const r = sensor.getBoundingClientRect();
       const pos = ejes.traspuesto ? eV.de(arr + e.clientY - r.top) : eH.de(izq + e.clientX - r.left);
       let mejor = 0;
+      if (rec && !rec.porVuelta) {
+        // el punto más cercano, en px (las medidas de la página vienen con el zoom del esquema)
+        const z = sensor.offsetWidth ? r.width / sensor.offsetWidth : 1;
+        const [px, py] = [izq + (e.clientX - r.left) / z, arr + (e.clientY - r.top) / z];
+        let cerca = Infinity;
+        series[0].pts.forEach((p, i) => {
+          if (!sirve(p)) return;
+          const c = P(p);
+          const dist = Math.hypot(c.x - px, c.y - py);
+          if (dist <= cerca) [mejor, cerca] = [i, dist];
+        });
+        return mejor;
+      }
       xs.forEach((x, i) => {
         if (Math.abs(x - pos) < Math.abs(xs[mejor] - pos)) mejor = i;
       });
       return mejor;
     };
     sensor.addEventListener('pointermove', (e) => leer(indice(e)));
+    if (rec && alElegir) {
+      const elegirEste = (i: number | null) => i !== null && alElegir(i === elegida ? null : i);
+      sensor.classList.add('elegible');
+      sensor.addEventListener('click', (e) => elegirEste(indice(e as PointerEvent)));
+      sensor.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        elegirEste(actual);
+      });
+    }
     sensor.addEventListener('pointerleave', () => leer(null));
     sensor.addEventListener('blur', () => leer(null));
     sensor.addEventListener('keydown', (e) => {
@@ -639,7 +773,8 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
     }
 
     // tabla: los mismos valores, sin depender del puntero
-    if (!tabla.hidden) {
+    if (!tabla.hidden && rec) tablaDelRecorrido(rec);
+    else if (!tabla.hidden) {
       const filas = valoresX(v.desde, v.hasta, 11, ejes.logVariable, v.entera).filter((_, i, a) => a.length <= 11 || i % Math.ceil(a.length / 11) === 0);
       const t = el('table');
       const encab = el('tr', '', el('th', '', mt(v.simbolo), v.unidad ? ` [${v.unidad}]` : ''));
@@ -660,6 +795,27 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
     }
     if (config.piel === 'r4') juntas();
     else marco.querySelector('.grf-juntas')?.remove();
+  }
+
+  /** la tabla de un recorrido: una fila por vuelta (de muchas, unas 25 parejas y la última) */
+  function tablaDelRecorrido(r: RecorridoGrafico) {
+    const v = varDe(ejes.variable);
+    const paso = Math.ceil(r.vueltas.length / 25);
+    const t = el('table');
+    const encab = el('tr', '', el('th', '', mt(r.simbolo)));
+    if (!r.porVuelta) encab.append(el('th', '', mt(v.simbolo), v.unidad ? ` [${v.unidad}]` : ''));
+    d.salidas.forEach((s) => encab.append(el('th', '', mt(s.simbolo), s.unidad ? ` [${s.unidad}]` : '')));
+    t.append(el('thead', '', encab));
+    const cuerpo = el('tbody');
+    r.vueltas.forEach((k, i) => {
+      if (i % paso && i !== r.vueltas.length - 1) return;
+      const tr = el('tr', '', el('td', '', numero(k, 1)));
+      if (!r.porVuelta) tr.append(el('td', '', cifras(r.xs[i] ?? NaN)));
+      d.salidas.forEach((s) => tr.append(el('td', '', cifras(r.ys[s.id][i] ?? NaN))));
+      cuerpo.append(tr);
+    });
+    t.append(cuerpo);
+    tabla.replaceChildren(t);
   }
 
   /** R4: ingletes desde las esquinas de la ventana hacia el arco de las esquinas del marco. */
@@ -732,14 +888,15 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
     const ponerLog = (horizontal: boolean, valor: boolean) => fijar(horizontal === hVar ? { logVariable: valor } : { logSalida: valor });
     const [fMin, fMax] = props.rangoFuncion;
     const secciones: SeccionMenu[] = [
+      ...(menuPropio?.() ?? []),
       { titulo: 'Ejes', items: [
         { tipo: 'opciones', etiqueta: 'Escala del eje x', valor: logH ? 'log' : 'lin', opciones: [['lin', 'Lineal'], ['log', 'Logarítmica']], alCambiar: (z) => ponerLog(true, z === 'log') },
         { tipo: 'opciones', etiqueta: 'Escala del eje y', valor: logV ? 'log' : 'lin', opciones: [['lin', 'Lineal'], ['log', 'Logarítmica']], alCambiar: (z) => ponerLog(false, z === 'log') },
         { tipo: 'casilla', etiqueta: 'Intercambiar los ejes', valor: ejes.traspuesto, alCambiar: (z) => fijar({ traspuesto: z }) },
       ] },
       { titulo: `Rango de ${base.nombre}`, items: [
-        { tipo: 'numero', etiqueta: 'Desde', valor: props.rangos[v.id]?.[0] ?? null, vacio: String(base.desde), alCambiar: (z) => fijarProps({ rangos: { ...props.rangos, [v.id]: [z, props.rangos[v.id]?.[1] ?? null] } }) },
-        { tipo: 'numero', etiqueta: 'Hasta', valor: props.rangos[v.id]?.[1] ?? null, vacio: String(base.hasta), alCambiar: (z) => fijarProps({ rangos: { ...props.rangos, [v.id]: [props.rangos[v.id]?.[0] ?? null, z] } }) },
+        { tipo: 'numero', etiqueta: 'Desde', valor: props.rangos[v.id]?.[0] ?? null, vacio: rec && !base.entera ? 'automático' : String(base.desde), alCambiar: (z) => fijarProps({ rangos: { ...props.rangos, [v.id]: [z, props.rangos[v.id]?.[1] ?? null] } }) },
+        { tipo: 'numero', etiqueta: 'Hasta', valor: props.rangos[v.id]?.[1] ?? null, vacio: rec && !base.entera ? 'automático' : String(base.hasta), alCambiar: (z) => fijarProps({ rangos: { ...props.rangos, [v.id]: [props.rangos[v.id]?.[0] ?? null, z] } }) },
       ] },
       { titulo: `Rango de ${salDe(ejes.salida).nombre}`, items: [
         { tipo: 'numero', etiqueta: 'Mínimo', valor: fMin, vacio: 'automático', alCambiar: (z) => fijarProps({ rangoFuncion: [z, props.rangoFuncion[1]] }) },
@@ -783,6 +940,11 @@ export function crearGrafico(d: DatosGrafico, opciones: OpcionesGrafico = {}): G
     propiedades: () => props,
     fijarPropiedades: fijarProps,
     abrirMenu: menu,
+    elegir(k) {
+      if (k === elegida) return;
+      elegida = k;
+      dibujarPlano();
+    },
   };
   return grafico;
 }

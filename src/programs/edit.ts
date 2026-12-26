@@ -1,7 +1,8 @@
 import { newId } from '../model/types';
 import { formulasOf, formulaVars, portsOf, variableProblem } from './ports';
 import { FRAME_HEAD, INNER, nodeHeight, nodeWidth, portSpot } from './layout';
-import type { NodeKind, Program, ProgramNode, PortRef } from './types';
+import { chartPlace, mapPath } from './framePath';
+import type { FrameNode, NodeKind, Program, ProgramNode, PortRef } from './types';
 import { isFrame } from './types';
 
 // Changes to a program made in the editor, as plain functions from one version to the next
@@ -125,6 +126,12 @@ export function moveNodes(p: Program, pos: Record<string, { x: number; y: number
     const n = out.nodes.find((m) => m.id === id && !m.parent);
     if (n) out = moveNode(out, id, Math.round(q.x) - n.x, Math.round(q.y) - n.y);
   }
+  // A frame's chart that was moved by hand: where it is from the frame.
+  const charts = new Map(out.nodes.flatMap((n) => {
+    const at = isFrame(n) && n.path ? chartPlace(pos, n.id) : undefined;
+    return at && (at.x !== (n as FrameNode).pathAt?.x || at.y !== (n as FrameNode).pathAt?.y) ? [[n.id, at] as const] : [];
+  }));
+  if (charts.size) out = { ...out, nodes: out.nodes.map((n) => (charts.has(n.id) ? ({ ...n, pathAt: charts.get(n.id) } as ProgramNode) : n)) };
   return out;
 }
 
@@ -166,11 +173,14 @@ export function disconnect(p: Program, wireId: string): Program {
 export function updateNode(p: Program, id: string, patch: Partial<ProgramNode>): Program {
   const before = p.nodes.find((m) => m.id === id);
   if (!before) return p;
-  const after = { ...before, ...patch } as ProgramNode;
+  let after = { ...before, ...patch } as ProgramNode;
   let wires = p.wires;
   // Renamed states keep their wires (n → m: in:n becomes in:m, and so on).
   if (before.kind === 'iterate' && after.kind === 'iterate' && before.states.join() !== after.states.join()) {
-    const rename = new Map(before.states.map((s, i) => [s, after.states[i]]));
+    const states = after.states;
+    const rename = new Map(before.states.map((s, i) => [s, states[i]]));
+    // The chart of its rounds follows the names too; of a state taken away, it shows another.
+    if (after.path) after = { ...after, path: mapPath(after.path, 'iterate', (s) => (states.length === before.states.length ? rename.get(s) : states.find((x) => x === s))) };
     const fix = (ref: PortRef): PortRef | null => {
       if (ref.node !== id) return ref;
       const m = /^(in|cur|next|out|hist):(.+)$/.exec(ref.port);

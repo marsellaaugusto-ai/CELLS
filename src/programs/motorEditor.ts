@@ -18,6 +18,7 @@ import {
 } from '../vendor/motor-esquemas';
 import { newId } from '../model/types';
 import { descendants, freeSpot } from './edit';
+import { chartPlace, chartSpot, mapPath } from './framePath';
 import { mapNames } from './formula';
 import { FRAME_HEAD, frameMin, INNER, nodeHeight, nodeWidth } from './layout';
 import { casesText, cellsText, sampleOf, splitNamed, typedFormula } from './motorNames';
@@ -334,7 +335,7 @@ function translate(p: Program): Translation {
 
   const marcos = p.nodes.filter(isFrame).map((f): EngineFrame => {
     const inside = p.nodes.filter((n) => a.scopeOf(n) === f.id && n.kind !== 'input' && n.kind !== 'output' && !inline.has(n.id)).map((n) => n.id);
-    const nodosDe = { id: f.id, titulo: f.label, nodos: inside };
+    const nodosDe = { id: f.id, titulo: f.label, nodos: inside, ...(f.path ? { recorrido: mapPath(f.path, f.kind, (s) => (f.kind === 'iterate' && f.states.includes(s) ? curName(f.id, s) : undefined)) } : {}) };
     /** What comes into the frame: what is written in its menu, or the name of where it comes from. */
     const comes = (port: string) => {
       const from = resolve(p, f, port);
@@ -384,6 +385,7 @@ function translate(p: Program): Translation {
   for (const n of p.nodes) {
     if (a.scopeOf(n) || inline.has(n.id) || (n.kind === 'output' && hidden.includes(n.name))) continue;
     posiciones[spotKey(n)] = isFrame(n) ? { x: n.x, y: n.y, ancho: n.w, alto: n.h } : { x: n.x, y: n.y };
+    if (isFrame(n)) Object.assign(posiciones, chartSpot(n));
   }
 
   return {
@@ -578,12 +580,21 @@ export function fromEngine(ep0: EngineProgram): Program {
     } else make(tidy({ id, ...at, parent: frameOf.get(m.id) }), text, from);
     link({ node: id, port: 'out' }, { node: m.id, port });
   };
+  /** Where a chart was left, if it isn't where it was (one out of the canvas is drawn at its edge, and stays saved as it was). */
+  const moved = (id: string) => {
+    const at = chartPlace(ep.posiciones, id), before = chartPlace(was.program.posiciones, id);
+    return at && (at.x !== before?.x || at.y !== before?.y) ? at : undefined;
+  };
   const conditions: (() => void)[] = [];
   for (const m of ep.marcos) {
     const b = baseNode.get(m.id), old = wasFrame.get(m.id), scene = shown.get(m.id);
     const label = old && old.titulo === m.titulo && b ? (b as { label?: string }).label : m.titulo;
     const size = b && isFrame(b) ? { x: b.x, y: b.y, w: b.w, h: b.h } : { ...place, w: 0, h: 0 };
-    const common = { id: m.id, ...size, label: label || undefined, parent: frameOf.get(m.id), names: sameNames(m, old) ? (b as FrameNode | undefined)?.names : namesOf(m, (x) => cellsState(m.id, x)) };
+    const common = { id: m.id, ...size, label: label || undefined, parent: frameOf.get(m.id), names: sameNames(m, old) ? (b as FrameNode | undefined)?.names : namesOf(m, (x) => cellsState(m.id, x)),
+      path: m.recorrido && mapPath(m.recorrido, m.tipo === 'paraCada' ? 'each' : 'iterate', (x) => (scene?.estados?.some((s) => s.id === x) ? cellsState(m.id, x) : undefined)),
+      // (its place, only while there is a chart; one inside another frame has no position of its own)
+      pathAt: m.recorrido && (moved(m.id) ?? (b && isFrame(b) ? b.pathAt : undefined)),
+    };
     if (m.tipo === 'paraCada') {
       const item = m.elemento ?? 'x';
       nodes.push(tidy({ ...common, kind: 'each', item: b?.kind === 'each' && old?.elemento === item ? b.item : item, index: b?.kind === 'each' ? b.index : 'i' }) as ProgramNode);

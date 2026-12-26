@@ -391,3 +391,95 @@ test('Editar en R4 dice por qué un programa no se puede abrir ahí', async ({ p
   await editor.getByRole('button', { name: 'Editar en R4' }).click();
   await expect(page.locator('.pg-engine-no')).toContainText('le falta el valor');
 });
+
+/** The frame's menu, with the chart of its rounds. */
+const roundsMenu = async (page: Page, where: Locator) => {
+  await where.locator('.mrc-tit').first().click({ button: 'right' });
+  return page.locator('.mnu').getByLabel('Gráfico del recorrido', { exact: true });
+};
+
+test('el gráfico del recorrido se guarda con el programa, en Ver en R4 y en Editar en R4', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'Collatz');
+  const editor = page.locator('.pg-editor');
+  await editor.getByRole('button', { name: 'Ver en R4' }).click();
+  const scene = editor.locator('.pg-scene'), chart = scene.locator('.grf-marco');
+  await expect(scene.locator('.mrc')).toHaveCount(1);
+  await expect(chart).toHaveCount(0);
+  await scene.locator('.esc').evaluate((e) => ((e as HTMLElement).dataset.mark = 'same'));
+
+  await (await roundsMenu(page, scene)).check();
+  await page.keyboard.press('Escape');
+  await expect(chart).toHaveCount(1);
+  // Taken away, and back with Ctrl+Z: always the same scene, not drawn again.
+  await (await roundsMenu(page, scene)).uncheck();
+  await page.keyboard.press('Escape');
+  await expect(chart).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(chart).toHaveCount(1);
+  await page.keyboard.press('Control+y');
+  await expect(chart).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(chart).toHaveCount(1);
+  await expect(scene.locator('.esc[data-mark="same"]')).toHaveCount(1);
+
+  // Moved by hand it stays there, from its frame; undone, it goes back beside it.
+  const gap = () => scene.evaluate((s) => {
+    const left = (q: string) => s.querySelector(q)!.getBoundingClientRect().left;
+    return Math.round(left('.grf-marco') - left('.mrc'));
+  });
+  const before = await gap();
+  await chart.scrollIntoViewIfNeeded();
+  const head = (await chart.locator('.grf-cab, .grf-tit').first().boundingBox())!;
+  await page.mouse.move(head.x + 30, head.y + head.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(head.x + 60, head.y + head.height / 2 + 60, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(gap).toBeGreaterThan(before + 15);
+  const moved = await gap();
+  /** (the engine rounds a little differently when it draws again) */
+  const off = async () => Math.abs((await gap()) - moved);
+  await page.keyboard.press('Control+z');
+  await expect.poll(gap).toBe(before);
+  await page.keyboard.press('Control+y');
+  await expect.poll(off).toBeLessThan(6);
+
+  // The page opened again: it is there, in the same place, in both views.
+  await page.waitForTimeout(800);
+  await page.reload();
+  // (a book with programs opens their tab by itself: pressed at that moment, it would close)
+  await expect(async () => {
+    if (!(await editor.isVisible())) await rail(page, 'Programas');
+    await expect(editor).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  if (!(await scene.count())) await editor.getByRole('button', { name: 'Ver en R4' }).click();
+  await expect(chart).toHaveCount(1);
+  await expect.poll(off).toBeLessThan(6);
+  await editor.getByRole('button', { name: 'Editar en R4' }).click();
+  const engine = editor.getByRole('group', { name: 'Editor en R4' });
+  await expect(engine.locator('.grf-marco')).toHaveCount(1);
+
+  // A node changed there doesn't lose it; taken away there, it goes from both.
+  await engine.getByRole('button', { name: /Agregar un nodo/ }).click();
+  await page.keyboard.type('doble = 2*n0');
+  await page.keyboard.press('Enter');
+  await expect(engine.locator('.grf-marco')).toHaveCount(1);
+  await editor.getByRole('button', { name: 'Ver en R4' }).click();
+  await expect(chart).toHaveCount(1);
+  await expect.poll(off).toBeLessThan(6);
+  await editor.getByRole('button', { name: 'Editar en R4' }).click();
+  await (await roundsMenu(page, engine)).uncheck();
+  await page.keyboard.press('Escape');
+  await expect(engine.locator('.grf-marco')).toHaveCount(0);
+  // (with the editor's own undo)
+  await page.keyboard.press('Control+z');
+  await expect(engine.locator('.grf-marco')).toHaveCount(1);
+  await page.keyboard.press('Control+y');
+  await expect(engine.locator('.grf-marco')).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Ver en R4' }).click();
+  await expect(scene.locator('.mrc')).toHaveCount(1);
+  await expect(chart).toHaveCount(0);
+  expect(problems).toEqual([]);
+});

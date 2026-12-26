@@ -263,3 +263,22 @@ Se abre, pero con menos:
 9. **Para cada sobre una matriz** la recorre por filas; Cells, elemento por elemento, y el resultado conserva la forma.
 10. **Fracciones muy largas.** Con Herón y más de 4 vueltas, el valor de la tarjeta tiene decenas de cifras y la estira. Convendría cortarla con «…» y dejar el número entero en el título.
 11. **Valores iniciales:** el menú también ofrece uno para variables que no son estados (en Collatz, «condición», que se calcula en la misma vuelta). Captura: `menu-marco-light-100.webp`.
+
+## Cells con el main `1f2902e`, v4.42
+
+`src/vendor/motor-esquemas` es el `src/` del main `1f2902e` (sin las pruebas), sin tocar. Compiló y pasó
+las pruebas sin cambiar nada. Los puntos de la v4.41 siguen pendientes, tal como están arriba. Capturas en
+claro y en oscuro, con la app al 100 % y al 80 %, en [capturas/motor-nuevo-5](capturas/motor-nuevo-5).
+
+### Qué usa ahora Cells
+
+- **Gráfico del recorrido:** se guarda en el marco (`path`, y `pathAt` con su lugar desde el marco si se movió a mano). «Ver en R4» usa `alCambiarRecorrido` y `ponerRecorrido`, sin volver a montar la escena; «Editar en R4» lo guarda en `MarcoEditor.recorrido`. La traducción está en `src/programs/framePath.ts`.
+- Todas las plantillas con un marco lo muestran. El panel «Gráfico» de Cells sigue estando.
+
+### Para arreglar o sumar en el motor
+
+- **El gráfico salta al empezar a moverlo a mano.** Con las posiciones de la app, si el marco dibujado es más ancho que el de la app (en Collatz, 1.410 px contra 740), al arrastrar el gráfico se corre de golpe unos 685 px a la derecha y queda lejos del puntero. Dónde: `tarjeta/escena.ts`, `correrLoTapado`. Mientras está al lado de su marco, guarda en `posicionesLibres` el lugar ya corrido; al soltarse de `alLado`, ese lugar se toma como dado y se corre otra vez.
+- **Menús en una tablet.** El menú se abre solo con `contextmenu` (`menu/menu.ts`), y Safari en iPad no lo manda al mantener apretado. Ahí no se puede prender el gráfico ni cambiar un nodo. Hace falta la pulsación larga (unos 500 ms sin moverse).
+- **Poner el lugar del gráfico desde la app.** `ponerRecorrido` lo deja siempre al lado de su marco. Si se deshace un cambio de lugar, Cells tiene que volver a montar la escena. Alcanzaría con un tercer argumento: `ponerRecorrido(marco, r, posición)`.
+- **Avisar la vuelta elegida** (`alElegirVuelta(marco, k)`), en el marco o en el gráfico. Con eso, tocar un punto podría mover también «Recorrer» de Cells.
+- **El foco después del menú.** Si el cambio vuelve a armar el marco (prender o sacar el gráfico), al cerrar el menú el foco queda en la página, porque el marco de antes ya no está. Cells lo devuelve al dibujo (`useMenuFocus.ts`); el motor podría buscar el marco nuevo por su id.

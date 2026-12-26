@@ -65,5 +65,18 @@ export function redondear(min: number, max: number, cantidad: number): [number, 
   return [Math.floor(min / paso + 1e-9) * paso, Math.ceil(max / paso - 1e-9) * paso];
 }
 
+/**
+ * La misma escala en los dos ejes (un círculo se ve como un círculo): agranda, alrededor de su centro, el
+ * dominio que sobra en un dibujo de `ancho` × `alto`.
+ */
+export function parejar(h: [number, number], v: [number, number], ancho: number, alto: number): [[number, number], [number, number]] {
+  const u = Math.min(ancho / (h[1] - h[0]), alto / (v[1] - v[0]));
+  const agrandar = (d: [number, number], largo: number): [number, number] => {
+    const [medio, mitad] = [(d[0] + d[1]) / 2, largo / u / 2];
+    return [medio - mitad, medio + mitad];
+  };
+  return [agrandar(h, ancho), agrandar(v, alto)];
+}
+
 /** Decimales que hacen falta para escribir las marcas de un paso dado. */
 export const decimalesDe = (paso: number) => Math.max(0, Math.min(8, -Math.floor(Math.log10(Math.abs(paso)) + 1e-9)));

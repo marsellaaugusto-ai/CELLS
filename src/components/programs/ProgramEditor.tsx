@@ -6,6 +6,8 @@ import { programFunctions } from '../../programs/functions';
 import { runProgram } from '../../programs/run';
 import { analyze } from '../../programs/structure';
 import { sampleValues } from '../../programs/sample';
+import { popoutKeys } from '../displays/hostDoc';
+import { setPath } from '../../programs/framePath';
 import { addNode, bounds, freeSpot, connect, deleteNode, descendants, disconnect, duplicateNode, isInside, stepName, moveNode, moveNodes, newNode, resizeFrame, updateNode } from '../../programs/edit';
 import { frameMin, loopPath, nodeWidth, portSpot, wirePath } from '../../programs/layout';
 import { varTex } from '../../programs/tex';
@@ -155,6 +157,14 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
     const t = e.target as HTMLElement;
     if (t.closest('input, textarea, select')) return;
     if (e.key === 'Escape') setDrag(null);
+    // Undo and redo, with the keyboard here (after a menu of the R4 view, say) and not in the sheet.
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y') && !e.defaultPrevented) {
+      e.preventDefault();
+      if (k === 'y' || e.shiftKey) popoutKeys.redo?.();
+      else popoutKeys.undo?.();
+      return;
+    }
     if (e.key !== 'Delete' && e.key !== 'Backspace') return;
     if (selected.wire) change((p) => disconnect(p, selected.wire!));
     else if (selected.node) change((p) => deleteNode(p, selected.node!));
@@ -421,6 +431,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             onPick={(id) => { setR4(false); setSelected({ node: id }); }}
             // A node moved in the R4 view moves on the canvas too (its frame's nodes go with it).
             onMove={(pos) => change((p) => moveNodes(p, pos))}
+            onPath={(frame, r) => change((p) => setPath(p, frame, r))}
           />
         </div>
       ) : (
