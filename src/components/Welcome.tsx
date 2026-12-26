@@ -4,9 +4,10 @@ import { MODES } from './ui';
 import { ModeIcon } from './ModeIcon';
 
 // The first time Cells opens in a browser: three ways to start, and the order of the panels on
-// the left (the order of the work). Shown once; Esc or a click outside closes it too.
+// the left (the order of the work). Shown once; Esc, × or a click outside close it and leave the
+// sample book that is open.
 
-export type WelcomeChoice = 'empty' | 'file' | 'example';
+export type WelcomeChoice = 'empty' | 'file' | 'example' | 'close';
 
 const STEPS: [string, string][] = [
   ['archivo', 'Cargá'],
@@ -24,13 +25,13 @@ export function Welcome({ onChoose, onFile }: { onChoose(c: WelcomeChoice): void
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
-      onChoose('empty');
+      onChoose('close');
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [onChoose]);
   return createPortal(
-    <div className="welcome-back" onMouseDown={() => onChoose('empty')}>
+    <div className="welcome-back" onMouseDown={() => onChoose('close')}>
       <div
         className="welcome"
         role="dialog"
@@ -38,7 +39,7 @@ export function Welcome({ onChoose, onFile }: { onChoose(c: WelcomeChoice): void
         aria-label="Bienvenida"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <button type="button" className="welcome-close" aria-label="Cerrar" title="Cerrar (Esc): empieza con una hoja vacía" onClick={() => onChoose('empty')}>
+        <button type="button" className="welcome-close" aria-label="Cerrar" title="Cerrar (Esc)" onClick={() => onChoose('close')}>
           ×
         </button>
         <h2>¿Cómo querés empezar?</h2>

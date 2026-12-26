@@ -18,7 +18,17 @@ test('the first time offers how to start; an example opens the Guía, and it doe
   expect(problems).toEqual([]);
 });
 
-test('the first time: an empty sheet is a click away, and Esc closes it too', async ({ page }) => {
+test('the first time: «Hoja vacía» opens an empty book', async ({ page }) => {
+  const problems = await openApp(page, { welcome: true });
+  await expect(cell(page, 'A1')).toHaveText('Producto');
+  await page.getByRole('dialog', { name: 'Bienvenida' }).getByRole('button', { name: /Hoja vacía/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Bienvenida' })).toBeHidden();
+  await expect(cell(page, 'A1')).toHaveText('');
+  await expect(cell(page, 'B2')).toHaveText('');
+  expect(problems).toEqual([]);
+});
+
+test('the first time: Esc closes the welcome and the panels are there', async ({ page }) => {
   const problems = await openApp(page, { welcome: true });
   const dialog = page.getByRole('dialog', { name: 'Bienvenida' });
   await page.keyboard.press('Escape');

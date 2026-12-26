@@ -2171,6 +2171,8 @@ export default function App() {
           onChoose={(choice: WelcomeChoice) => {
             writePref('cells:welcomed', true);
             setWelcome(false);
+            // The sample book stays in the list of books.
+            if (choice === 'empty') void panelProps.newBook();
             if (choice === 'example' || choice === 'file') {
               setMode(choice === 'example' ? 'guia' : 'archivo');
               setPanelOpen(true);
