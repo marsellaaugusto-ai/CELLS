@@ -261,9 +261,5 @@
 .pg-engine-no { padding: 24px; font-size: 13px; }
 .pg-engine-templates { background: var(--card); }
 .pg-engine-panel { position: sticky; left: 0; border-top: 1px solid var(--line); background: var(--card); }
-.pg-engine-inputs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; font-size: 12px; }
-.pg-engine-inputs label, .pg-engine-inputs form { display: inline-flex; align-items: center; gap: 6px; }
-.pg-engine-inputs input { width: 92px; min-height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--text); font: inherit; }
-.pg-engine-inputs input[aria-invalid="true"] { border-color: var(--bad); }
 .pg-engine-panel > .pg-plot-panel { width: auto; max-width: none; border-left: 0; border-top: 1px solid var(--line); max-height: none; min-height: 420px; }
 .pg-canvas-r4 .pg-scene > .esc { min-height: 100%; border-radius: 0; overflow: visible; width: max-content; min-width: 100%; }

@@ -1,7 +1,7 @@
 # motor-esquemas
 
 Copia del motor propio de esquemas de ecuaciones, del repositorio `Mathster-a11y/motor-esquemas`
-(rama `main`, commit `14bb989`): notación propia, tarjetas con las pieles R2, R3 y R4, marcos
+(rama `main`, commit `a65f8e4`): notación propia, tarjetas con las pieles R2, R3 y R4, marcos
 Iterar y Para cada, panel «Personalizar», proceso de cálculo, PDF, editor de nodos y las
 herramientas para enseñar. Licencia MIT.
 

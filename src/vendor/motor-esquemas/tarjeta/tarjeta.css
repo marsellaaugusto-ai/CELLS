@@ -288,6 +288,12 @@
 .esc.mv .mrc-tit { writing-mode: vertical-rl; transform: rotate(180deg); border-bottom: 0; border-left: 1px solid var(--borde); padding: 14px 6px; justify-content: flex-start; }
 .r2.esc.mv .mrc-tit, .r4.esc.mv .mrc-tit { border-left: 1.5px solid var(--tinta); }
 .esc.mv .mrc-fin { margin-left: 0; margin-top: auto; }
+/* las fórmulas de la condición van armadas derechas y giradas enteras (`acomodarLomos` mide su caja); el ✓, acostado */
+.esc.mv .mrc-tit { text-orientation: sideways; }
+.mrc-ec { display: inline-flex; }
+.esc.mv .mrc-cond { align-items: center; }
+.esc.mv .mrc-ec { position: relative; display: block; flex: none; width: var(--ec-alto, 1.2em); height: var(--ec-largo, auto); }
+.esc.mv .mrc-ec > .mt { position: absolute; left: 50%; top: 50%; width: max-content; writing-mode: horizontal-tb; transform: translate(-50%, -50%) rotate(90deg); }
 /* el lomo no estira el marco: se reparte en columnas a lo alto del interior */
 .esc.mv .mrc-tit { height: 0; min-height: 100%; box-sizing: border-box; flex-wrap: wrap; align-content: flex-start; gap: 4px 10px; }
 
@@ -327,6 +333,8 @@
 
 /* ---------- editor de nodos (src/editor/editor.ts) */
 .edt { position: relative; outline: none; }
+/* el aviso de la escena («no entra a lo ancho») va al lado de los botones de la barra, no debajo */
+.edt .esc-aviso { left: 124px; }
 .edt-barra { position: absolute; top: 8px; left: 8px; z-index: 8; display: inline-flex; gap: 4px; }
 /* los lugares de la app: al final de la barra y debajo del esquema (vacío, no ocupa) */
 .edt-barra-app { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
@@ -448,7 +456,7 @@
 .tj-tabla td { padding: 2px 8px; border-bottom: 1px solid color-mix(in srgb, var(--borde) 60%, transparent); }
 .tj-tabla td.num { text-align: right; }
 .tj-tabla tr.fila td, .tj-tabla .col { background: color-mix(in srgb, var(--c, var(--tinta)) 10%, transparent); }
-.tj-tabla td.cruce { background: color-mix(in srgb, var(--c, var(--tinta)) 26%, transparent); font-weight: 700; outline: 1.5px solid color-mix(in srgb, var(--c, var(--tinta)) 70%, transparent); outline-offset: -1.5px; }
+.tj-tabla tr.fila td.cruce { background: color-mix(in srgb, var(--c, var(--tinta)) 26%, transparent); font-weight: 700; outline: 1.5px solid color-mix(in srgb, var(--c, var(--tinta)) 70%, transparent); outline-offset: -1.5px; }
 .r2 .tj-tabla th, .r2 .tj-tabla td { border-color: var(--tinta); }
 /* qué hacer si no verifica */
 .res.con-que-hacer { flex-wrap: wrap; }

@@ -12,6 +12,7 @@
 // · Los números van alineados a la derecha, con el formato de números elegido.
 // La misma cuenta está en el núcleo (python/motor_esquemas/notacion/valores.py), con casos compartidos.
 
+import { aNumero } from '../calculo/pasos';
 import { delim, mat, n, sim, type Nodo } from '../notacion/arbol';
 
 export type Vector = number[];
@@ -21,9 +22,29 @@ export interface Complejo {
   re: number;
   im: number;
 }
-export type Valor = number | string | Vector | Matriz | Complejo;
+/**
+ * Una fracción exacta: 1/3 (la app calcula con fracciones). Los enteros grandes pueden ir como texto, para no
+ * perder cifras: { num: '123456789012345678901', den: 7 }.
+ */
+export interface Fraccion {
+  num: number | string;
+  den: number | string;
+}
+export type Valor = number | string | Vector | Matriz | Complejo | Fraccion;
 
 export const esComplejo = (v: unknown): v is Complejo => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as Complejo).re === 'number' && typeof (v as Complejo).im === 'number';
+
+export const esFraccion = (v: unknown): v is Fraccion => !!v && typeof v === 'object' && !Array.isArray(v) && 'num' in v && 'den' in v;
+/** Una fracción como número (para compararla o ponerla en una cuenta que no es exacta). */
+export const numeroDeFraccion = (f: Fraccion): number => Number(f.num) / Number(f.den);
+/** Una fracción escrita: «1/3», «−2/7»; con denominador 1, el entero. */
+export function textoDeFraccion(f: Fraccion): string {
+  const entero = (x: number | string) => String(x).trim();
+  const [n, d] = [entero(f.num), entero(f.den)];
+  const menos = n.startsWith('-') !== d.startsWith('-') && !/^-?0+$/.test(n);
+  const [a, b] = [n.replace(/^[-+]/, ''), d.replace(/^[-+]/, '')];
+  return `${menos ? '−' : ''}${a}${b === '1' ? '' : `/${b}`}`;
+}
 
 /**
  * Un complejo escrito con el formato de números elegido: «3,2 + 1,5i», «−2i», «4». La i va aparte (la
@@ -41,6 +62,20 @@ export function partesDeComplejo(c: Complejo, escribir: (x: number) => string): 
 export const MAXIMO_A_LA_VISTA = 6;
 /** Cuando no entran: las primeras que se muestran (después van los puntos suspensivos y la última). */
 const PRIMERAS = 4;
+
+/** Un valor como número, para ponerlo en una cuenta: una lista, una matriz, un complejo o un texto dan NaN. */
+export function numeroDe(v: Valor | null | undefined): number {
+  if (v === undefined || v === null || esArreglo(v) || esComplejo(v)) return NaN;
+  return esFraccion(v) ? numeroDeFraccion(v) : aNumero(v);
+}
+
+/** Un valor con las cifras de un registro (`cifras` significativas): los números, los de una lista o los de un complejo. */
+export function conCifras(v: Valor, cifras: number): Valor {
+  const f = (x: number) => (Number.isFinite(x) ? Number(x.toPrecision(cifras)) : x);
+  if (typeof v === 'number') return f(v);
+  if (esArreglo(v)) return esMatriz(v) ? v.map((fila) => fila.map(f)) : v.map(f);
+  return esComplejo(v) ? { re: f(v.re), im: f(v.im) } : v;
+}
 
 export const esArreglo = (v: Valor | undefined): v is Vector | Matriz => Array.isArray(v);
 export const esMatriz = (v: Vector | Matriz): v is Matriz => v.length > 0 && Array.isArray(v[0]);

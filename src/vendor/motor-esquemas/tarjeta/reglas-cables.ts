@@ -119,6 +119,9 @@ function corte(p1: Punto, p2: Punto, p3: Punto, p4: Punto): Punto | null {
 
 /** Los cruces entre cables de señales distintas (los de una misma señal se abren, no se cruzan). */
 export function cruces(cables: CableMuestreado[]): Cruce[] {
+  // un cable que empieza donde termina otro lo continúa (el tramo de un registro y el cable que sale del
+  // borde del marco, en el mismo puerto): ahí no se cruzan, aunque no estén del todo alineados
+  const sigue = (A: Punto[], B: Punto[], c: Punto) => cerca(A[A.length - 1], B[0], 1.5) && cerca(c, B[0], 1.5);
   const res: Cruce[] = [];
   for (let i = 0; i < cables.length; i++) {
     for (let j = i + 1; j < cables.length; j++) {
@@ -132,7 +135,7 @@ export function cruces(cables: CableMuestreado[]): Cruce[] {
         for (const l of [...cand].sort((x, y) => x - y)) {
           const c = corte(A[k - 1], A[k], B[l - 1], B[l]);
           // un mismo cruce puede caer justo entre dos muestras: se cuenta una vez
-          if (!c || (ultimo && Math.hypot(c.x - ultimo.x, c.y - ultimo.y) < 6)) continue;
+          if (!c || (ultimo && Math.hypot(c.x - ultimo.x, c.y - ultimo.y) < 6) || sigue(A, B, c) || sigue(B, A, c)) continue;
           ultimo = c;
           const a1 = Math.atan2(A[k].y - A[k - 1].y, A[k].x - A[k - 1].x);
           const a2 = Math.atan2(B[l].y - B[l - 1].y, B[l].x - B[l - 1].x);

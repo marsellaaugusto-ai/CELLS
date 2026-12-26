@@ -5,15 +5,18 @@
 // - operadores + − * · / ^ y paréntesis; el producto también puede ir implícito (2x, 3(a+b));
 // - funciones: sen/sin, cos, tg/tan, arcsen, arccos, arctg, senh, cosh, tgh, ln, log, exp, raiz/sqrt,
 //   abs; constantes pi y e. También como se escriben en una hoja, en mayúsculas o no: SENO(x), RAIZ(x),
-//   LOG10(x), POTENCIA(a; b), PI();
+//   LOG10(x), POTENCIA(a; b), PI(). La raíz y el logaritmo aceptan índice y base: raiz(x; 3), log(x; 2);
+//   cbrt(x) es la raíz cúbica;
+// - exponentes escritos arriba: x², x⁻¹;
 // - de la hoja: si(cond; a; b) (por tramos), a mod b o residuo(a; b), máx, mín, redondear,
-//   redondear.mas, redondear.menos, entero, truncar, promedio (argumentos separados por «;»);
+//   redondear.mas, redondear.menos, entero, truncar, promedio (argumentos separados por «;», o por una
+//   coma que no esté entre dos cifras: «máx(a, b)»; pegada a las dos, «2,5», es la decimal);
 // - números complejos (3 + 4i: la i pegada al número) y listas ([6; 7; 27]) como datos.
 // Da el árbol de presentación del motor (la división es una fracción apilada, la potencia un
 // superíndice) y la lista de variables que usa.
 
 import type { Color, Nodo } from '../notacion/arbol';
-import { casos, fila, fn, fr, n, op, par, raiz, rel, sem, sim as signo, sup, txt, v } from '../notacion/arbol';
+import { casos, fila, fn, fr, n, op, par, raiz, rel, sem, sim as signo, sub, sup, txt, v } from '../notacion/arbol';
 import { clave } from '../calculo/pasos';
 import type { ValorCalculo } from '../calculo/general';
 import { enAlfabeto } from '../notacion/alfabetos';
@@ -31,7 +34,7 @@ const FUNCIONES: Record<string, string> = {
   arcsen: 'arcsen', arcsin: 'arcsen', asin: 'arcsen', asen: 'arcsen', aseno: 'arcsen', arccos: 'arccos',
   acos: 'arccos', acoseno: 'arccos', arctg: 'arctg', arctan: 'arctg', atan: 'arctg', senh: 'senh', sinh: 'senh',
   senoh: 'senh', cosh: 'cosh', tgh: 'tgh', tanh: 'tgh', ln: 'ln', log: 'log', exp: 'exp', raiz: 'raiz',
-  raíz: 'raiz', sqrt: 'raiz', abs: 'abs',
+  raíz: 'raiz', sqrt: 'raiz', cbrt: 'cubica', abs: 'abs',
 };
 /** las que tienen su propia forma: cómo se escriben → cuál es */
 const ESPECIALES: Record<string, string> = { si: 'si', if: 'si', tramos: 'tramos', residuo: 'residuo', mod: 'residuo', potencia: 'potencia', power: 'potencia' };
@@ -44,13 +47,31 @@ const RELACION: Record<string, string> = { '<=': '≤', '>=': '≥', '<>': '≠'
 
 type Tok = { k: 'num' | 'id' | 'op' | '(' | ')' | '=' | ';' | '[' | ']' | 'rel' | 'im'; v: string };
 
-function tokens(t: string): Tok[] {
+/** los exponentes escritos arriba (x², x⁻¹), como se leen */
+const ARRIBA = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+
+/** Cómo se lee un texto que no es del editor (la función que se escribe en una celda, por ejemplo). */
+export interface OpcionesLectura {
+  /**
+   * Una coma entre dos cifras («máx(2,5)»): 'decimal' (por defecto; si así no se entiende, separa
+   * argumentos) o 'argumentos' (al revés: si así no se entiende, es la decimal).
+   */
+  coma?: 'decimal' | 'argumentos';
+  /** letras que son variables: un nombre de dos o tres letras que tiene alguna es un producto (xy = x·y) */
+  letras?: string[];
+}
+
+/** un nombre que es un producto de letras: «xy», «ax» (con x entre las letras), pero no «mu», «pi» o «tan(» */
+const esProducto = (nombre: string, letras: string[], sigue: string) =>
+  /^[A-Za-z]{2,3}$/.test(nombre) && !Object.hasOwn(GRIEGAS, nombre) && nombre !== 'mod' && nombre !== 'pi' && !/^\s*\(/.test(sigue) && [...nombre].some((x) => letras.includes(x));
+
+function tokens(t: string, coma: 'decimal' | 'argumentos', letras: string[]): Tok[] {
   const out: Tok[] = [];
   let i = 0;
   while (i < t.length) {
     const c = t[i];
     if (/\s/.test(c)) { i++; continue; }
-    const num = /^(\d+(?:[.,]\d+)?)(?:[eE][-+]?\d+)?/.exec(t.slice(i));
+    const num = (coma === 'decimal' ? /^(\d+(?:[.,]\d+)?)(?:[eE][-+]?\d+)?/ : /^(\d+(?:\.\d+)?)(?:[eE][-+]?\d+)?/).exec(t.slice(i));
     if (num) {
       out.push({ k: 'num', v: num[0].replace(',', '.') });
       i += num[0].length;
@@ -64,7 +85,19 @@ function tokens(t: string): Tok[] {
     const log10 = /^log10(?=\s*\()/i.exec(t.slice(i));
     if (log10) { out.push({ k: 'id', v: 'log' }); i += log10[0].length; continue; }
     const id = /^Σ?[A-Za-zα-ωΑ-ΩáéíóúÁÉÍÓÚ](?:[A-Za-zα-ωΑ-ΩáéíóúÁÉÍÓÚ.]*[A-Za-zα-ωΑ-ΩáéíóúÁÉÍÓÚ])?(?:_[A-Za-z0-9α-ω]+)?/.exec(t.slice(i));
-    if (id) { out.push({ k: 'id', v: id[0] }); i += id[0].length; continue; }
+    if (id) {
+      i += id[0].length;
+      if (letras.length && esProducto(id[0], letras, t.slice(i))) out.push(...[...id[0]].map((x): Tok => ({ k: 'id', v: x })));
+      else out.push({ k: 'id', v: id[0] });
+      continue;
+    }
+    const arriba = /^(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/.exec(t.slice(i));
+    if (arriba) {
+      out.push({ k: 'op', v: '^' }, ...(arriba[1] ? [{ k: 'op', v: '−' } as Tok] : []), { k: 'num', v: [...arriba[2]].map((x) => ARRIBA.indexOf(x)).join('') });
+      i += arriba[0].length;
+      continue;
+    }
+    if (c === ',') { out.push({ k: ';', v: ';' }); i++; continue; }
     if ('+-−*·×/^'.includes(c)) { out.push({ k: 'op', v: c }); i++; continue; }
     if (c === '(' || c === ')' || c === '=' || c === ';' || c === '[' || c === ']') { out.push({ k: c, v: c }); i++; continue; }
     throw new ErrorFormula(`no se entiende «${c}»`);
@@ -140,8 +173,22 @@ export const valorEscrito = (l: LecturaFormula): ValorCalculo | undefined => l.c
 /**
  * `mapa` puede cambiar el símbolo de una variable según el lado del «=» (en un marco: xₖ₊₁ = … xₖ …).
  */
-export function leerFormula(texto: string, colores: Record<string, string> = {}, mapa?: MapaDeSimbolos): LecturaFormula {
-  const ts = tokens(texto.trim());
+export function leerFormula(texto: string, colores: Record<string, string> = {}, mapa?: MapaDeSimbolos, opciones: OpcionesLectura = {}): LecturaFormula {
+  const coma = opciones.coma ?? 'decimal';
+  try {
+    return leerCon(texto, colores, mapa, coma, opciones.letras ?? []);
+  } catch (e) {
+    // una coma entre dos cifras se puede leer de dos maneras: si una no se entiende, se prueba la otra
+    if (!(e instanceof ErrorFormula) || !/\d,\d/.test(texto)) throw e;
+    try {
+      return leerCon(texto, colores, mapa, coma === 'decimal' ? 'argumentos' : 'decimal', opciones.letras ?? []);
+    } catch {
+      throw e;
+    }
+  }
+}
+function leerCon(texto: string, colores: Record<string, string>, mapa: MapaDeSimbolos | undefined, coma: 'decimal' | 'argumentos', letras: string[]): LecturaFormula {
+  const ts = tokens(texto.trim(), coma, letras);
   if (!ts.length) throw new ErrorFormula('la fórmula está vacía');
   let nombre: string | null = null;
   let i = 0;
@@ -272,8 +319,22 @@ export function leerFormula(texto: string, colores: Record<string, string> = {},
     if (t.k === 'id') {
       const f = Object.hasOwn(FUNCIONES, enHoja) ? FUNCIONES[enHoja] : null;
       if (f) {
-        const arg = sinParentesis(atomo());
-        if (f === 'raiz') return raiz(arg);
+        // la raíz y el logaritmo pueden llevar un segundo argumento: el índice y la base
+        let arg: Nodo;
+        let segundo: Nodo | null = null;
+        if (f === 'raiz' || f === 'log') {
+          i++;
+          arg = fila(...expresion());
+          if (ver()?.k === ';') {
+            i++;
+            segundo = fila(...expresion());
+          }
+          if (ver()?.k !== ')') throw new ErrorFormula(`falta cerrar «${t.v}(…)»`);
+          i++;
+        } else arg = sinParentesis(atomo());
+        if (f === 'raiz') return segundo ? raiz(arg, segundo) : raiz(arg);
+        if (f === 'cubica') return raiz(arg, n(3));
+        if (segundo) return fila(sub({ t: 'fn', s: 'log' }, segundo), par(arg));
         if (f === 'abs') return { t: 'delim', a: '|', c: '|', cuerpo: arg };
         if (f === 'ln') return sem('ln', [arg]);
         if (f === 'exp') return sup(sem('e'), arg);

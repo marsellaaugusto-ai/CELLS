@@ -10,6 +10,7 @@ export * from './config/configuracion';
 export { crearPanel, type OpcionesPanel, type Panel } from './config/panel';
 export { crearEscena, type Dato, type DatosEscena, type Escena, type FacetaGrupo, type NodoSalida, type OpcionesEscena, type PosicionNodo } from './tarjeta/escena';
 export { crearTarjeta, acomodarTitulo, dibujarJuntas, type DatosTarjeta, type Modo } from './tarjeta/tarjeta';
+export { conMuestras } from './grafico/muestras';
 export { crearGrafico, ejesValidos, valoresCurvas, type DatosGrafico, type Ejes, type Grafico, type SalidaGrafico, type VariableGrafico, type PropiedadesGrafico, PROPIEDADES_GRAFICO } from './grafico/grafico';
 export { abrirMenu, cerrarMenu, conMenu, type ItemMenu, type SeccionMenu } from './menu/menu';
 export { proceso, aNumero, type Proceso } from './calculo/pasos';
@@ -25,6 +26,6 @@ export { complejoDeTexto, escenaDesdeCells, nodoDesdeCells, simboloCells, refere
 export { acotar, crearOscilador, dependientes, faseDe, marcarUsos, MODOS_OSCILADOR, valorOscilante, vecinos } from './tarjeta/ensenar';
 export type { Ajuste, ModoOscilador, OpcionesOscilador, Oscilador } from './tarjeta/ensenar';
 // valores: vectores, matrices y complejos; casos que se resuelven
-export { arbolDeValor, esArreglo, esComplejo, partesDeComplejo, textoDeDimension, vistaCompacta, type Complejo, type Matriz, type Valor, type Vector } from './tarjeta/valores';
+export { arbolDeValor, esArreglo, esComplejo, esFraccion, partesDeComplejo, textoDeDimension, textoDeFraccion, vistaCompacta, type Complejo, type Fraccion, type Matriz, type Valor, type Vector } from './tarjeta/valores';
 export { evaluarCasos, type RamasEvaluadas } from './calculo/pasos';
 export { esValorUtil, valorGeneral, type ValorCalculo } from './calculo/general';

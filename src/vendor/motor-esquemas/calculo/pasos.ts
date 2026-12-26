@@ -170,6 +170,11 @@ function deFila(h0: Nodo[], vars: Set<string>, secuencias: Nodo[][]): Expr {
       return { k: 'fn', f: y.s, a: factor() };
     }
     if (y.t === 'op' || y.t === 'rel') throw new NoEvaluable(`«${y.s}» fuera de lugar`);
+    // un logaritmo con su base: log₂(x) = log(x)/log(2)
+    if (y.t === 'ind' && y.base.t === 'fn' && y.base.s === 'log' && y.sub && !y.sup) {
+      const base = aExpr(y.sub, vars, secuencias);
+      return { k: 'div', a: { k: 'fn', f: 'log', a: factor() }, b: { k: 'fn', f: 'log', a: { k: 'par', a: base } }, frac: true };
+    }
     return aExpr(y, vars, secuencias);
   };
   const factor = (): Expr => (esOp(ver(), '−', '-') ? (i++, { k: 'neg', a: factor() }) : atomo());

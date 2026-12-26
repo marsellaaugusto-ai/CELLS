@@ -2,7 +2,7 @@
 // Los datos no van adentro: son píldoras afuera (ver escena.ts).
 
 import { tipoDeSimbolo, tipoDeValor, type TipoValor } from './puertos';
-import { arbolDeValor, esArreglo, esComplejo, partesDeComplejo, textoDeDimension, type Complejo, type Valor } from './valores';
+import { arbolDeValor, esArreglo, esComplejo, esFraccion, numeroDeFraccion, partesDeComplejo, textoDeDimension, textoDeFraccion, type Complejo, type Fraccion, type Valor } from './valores';
 import { fila, rel, type Color, type Nodo } from '../notacion/arbol';
 import type { Elecciones } from '../notacion/convenciones';
 import { escribirNumero, type FormatoNumero } from '../notacion/numeros';
@@ -92,10 +92,15 @@ function el(tag: string, clase: string, ...hijos: (Node | string)[]): HTMLElemen
   return e;
 }
 
-/** El valor de un dato o un resultado, escrito: un número, un texto o un complejo (la i en itálica). */
-export function spanDeValor(valor: number | string | boolean | Complejo, fmt: FormatoNumero, decimales?: number): HTMLElement {
+/** El valor de un dato o un resultado, escrito: un número, un texto, un complejo (la i en itálica) o una fracción (1/3). */
+export function spanDeValor(valor: number | string | boolean | Complejo | Fraccion, fmt: FormatoNumero, decimales?: number): HTMLElement {
   // un sí o no (un interruptor, un control que llega de un documento): como lo escribe el núcleo
   if (typeof valor === 'boolean') return spanValor(valor ? 'sí' : 'no');
+  if (esFraccion(valor)) {
+    const s = spanValor(textoDeFraccion(valor));
+    if (textoDeFraccion(valor).includes('/')) s.title = `≈ ${escribirNumero(Number(numeroDeFraccion(valor).toPrecision(8)), fmt)}`;
+    return s;
+  }
   if (!esComplejo(valor)) return spanValor(escribirNumero(valor, fmt, decimales));
   const { texto, conI } = partesDeComplejo(valor, (x) => escribirNumero(x, fmt, decimales));
   const s = spanValor(texto);

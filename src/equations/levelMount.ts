@@ -5,7 +5,7 @@
 import { crearEscena, nodoDesdeCells, simboloCells, txt, type Color, type Configuracion, type Dato, type DatosTarjeta, type Escena, type Nodo } from '../vendor/motor-esquemas';
 import '../vendor/motor-esquemas/estilos';
 import type { Value, Workbook } from '../model/types';
-import { withReadableCalls } from './analyticCalls';
+import { readFunction } from './analyticCalls';
 import { parseFormula } from './parse';
 import { texToPlain } from './names';
 import { rawName } from './motor';
@@ -39,11 +39,12 @@ export function formulaNode(wb: Workbook, values: Record<string, Record<string, 
   };
   try {
     return nodoDesdeCells(
-      withReadableCalls(parseFormula(raw), textOf),
+      parseFormula(raw),
       {
         ref: (r) => simboloCells(name(r.sheet, r.key)),
         rango: (r) => ({ celdas: [txt(`${r.from}:${r.to}`)] }),
         texto: (r) => textOf(r) ?? undefined,
+        arbol: readFunction,
       },
       { separador: ';' },
     );

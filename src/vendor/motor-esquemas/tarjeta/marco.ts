@@ -5,18 +5,26 @@
 // afuera que se usa adentro pasa por un túnel del borde izquierdo.
 
 import type { Nodo } from '../notacion/arbol';
+import type { Valor } from './valores';
 import { fila, n, op, sub, v } from '../notacion/arbol';
 
 export interface EstadoMarco {
   id: string;
   /** símbolo del estado (sin índice): x, n */
   simbolo: Nodo;
-  /** de dónde sale su valor inicial (un dato o una tarjeta de afuera) */
-  inicial: string;
+  /**
+   * De dónde sale su valor inicial (un dato o una tarjeta de afuera): el cable entra a su registro. Sin
+   * esto, el valor inicial está escrito en el marco (`formulaInicial`).
+   */
+  inicial?: string;
+  /** el valor inicial escrito en el marco, un número o una fórmula: el registro dice «x₀ = a/2» */
+  formulaInicial?: Nodo;
+  /** lo de afuera que usa `formulaInicial`: entra al marco por sus túneles */
+  usaInicial?: { de: string; simbolo: Nodo }[];
   /** qué tarjeta de adentro da su valor nuevo */
   nuevo: string;
   /** valor final (lo pone la app, que es la que calcula) */
-  valorFinal?: number | string;
+  valorFinal?: Valor;
   unidad?: string;
 }
 
@@ -49,14 +57,30 @@ export interface DatosMarco {
    * Para cada: la lista que entra (de un dato o una tarjeta de afuera), el elemento de cada vuelta
    * (`elementoDe(m)`) y su posición, desde 1 (`posicionDe(m)`), como registros de adentro.
    */
-  lista?: { de: string; simbolo: Nodo; elemento: Nodo; posicion?: Nodo; valores?: number[] };
+  lista?: {
+    /** de dónde sale; sin esto, la lista está escrita en el marco (`simbolo` es su fórmula: x ∈ [1; 2; 3]) */
+    de?: string;
+    simbolo: Nodo;
+    /** lo de afuera que usa la fórmula de la lista: entra al marco por sus túneles */
+    usa?: { de: string; simbolo: Nodo }[];
+    elemento: Nodo;
+    posicion?: Nodo;
+    /** los elementos: números, o listas si se recorre una matriz (una vuelta por fila) */
+    valores?: Valor[];
+  };
   /** Para cada: la tarjeta de adentro cuyo resultado se junta en la lista que sale (`resultadosDe(m)`) */
-  resultados?: { de: string; simbolo: Nodo; valores?: number[]; unidad?: string };
+  resultados?: { de: string; simbolo: Nodo; valores?: Valor; unidad?: string };
   /**
    * Faceta «ejecución»: la traza vuelta por vuelta, para recorrerla. En la vuelta k, el valor de cada
-   * estado al empezar (estados) y el resultado de cada tarjeta de adentro (tarjetas).
+   * estado al empezar (estados) y el resultado de cada tarjeta de adentro (tarjetas): números, complejos,
+   * listas, matrices, fracciones o textos.
    */
-  traza?: { estados: Record<string, number>[]; tarjetas?: Record<string, number>[] };
+  traza?: { estados: Record<string, Valor>[]; tarjetas?: Record<string, Valor>[] };
+  /**
+   * El historial de un estado, si no es la lista de números de su traza: una matriz (un estado que es una
+   * lista) o un texto (estados que son complejos o textos). Por id de estado.
+   */
+  historiales?: Record<string, Valor>;
 }
 
 /** Id del valor actual de un estado (el que usan las tarjetas de adentro): «marco:estado:k». */
@@ -77,6 +101,11 @@ export const elementoDe = (marco: string) => `${marco}:elemento`;
 export const posicionDe = (marco: string) => `${marco}:posición`;
 /** Para cada: id de la lista de resultados que sale. */
 export const resultadosDe = (marco: string) => `${marco}:resultados`;
+
+/** Símbolo del valor inicial de un estado: x₀. */
+export const conCero = (s: Nodo): Nodo => sub(s, n(0));
+/** Lo de afuera que usa lo escrito en un marco (los valores iniciales de sus estados y su lista). */
+export const usosDelMarco = (m: DatosMarco) => [...m.estados.flatMap((e) => e.usaInicial ?? []), ...(m.lista?.usa ?? [])];
 
 /** Símbolo con índice de vuelta: xₖ o xₖ₊₁. */
 export const conVuelta = (s: Nodo, siguiente: boolean): Nodo => sub(s, siguiente ? fila(v('k'), op('+'), n(1)) : v('k'));

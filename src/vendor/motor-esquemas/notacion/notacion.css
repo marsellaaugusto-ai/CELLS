@@ -84,7 +84,8 @@
 .mt .m-integral { font-size: 1.9em; line-height: 1.15; }
 .mt .m-lim { font-size: 0.7em; line-height: 1.1; display: flex; justify-content: center; }
 .mt .m-costado .m-scr-int { align-self: stretch; margin-left: -0.1em; }
-.mt .m-costado .m-scr-int .m-sup { margin-bottom: 0; }
+/* el ∫ se inclina hacia la derecha: su límite de arriba se corre para no tocarlo (el de abajo no hace falta) */
+.mt .m-costado .m-scr-int .m-sup { margin-bottom: 0; margin-left: 0.2em; }
 
 /* ---------- matrices y casos */
 .mt .m-mat { display: inline-grid; gap: 0.3em 0.9em; padding: 0.1em 0.25em; align-items: center; }

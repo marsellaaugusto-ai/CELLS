@@ -11,7 +11,7 @@ import { escribirNumero } from '../notacion/numeros';
 import { dibujar } from '../notacion/render';
 import { aplicarConfig, cablesDe, normalizarConfig, trazoDe, type Configuracion } from '../config/configuracion';
 import { crearPanel } from '../config/panel';
-import { aNumero, evaluarCasos, proceso, textoDe } from '../calculo/pasos';
+import { evaluarCasos, proceso, textoDe } from '../calculo/pasos';
 import { crearNodoProceso } from '../calculo/nodo';
 import { abrirMenu, conMenu, type SeccionMenu } from '../menu/menu';
 import { armarHoja, imprimir, type Hoja } from '../exportar/pdf';
@@ -20,10 +20,11 @@ import { crearGrafico, type DatosGrafico, type Grafico } from '../grafico/grafic
 import { acotar, crearOscilador, dependientes, marcarUsos, MODOS_OSCILADOR, PIXELES_POR_PASO, vecinos as vecinosDe, type Ajuste, type ModoOscilador, type Oscilador } from './ensenar';
 import { formaDePuerto, tipoDeValor, type PielDePuerto, type TipoValor } from './puertos';
 import { asignarViasSinCruces, asignarViasSinEncimar, esquinas, largoParaRadio, radioMinimoTras, separaciones, transicion, escalonarCurvas, type CurvaDeHueco, flechasEn, poligonal, quiebres, recorrido, type Paso, type Punto, type Puerto } from './cables';
+import { muestraDeCurva, tender } from './rodeo';
 import { disponer, PASO } from './capas';
-import { conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, tunel, vueltaActual, type DatosMarco } from './marco';
+import { conCero, conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, tunel, usosDelMarco, vueltaActual, type DatosMarco } from './marco';
 import { acomodarTitulo, crearTarjeta, dibujarJuntas, formatoDe, spanDeValor, spanValor, type DatosTarjeta, type Estado, type Modo } from './tarjeta';
-import { arbolDeValor, esArreglo, esComplejo, partesDeComplejo, textoDeDimension, vistaCompacta, type Valor } from './valores';
+import { arbolDeValor, conCifras, esArreglo, esComplejo, esFraccion, numeroDe, numeroDeFraccion, partesDeComplejo, textoDeDimension, textoDeFraccion, vistaCompacta, type Valor } from './valores';
 
 /** Para usar un id dentro de [atributo="…"] (CSS.escape, o lo mínimo donde no existe, como en las pruebas). */
 const escaparSel = (x: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(x) : x.replace(/["\\]/g, '\\$&'));
@@ -300,8 +301,11 @@ const textoDato = (x: Dato) => {
     const { texto, conI } = partesDeComplejo(val, (y) => String(y).replace('.', ','));
     return `${texto}${conI ? 'i' : ''}`;
   }
+  if (esFraccion(val)) return textoDeFraccion(val);
   return typeof val === 'number' ? String(val).replace('.', ',') : val;
 };
+/** lo que muestra el nodo del proceso de cálculo: un número o un texto (una fracción, como número) */
+const valorEscribible = (v: Valor | undefined): number | string | undefined => (esFraccion(v) ? numeroDeFraccion(v) : typeof v === 'number' || typeof v === 'string' ? v : undefined);
 
 /** el símbolo de un dato, como texto (para los lectores de pantalla y los menús) */
 const nombreDato = (x: Dato) => dibujar(x.simbolo).textContent?.trim() || x.id;
@@ -398,14 +402,29 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         if (t) usos.push(...t.entradas.map((e) => e.de));
         const sub = marcos.find((y) => y.id === id);
         if (sub) {
-          usos.push(...sub.estados.map((e) => e.inicial));
-          if (sub.lista) usos.push(sub.lista.de);
+          usos.push(...sub.estados.flatMap((e) => (e.inicial ? [e.inicial] : [])));
+          if (sub.lista?.de) usos.push(sub.lista.de);
+          usos.push(...usosDelMarco(sub).map((e) => e.de));
           recorrer(sub);
         }
       }
     };
     recorrer(m);
+    // lo que usan los valores iniciales y la lista escritos en el marco: entra igual, aunque no siga adentro
+    usos.push(...usosDelMarco(m).map((e) => e.de));
     return [...new Set(usos.filter((x) => !contenido(m, x)))];
+  };
+  /** el símbolo de algo que da un marco (su valor final, sus vueltas, su lista), para el túnel de otro */
+  const simboloDeMarco = (id: string): Nodo | undefined => {
+    for (const m of marcos) {
+      for (const e of m.estados) if (id === estadoFinal(m.id, e.id) || id === historial(m.id, e.id) || id === estadoActual(m.id, e.id)) return e.simbolo;
+      if (id === salidaMarco(m.id, 'vueltas')) return txt('vueltas');
+      if (id === salidaMarco(m.id, 'motivo')) return txt('motivo');
+      if (id === resultadosDe(m.id)) return m.resultados?.simbolo;
+      if (id === elementoDe(m.id)) return m.lista?.elemento;
+      if (id === posicionDe(m.id)) return m.lista?.posicion ?? v('i');
+    }
+    return d.datos.find((x) => x.id === id)?.simbolo ?? d.tarjetas.find((x) => x.id === id)?.resultado?.simbolo;
   };
   /** las entradas de una tarjeta de adentro: lo de afuera llega por el túnel de su marco */
   const entradasDe = (t: DatosTarjeta) => {
@@ -466,7 +485,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       for (const o of deAfuera(m)) alias.set(tunel(m.id, o), `${m.id}·izq`);
     }
     /** lo que entra a un marco desde donde está (su padre): estados iniciales, la lista y los túneles */
-    const entraAlMarco = (m: DatosMarco) => [...m.estados.map((e) => e.inicial), ...(m.lista ? [m.lista.de] : []), ...deAfuera(m)].map((o) => resolver(padreDe.get(m.id), o));
+    const entraAlMarco = (m: DatosMarco) => [...m.estados.flatMap((e) => (e.inicial ? [e.inicial] : [])), ...(m.lista?.de ? [m.lista.de] : []), ...deAfuera(m)].map((o) => resolver(padreDe.get(m.id), o));
     const abiertos = exteriores.filter((t) => t.grupo && gruposAbiertos.has(t.id));
     const ids = [...d.datos.map((x) => x.id), ...exteriores.map((t) => t.id), ...marcosAfuera.map((m) => m.id), ...conGrafico.map((t) => idGrafico(t.id)), ...conProceso.map((t) => idProceso(t.id)), ...abiertos.map((t) => idGrupo(t.id)), ...nodosSalida.map((x) => x.id)];
     idsAfuera = ids;
@@ -585,7 +604,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       const ultima = mt?.traza?.tarjetas?.length ? mt.traza.tarjetas.length - 1 : undefined;
       const k = mt ? vueltaDe.get(mt.id) ?? (t.resultado?.valor === undefined ? ultima : undefined) : undefined;
       const enVuelta = k !== undefined ? mt!.traza?.tarjetas?.[k]?.[t.id] : undefined;
-      if (enVuelta !== undefined && t.resultado) t = { ...t, resultado: { ...t.resultado, valor: Number(enVuelta.toPrecision(8)) } };
+      if (enVuelta !== undefined && t.resultado) t = { ...t, resultado: { ...t.resultado, valor: conCifras(enVuelta, 8) } };
       // el cálculo desplegado: la fórmula con los números puestos (si se puede resolver con números)
       let desarrollo: Nodo | undefined;
       if ((desplegadoPropio.get(t.id) ?? config.calculo === 'numeros') && typeof t.resultado?.valor === 'number' && !mt) {
@@ -656,7 +675,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         const pr = proceso(t.ecuacion, t.entradas.map((x) => ({ simbolo: x.simbolo, valor: valorDe(x.de) })), e, fmt);
         const nodoP = crearNodoProceso({
           de: t.id, titulo: t.titulo, codigo: t.codigo ?? codigo(i), simbolo: t.resultado?.simbolo ?? pr.izquierda ?? fila(), color: t.color,
-          unidad: t.resultado?.unidad, valorTarjeta: esArreglo(t.resultado?.valor) || esComplejo(t.resultado?.valor) ? undefined : t.resultado?.valor, proceso: pr,
+          unidad: t.resultado?.unidad, valorTarjeta: valorEscribible(t.resultado?.valor), proceso: pr,
         }, e, fmt);
         const m = nodoP.querySelector<HTMLElement>('.grf-marco')!;
         m.dataset.n = idProceso(t.id);
@@ -753,9 +772,11 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     const tit = el('div', 'mrc-tit', el('span', 'mrc-tipo', m.tipo === 'paraCada' ? 'Para cada' : 'Iterar'), el('span', 'mrc-nombre', m.titulo));
     // «hasta …»: la condición del marco y las de sus tarjetas de alto, unidas por «o», con su tolerancia
     const condiciones: Node[] = [];
-    if (m.condicion) condiciones.push(dibujar(m.condicion, e));
+    // (cada fórmula en su caja: en vertical va girada entera, ver `acomodarLomos`)
+    const formula = (n: Nodo) => el('span', 'mrc-ec', dibujar(n, e));
+    if (m.condicion) condiciones.push(formula(m.condicion));
     for (const t of altosDe(m)) {
-      condiciones.push(dibujar(t.ecuacion, e));
+      condiciones.push(formula(t.ecuacion));
       if (t.alto?.tolerancia !== undefined) condiciones.push(el('span', 'mrc-et', `(tol. ${typeof t.alto.tolerancia === 'number' ? escribirNumero(t.alto.tolerancia, fmt) : t.alto.tolerancia})`));
     }
     if (condiciones.length) {
@@ -794,7 +815,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       const r = el('span', `mrc-reg${clase ? ` ${clase}` : ''}`, dibujar(conValor ? fila(simbolo, rel('=')) : simbolo, e));
       if (conValor) {
         if (esArreglo(valor)) r.append(el('span', 'dim', textoDeDimension(valor)));
-        else r.append(spanDeValor(typeof valor === 'number' ? Number(valor.toPrecision(6)) : valor, fmt));
+        else r.append(spanDeValor(conCifras(valor, 6) as Exclude<Valor, unknown[]>, fmt));
       }
       if (entra) r.dataset.in = entra;
       r.dataset.out = sale;
@@ -803,26 +824,27 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       return r;
     };
     for (const o of deAfuera(m)) {
-      const sim = d.tarjetas.flatMap((t) => t.entradas).find((x) => x.de === o)?.simbolo ?? m.lista?.simbolo;
-      izq.append(registro(sim ?? fila(), resolver(padre, o), tunel(m.id, o), 'Valor de afuera que se usa en cada vuelta', 'tunel'));
+      const escritos = usosDelMarco(m).find((x) => x.de === o);
+      const sim = d.tarjetas.flatMap((t) => t.entradas).find((x) => x.de === o)?.simbolo ?? escritos?.simbolo ?? marcos.flatMap(usosDelMarco).find((x) => x.de === o)?.simbolo ?? simboloDeMarco(o) ?? m.lista?.simbolo;
+      izq.append(registro(sim ?? fila(), resolver(padre, o), tunel(m.id, o), escritos ? 'Valor de afuera que usa lo escrito en el marco (un valor inicial o su lista)' : 'Valor de afuera que se usa en cada vuelta', 'tunel'));
     }
     // Para cada: la lista entra y adentro está el elemento de cada vuelta (x ∈ X) y su posición i
     if (m.lista) {
       const enVuelta = k !== undefined ? m.lista.valores?.[k] : undefined;
-      izq.append(registro(fila(m.lista.elemento, rel('∈'), m.lista.simbolo), resolver(padre, m.lista.de), elementoDe(m.id), 'Para cada: entra la lista; adentro, un elemento en cada vuelta', 'lista', enVuelta));
+      izq.append(registro(fila(m.lista.elemento, rel('∈'), m.lista.simbolo), m.lista.de && resolver(padre, m.lista.de), elementoDe(m.id), 'Para cada: entra la lista; adentro, un elemento en cada vuelta', 'lista', enVuelta));
       izq.append(registro(m.lista.posicion ?? v('i'), undefined, posicionDe(m.id), 'Posición del elemento en la lista (desde 1)', 'propio', k !== undefined ? k + 1 : undefined));
     }
     // Iterar: el número de vuelta k, si alguna tarjeta lo usa
     if (conVueltaK(m)) izq.append(registro(m.vuelta?.simbolo ?? v('k'), undefined, vueltaActual(m.id), 'Número de vuelta', 'propio', k !== undefined ? k + (m.vuelta?.desde ?? 0) : undefined));
     for (const s of m.estados) {
       const vk = k !== undefined ? m.traza?.estados[k]?.[s.id] : undefined;
-      // con valor, el registro se escribe como un dato: «xₖ = 1,5»
-      const r = el('span', 'mrc-reg', dibujar(vk !== undefined ? fila(conVuelta(s.simbolo, false), rel('=')) : conVuelta(s.simbolo, false), e));
-      if (vk !== undefined) r.append(spanValor(escribirNumero(Number(vk.toPrecision(6)), fmt)));
-      r.dataset.in = resolver(padre, s.inicial);
-      r.dataset.out = estadoActual(m.id, s.id);
-      r.title = `Estado: entra el valor inicial; adentro, el valor de cada vuelta`;
-      izq.append(r);
+      // con valor, el registro se escribe como un dato: «xₖ = 1,5». Sin vuelta elegida, si el valor inicial
+      // está escrito en el marco, lo dice: «x₀ = a/2»
+      const escrito = vk === undefined && s.formulaInicial;
+      izq.append(registro(
+        escrito ? fila(conCero(s.simbolo), rel('='), s.formulaInicial!) : conVuelta(s.simbolo, false), s.inicial && resolver(padre, s.inicial), estadoActual(m.id, s.id),
+        s.formulaInicial ? 'Estado: empieza con el valor escrito; adentro, el valor de cada vuelta' : 'Estado: entra el valor inicial; adentro, el valor de cada vuelta', '', vk, tipoDeValor(vk ?? s.valorFinal),
+      ));
     }
     // los registros de la izquierda, en el orden de los puertos que alimentan (la capa de la tarjeta y la
     // altura del puerto): así sus cables no se cruzan al salir
@@ -871,22 +893,20 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     for (const s of m.estados) {
       const vk1 = k !== undefined ? m.traza?.estados[k + 1]?.[s.id] : undefined;
       const valor = k !== undefined ? vk1 : s.valorFinal;
-      const r = el('span', 'mrc-reg', dibujar(valor !== undefined ? fila(conVuelta(s.simbolo, true), rel('=')) : conVuelta(s.simbolo, true), e));
-      r.dataset.in = s.nuevo;
-      r.dataset.out = estadoFinal(m.id, s.id);
-      if (valor !== undefined) r.append(spanValor(escribirNumero(typeof valor === 'number' ? Number(valor.toPrecision(6)) : valor, fmt)));
+      const r = registro(conVuelta(s.simbolo, true), s.nuevo, estadoFinal(m.id, s.id), 'Estado: el valor nuevo de cada vuelta; el de la última sale del marco', '', valor);
       salida(r, `${m.id}:${s.id}:der`);
     }
     // Para cada: la lista de resultados que sale
     if (m.resultados) {
-      const r = registro(m.resultados.simbolo, m.resultados.de, resultadosDe(m.id), 'Para cada: los resultados de todas las vueltas, en una lista', 'lista', m.resultados.valores, 'vector');
+      const r = registro(m.resultados.simbolo, m.resultados.de, resultadosDe(m.id), 'Para cada: los resultados de todas las vueltas, en una lista', 'lista', m.resultados.valores, tipoDeValor(m.resultados.valores ?? []));
       salida(r, `${m.id}:resultados:der`);
     }
     // salidas del marco: el historial de un estado, las vueltas y el motivo
     const sal = salidasDe(m);
     for (const s of sal.historial) {
-      const valores = m.traza?.estados.map((x) => x[s.id]).filter((x): x is number => typeof x === 'number');
-      salida(registro(sub(s.simbolo, v('k')), undefined, historial(m.id, s.id), `Historial de ${textoDe(s.simbolo) || s.id}: su valor en cada vuelta`, 'salida', valores?.length ? valores : undefined, 'vector'), `${m.id}:${s.id}:historial:der`);
+      const numeros = m.traza?.estados.map((x) => x[s.id]).filter((x): x is number => typeof x === 'number');
+      const valores = m.historiales?.[s.id] ?? (numeros?.length ? numeros : undefined);
+      salida(registro(sub(s.simbolo, v('k')), undefined, historial(m.id, s.id), `Historial de ${textoDe(s.simbolo) || s.id}: su valor en cada vuelta`, 'salida', valores, tipoDeValor(valores ?? [])), `${m.id}:${s.id}:historial:der`);
     }
     if (sal.vueltas) salida(registro(txt('vueltas'), undefined, salidaMarco(m.id, 'vueltas'), 'Cuántas vueltas dio', 'salida', m.resultado?.vueltas, 'numero'), `${m.id}:vueltas:der`);
     if (sal.motivo) salida(registro(txt('motivo'), undefined, salidaMarco(m.id, 'motivo'), 'Por qué paró', 'salida', m.resultado?.motivo, 'texto'), `${m.id}:motivo:der`);
@@ -922,10 +942,12 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
   const zoomAjuste = () => (parseFloat(lienzo.style.zoom) || 1) / vista();
   /**
    * Si el esquema no entra a lo ancho, se achica (hasta 72 %) en lugar de quedar recortado.
-   * Devuelve si entró.
+   * Devuelve si entra. Eso no depende del zoom elegido: con zoom, el esquema se dibuja a ese tamaño, pero
+   * sigue en el modo que le toca por su ancho (acercar, alejar o ajustar no lo pasan de vertical a horizontal).
    */
   function encajar(): boolean {
     lienzo.style.zoom = '';
+    acomodarLomos(); // (cada vez: si un hueco creció, el lomo es más largo y ocupa menos columnas)
     // con posiciones dadas, lo que crece corre a lo que tapa, y el lienzo mide lo que ocupan sus nodos
     if (posicionesLibres) {
       correrLoTapado();
@@ -937,19 +959,24 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       lienzo.style.height = '';
     }
     raiz.style.setProperty('--vista', String(vista()));
-    // con un zoom elegido (acercar o alejar), se respeta: no se achica para entrar a lo ancho
-    if (vista() !== 1) {
-      lienzo.style.zoom = String(vista());
+    /** con un zoom elegido (acercar o alejar), se respeta: no se achica para entrar a lo ancho */
+    const poner = (z: number) => {
+      lienzo.style.zoom = vista() !== 1 ? String(vista()) : z < 1 ? String(z) : '';
+    };
+    if (!config.ajustarAncho) {
+      poner(1);
       return true;
     }
-    if (!config.ajustarAncho) return true;
     const cs = getComputedStyle(raiz);
     const util = raiz.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     // el ancho del lienzo en píxeles propios (sin el zoom o el transform de los contenedores)
     const ancho = lienzo.getBoundingClientRect().width / escalaRaiz();
-    if (!(util > 0 && ancho > util)) return true;
+    if (!(util > 0 && ancho > util)) {
+      poner(1);
+      return true;
+    }
     const z = Math.floor((util / ancho) * 1000) / 1000;
-    lienzo.style.zoom = String(Math.max(ZOOM_MINIMO, z));
+    poner(Math.max(ZOOM_MINIMO, z));
     return z >= ZOOM_MINIMO;
   }
 
@@ -1110,7 +1137,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     puertosSvg.setAttribute('class', 'pts');
     capaPuertos.append(puertosSvg);
     // la forma dice el tipo de lo que pasa por el cable (el del nodo de donde sale) y la piel (ver puertos.ts)
-    const punto = (p: Puerto & { c: string; nodo?: string; lado?: string; tipo?: TipoValor }, sale: boolean) => {
+    const punto = (p: Puerto & { c: string; nodo?: string; lado?: string; tipo?: TipoValor }, sale: boolean, sal?: string) => {
       let detalle: SVGPathElement | null = null;
       const forma = formaDePuerto(config.piel as PielDePuerto, p.tipo ?? 'numero', p.x, p.y, p.dx, p.dy);
       if (forma.tinta) {
@@ -1135,6 +1162,8 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       }
       // de qué nodo es y sobre qué borde va: la revisión comprueba que quede centrado sobre ese borde
       if (p.nodo) f.dataset.nodo = p.nodo;
+      // qué valor sale por él (en un marco, cada salida tiene el suyo): el editor lo usa al arrastrar un cable
+      if (sal) f.dataset.sale = sal;
       if (p.lado) f.dataset.lado = p.lado;
       puertosSvg.append(f);
       if (detalle) puertosSvg.append(detalle);
@@ -1219,8 +1248,9 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         if (alto === undefined) continue;
         r.pasos = capasEl.map((c, i) => {
           const b = q(c);
-          const ocupados = ocupado.get(c)!;
-          ocupados.splice(ocupados.indexOf(propios[i]), 1, alto);
+          // (sin la capa si la página todavía no tiene los estilos: ahí nada mide lo que va a medir)
+          const ocupados = ocupado.get(c);
+          ocupados?.splice(ocupados.indexOf(propios[i]), 1, alto);
           return horizontal
             ? { ent: { x: b.l, y: alto, dx: 1, dy: 0 }, sal: { x: b.r, y: alto, dx: 1, dy: 0 } }
             : { ent: { x: alto, y: b.t, dx: 0, dy: 1 }, sal: { x: alto, y: b.b, dx: 0, dy: 1 } };
@@ -1306,7 +1336,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     const enCarril = cablesDe(config) === 'curvos' && trazo !== 'libre' && trazo !== 'suave';
     // cuántas veces doblan los cables (para comparar trazos): una S cuenta como dos
     let quiebresTotales = 0;
-    // posiciones dadas: los cables de afuera van directo de su puerto al otro. Curvo en R3; con un
+    // posiciones dadas: los cables de afuera van directo de su puerto al otro, o rodean los nodos (rodeo.ts). Curvo en R3; con un
     // quiebre al medio (con chaflán en R2, redondeado en R4) en las otras. Adentro de un marco las capas
     // siguen, y sus cables se trazan como siempre (por los pasos, con sus carriles)
     // la disposición del núcleo: sus cables tal cual (en las medidas del lienzo), con sus uniones; la web
@@ -1384,19 +1414,24 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         const clave = (r: (typeof rutas)[number]) => -ww(r.o) * Math.sign(ww(r.l) - ww(r.o) || 1);
         [...g].sort((a, b) => clave(a) - clave(b)).forEach((r, k) => escalon.set(r, (k - (g.length - 1) / 2) * 8));
       }
-      for (const r of directas) {
+      const trazos = directas.map((r) => {
         const [a, b] = [r.o, r.l];
         if (curvo) {
           const k = Math.max(30, horizontal ? Math.abs(b.x - a.x) / 2 : Math.abs(b.y - a.y) / 2);
           const c1 = horizontal ? { x: a.x + k, y: a.y } : { x: a.x, y: a.y + k };
           const c2 = horizontal ? { x: b.x - k, y: b.y } : { x: b.x, y: b.y - k };
-          camino(`M${a.x.toFixed(1)} ${a.y.toFixed(1)} C${c1.x.toFixed(1)} ${c1.y.toFixed(1)} ${c2.x.toFixed(1)} ${c2.y.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`, r.o.c, r.senal);
-        } else {
-          const medio = (horizontal ? (a.x + b.x) / 2 : (a.y + b.y) / 2) + (escalon.get(r) ?? 0);
-          const pts: Punto[] = horizontal ? [a, { x: medio, y: a.y }, { x: medio, y: b.y }, b] : [a, { x: a.x, y: medio }, { x: b.x, y: medio }, b];
-          camino(esquinas(pts, config.piel === 'r2' ? 8 : RADIO_EN_CARRIL, config.piel === 'r2' ? 'chaflan' : 'suaves'), r.o.c, r.senal);
+          return { d: `M${a.x.toFixed(1)} ${a.y.toFixed(1)} C${c1.x.toFixed(1)} ${c1.y.toFixed(1)} ${c2.x.toFixed(1)} ${c2.y.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`, pts: muestraDeCurva(a, c1, c2, b) };
         }
-      }
+        const medio = (horizontal ? (a.x + b.x) / 2 : (a.y + b.y) / 2) + (escalon.get(r) ?? 0);
+        const pts: Punto[] = horizontal ? [a, { x: medio, y: a.y }, { x: medio, y: b.y }, b] : [a, { x: a.x, y: medio }, { x: b.x, y: medio }, b];
+        return { d: esquinas(pts, config.piel === 'r2' ? 8 : RADIO_EN_CARRIL, config.piel === 'r2' ? 'chaflan' : 'suaves'), pts };
+      });
+      // el que pasaría por encima de un nodo (o entraría por otro lado que el de su puerto) lo rodea
+      const rodeos = tender(directas.map((r, i) => ({ o: r.o, l: r.l, senal: r.senal, directo: trazos[i].pts })), [...lienzo.children].map((x) => q(x)));
+      directas.forEach((r, i) => {
+        const p = rodeos[i];
+        camino(p ? esquinas(p, config.piel === 'r2' ? 8 : RADIO_EN_CARRIL, config.piel === 'r2' ? 'chaflan' : 'suaves') : trazos[i].d, r.o.c, r.senal);
+      });
       const adentro = rutas.filter((x) => x.ctx !== lienzo);
       rutas.splice(0, rutas.length, ...adentro);
     }
@@ -1728,7 +1763,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       const k = indiceDe.get(p.getAttribute('stroke') ?? '');
       if (k !== undefined) p.setAttribute('data-trazo', k);
     });
-    salidas.forEach((p) => punto(p, true));
+    salidas.forEach((p, id) => punto(p, true, id));
     if (config.piel === 'r4') capaPuertos.prepend(dibujarJuntas(raiz, vista()));
     return rehacer;
   }
@@ -1747,6 +1782,26 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       const z = t.offsetHeight ? t.getBoundingClientRect().height / t.offsetHeight : 1;
       const alto = tit.getBoundingClientRect().height / z;
       if (ec.offsetHeight < alto + 4) ec.style.minHeight = `${Math.ceil(alto + 4)}px`;
+    });
+  }
+  /**
+   * El título de un marco va de lomo en vertical, en escritura vertical: el texto se acuesta solo, pero una
+   * fórmula (barras, índices, fracciones) se desarma. Se arma derecha y se gira entera, en una caja que
+   * ocupa su largo y su alto.
+   */
+  function acomodarLomos() {
+    raiz.querySelectorAll<HTMLElement>('.mrc-tit .mrc-ec').forEach((x) => {
+      if (x.closest('.esc') !== raiz) return;
+      const f = x.firstElementChild as HTMLElement;
+      x.style.setProperty('--ec-largo', `${f.offsetWidth}px`);
+      x.style.setProperty('--ec-alto', `${f.offsetHeight}px`);
+    });
+    // el navegador calcula el ancho del marco antes de saber en cuántas columnas se reparte el lomo, y
+    // después aprieta el interior: con el ancho del lomo ya puesto, cada parte tiene el suyo
+    raiz.querySelectorAll<HTMLElement>('.mrc-tit').forEach((t) => {
+      if (t.closest('.esc') !== raiz) return;
+      t.style.minWidth = '';
+      if (modoGeneral() === 'v') t.style.minWidth = `${t.offsetWidth}px`;
     });
   }
   /** cuántas veces se dibujó entera (para `listo`) */
@@ -1846,18 +1901,17 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
   // ---------------------------------------------------------------- proceso de cálculo
   const valorDe = (id: string): number => {
     for (const m of marcos) {
-      for (const e of m.estados) if (estadoFinal(m.id, e.id) === id && e.valorFinal !== undefined) return aNumero(e.valorFinal);
+      for (const e of m.estados) if (estadoFinal(m.id, e.id) === id && e.valorFinal !== undefined) return numeroDe(e.valorFinal);
       if (id === salidaMarco(m.id, 'vueltas') && m.resultado) return m.resultado.vueltas;
     }
     const deBloque = salidasBloque.get(id);
-    if (deBloque) return typeof deBloque.valor === 'number' || typeof deBloque.valor === 'string' ? aNumero(deBloque.valor) : NaN;
+    if (deBloque) return numeroDe(deBloque.valor);
     const dato = d.datos.find((x) => x.id === id);
     // un vector o una matriz no se sustituye en el proceso de cálculo (todavía): queda como símbolo
     // (un dato sin valor todavía, como uno de un documento que la app no calculó, tampoco)
-    if (dato) return dato.valor === undefined || dato.valor === null || esArreglo(dato.valor) || esComplejo(dato.valor) ? NaN : aNumero(dato.valor);
+    if (dato) return numeroDe(dato.valor);
     const t = d.tarjetas.find((x) => x.id === id);
-    const r = t?.resultado?.valor;
-    return r !== undefined && !esArreglo(r) && !esComplejo(r) ? aNumero(r) : NaN;
+    return numeroDe(t?.resultado?.valor);
   };
   /** lista del proceso de cálculo de todas las tarjetas (para el PDF cuando los nodos no están a la vista) */
   function procesos(): HTMLElement {
@@ -1883,7 +1937,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       });
       art.append(grilla);
       const r = t.resultado?.valor;
-      const esperado = r !== undefined && !esArreglo(r) && !esComplejo(r) ? aNumero(r) : NaN;
+      const esperado = numeroDe(r);
       if (p.motivo) art.append(el('p', 'pasos-nota', `La fórmula ${p.motivo}.`));
       else if (p.resultado !== null && Number.isFinite(esperado) && Math.abs(p.resultado - esperado) > Math.max(1e-9, Math.abs(esperado) * 0.005)) {
         art.append(el('p', 'pasos-nota', `El valor de la tarjeta (${escribirNumero(esperado, fmt)}) no coincide con el que sale de la fórmula.`));

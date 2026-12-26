@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { nodoDesdeCells, simboloCells, type Nodo } from '../vendor/motor-esquemas';
-import { cellsOfTexts, withReadableCalls } from './analyticCalls';
-import { parseFormula, type Node } from './parse';
+import { cellsOfTexts, readFunction } from './analyticCalls';
+import { parseFormula } from './parse';
 
-type Ref = Extract<Node, { t: 'ref' }>;
-const read = (raw: string, cells: Record<string, string> = {}) => withReadableCalls(parseFormula(raw), (r: Ref) => cells[r.key] ?? null);
 /** What a tree of the engine writes, in reading order: rows inside rows and the kind of product sign aside. */
 const flat = (n: unknown): string => {
   if (Array.isArray(n)) return n.map(flat).join(' ');
@@ -16,7 +14,7 @@ const flat = (n: unknown): string => {
 };
 /** The formula as the engine writes it. */
 const drawn = (raw: string, cells: Record<string, string> = {}) =>
-  flat(nodoDesdeCells(read(raw, cells), { ref: (r) => simboloCells(r.key), rango: () => ({ celdas: [] }), texto: (r) => cells[r.key] }, { separador: ';' })).replace(/ +/g, ' ');
+  flat(nodoDesdeCells(parseFormula(raw), { ref: (r) => simboloCells(r.key), rango: () => ({ celdas: [] }), texto: (r) => cells[r.key], arbol: readFunction }, { separador: ';' })).replace(/ +/g, ' ');
 
 describe('the calculus calls, as the engine writes them', () => {
   it('each function, with its variable and without', () => {
@@ -45,11 +43,12 @@ describe('the calculus calls, as the engine writes them', () => {
     expect(drawn('=EVALUAR("SENO(x)"; 1)')).toBe(drawn('=EVALUAR("sen(x)"; 1)'));
     expect(drawn('=INTEGRAR("RAIZ(x)*(x+1)"; 0; 1)')).toBe(drawn('=INTEGRAR("raiz(x)·(x+1)"; 0; 1)'));
     expect(drawn('=DERIVADA(B4)', { B4: 'x²' })).toBe(drawn('=DERIVADA("x^2")'));
-    expect((read('=DERIVADA("x²")') as Extract<Node, { t: 'fn' }>).args[0]).toMatchObject({ t: 'op', o: '^', a: { t: 'name', name: 'x' } });
+    expect(readFunction('x²')).toMatchObject({ t: 'op', o: '^', a: { t: 'name', name: 'x' } });
   });
-  it('what both read stays as typed, and what neither reads too', () => {
-    for (const raw of ['=DERIVADA("x sen(x)")', '=DERIVADA("SENO(x)+LOG10(x)")', '=INTEGRAR("Senh(x)*RAIZ(B4)";0;PI())', '=INTEGRAR("2x*$B$4";0;1)', '=INTEGRAR("x^(";0;1)', '=INTEGRAR("Hoja2!B4*x";0;1)', '=A1&"SENO(x)"'])
-      expect(read(raw)).toEqual(parseFormula(raw));
+  it('what the engine reads is left to it, and what neither reads too', () => {
+    for (const text of ['x sen(x)', 'SENO(x)+LOG10(x)', 'Senh(x)*RAIZ(B4)', '2x*$B$4', 'x^(', 'Hoja2!B4*x']) expect(readFunction(text), text).toBeNull();
+    // with a variable that isn't x, t, y or z
+    expect(readFunction('cbrt(u)')).toMatchObject({ t: 'op', o: '^', a: { t: 'name', name: 'u' } });
   });
 });
 

@@ -5,12 +5,14 @@
 
 import { normalizarConfig, type Configuracion } from '../config/configuracion';
 import { abrirMenu, type SeccionMenu } from '../menu/menu';
+import { estadoFinal, historial, resultadosDe, salidaMarco } from '../tarjeta/marco';
 import { crearEscena, type Escena, type OpcionesEscena } from '../tarjeta/escena';
 import { formatoDe } from '../tarjeta/tarjeta';
 import { dibujar as dibujarNotacion } from '../notacion/render';
 import type { ValorCalculo } from '../calculo/general';
+import { esFraccion, textoDeFraccion } from '../tarjeta/valores';
 import { ErrorFormula, leerFormula as leerFormulaPropia, simbolo, valorEscrito } from './formula';
-import { aEscena, leerCondicion, nuevoId, textoDeNodo, type CalculoDeAfuera, type MarcoEditor, type NodoEditor, type Programa, type Problema, type Resultado } from './programa';
+import { aEscena, leerCondicion, MAXIMO_DE_VUELTAS, nuevoId, textoDeNodo, type CalculoDeAfuera, type EntradaPrograma, type MarcoEditor, type NodoEditor, type Programa, type Problema, type Resultado } from './programa';
 
 /** Cómo quedó el editor después de un cambio, para lo que agrega la app. */
 export interface EstadoEditor {
@@ -27,7 +29,7 @@ export interface AgregadosEditor {
   barra?: (lugar: HTMLElement, editor: Editor) => void;
   /** debajo del esquema (un gráfico, una tabla para comparar valores): se llama al empezar y con cada cambio */
   panel?: (lugar: HTMLElement, estado: EstadoEditor, editor: Editor) => void;
-  /** secciones que se suman al menú de un nodo (clic derecho) */
+  /** secciones que se suman al menú de un nodo o de una entrada del programa («entrada:nombre»), con el clic derecho */
   menuNodo?: (id: string, editor: Editor) => SeccionMenu[];
   /** secciones que se suman al menú del fondo */
   menuFondo?: (editor: Editor) => SeccionMenu[];
@@ -146,10 +148,65 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
       borrado = !r;
       return r ? [r] : [];
     });
-    const marcos = borrado ? (programa.marcos ?? []).map((m) => ({ ...m, nodos: m.nodos.filter((x) => x !== id) })).filter((m) => m.nodos.length) : programa.marcos;
+    const marcos = borrado ? limpiar(programa.marcos ?? [], nodos) : programa.marcos;
     return cambiar({ ...programa, nodos, marcos });
   };
-  const conMarcos = (f: (ms: MarcoEditor[]) => MarcoEditor[]) => cambiar({ ...programa, marcos: f(structuredClone(programa.marcos ?? [])).filter((m) => m.nodos.length) });
+  /** los marcos sin lo que ya no existe: un marco que queda vacío se va, también del que lo contiene */
+  const limpiar = (marcos: MarcoEditor[], nodos = programa.nodos): MarcoEditor[] => {
+    const ids = new Set([...nodos.map((n) => n.id), ...marcos.map((m) => m.id)]);
+    const r = marcos.map((m) => (m.nodos.every((x) => ids.has(x)) ? m : { ...m, nodos: m.nodos.filter((x) => ids.has(x)) })).filter((m) => m.nodos.length);
+    return r.length === marcos.length ? r : limpiar(r, nodos);
+  };
+  const conMarcos = (f: (ms: MarcoEditor[]) => MarcoEditor[]) => cambiar({ ...programa, marcos: limpiar(f(structuredClone(programa.marcos ?? []))) });
+  /** el marco donde está un nodo u otro marco */
+  const marcoDe = (id: string) => (programa.marcos ?? []).find((m) => m.nodos.includes(id));
+  /** pasa un nodo o un marco a otro marco (null: afuera de todos) */
+  const mover = (ms: MarcoEditor[], id: string, a: string | null) => ms.map((m) => {
+    const nodos = m.nodos.filter((x) => x !== id);
+    return { ...m, nodos: m.id === a ? [...nodos, id] : nodos };
+  });
+  /** pasa un nodo o un marco a un marco nuevo, que queda donde estaba */
+  const envolver = (id: string, nuevo: Partial<MarcoEditor>) => conMarcos((ms) => {
+    const marco: MarcoEditor = { id: nuevoId(), nodos: [id], ...nuevo };
+    return [...ms.map((m) => ({ ...m, nodos: m.nodos.map((x) => (x === id ? marco.id : x)) })), marco];
+  });
+  /** un marco, como se lo nombra en los menús: su título, o lo que calcula */
+  const nombreDeMarco = (m: MarcoEditor): string => m.titulo ?? (m.nodos.flatMap((x) => {
+    const n = programa.nodos.find((y) => y.id === x);
+    const hijo = (programa.marcos ?? []).find((y) => y.id === x);
+    return n ? [nombreDe(n) ?? '?'] : hijo ? [nombreDeMarco(hijo)] : [];
+  }).join(', ') || (m.tipo === 'paraCada' ? 'Para cada' : 'Iterar'));
+  /** lo que sale de un marco y se puede usar afuera: id y cómo se lo nombra en un menú */
+  const salenDe = (m: MarcoEditor): [string, string][] => {
+    const de = `del marco «${nombreDeMarco(m)}»`;
+    if (m.tipo === 'paraCada') return m.resultado ? [[resultadosDe(m.id), `lista de resultados ${de}`]] : [];
+    const estados = ultimo.escena.marcos?.find((x) => x.id === m.id)?.estados.map((x) => x.id) ?? [];
+    return [
+      ...estados.map((x): [string, string] => [estadoFinal(m.id, x), `valor final de ${x} ${de}`]),
+      [salidaMarco(m.id, 'vueltas'), `vueltas ${de}`], [salidaMarco(m.id, 'motivo'), `motivo ${de}`],
+      ...estados.map((x): [string, string] => [historial(m.id, x), `historial de ${x} ${de}`]),
+    ];
+  };
+  /** si `id` está adentro de `m`, directamente o en un marco de adentro */
+  const contiene = (m: MarcoEditor, id: string): boolean => m.nodos.some((x) => x === id || (programa.marcos ?? []).some((y) => y.id === x && contiene(y, id)));
+  /** «Meter en un marco» y «Sacar», iguales para un nodo y para un marco */
+  const accionesDeMarco = (id: string): SeccionMenu['items'] => {
+    const suyo = marcoDe(id);
+    const propio = (programa.marcos ?? []).find((m) => m.id === id);
+    const n = programa.nodos.find((x) => x.id === id);
+    const items: SeccionMenu['items'] = [];
+    if (suyo) items.push({ tipo: 'accion', etiqueta: `Sacar del marco «${nombreDeMarco(suyo)}»`, accion: () => conMarcos((ms) => mover(ms, id, marcoDe(suyo.id)?.id ?? null)) });
+    // la lista: el primer dato que es una lista; el resultado de cada vuelta: el nodo, o cómo termina el marco
+    const lista = programa.nodos.map((x) => { try { const y = leerFormula(textoDeNodo(x)); return y.lista ? y.nombre : null; } catch { return null; } }).find((x) => !!x) ?? undefined;
+    items.push(
+      { tipo: 'accion', etiqueta: 'Meter en un marco Iterar nuevo', accion: () => envolver(id, { tolerancia: 1e-9, maximo: 100 }) },
+      { tipo: 'accion', etiqueta: 'Meter en un marco Para cada nuevo', accion: () => envolver(id, { tipo: 'paraCada', lista, elemento: 'x', resultado: n ? id : salenDe(propio!)[0]?.[0] }) },
+      ...(programa.marcos ?? []).filter((m) => m !== suyo && m !== propio && !(propio && contiene(propio, m.id))).map((m) => ({
+        tipo: 'accion' as const, etiqueta: `Meter en el marco «${nombreDeMarco(m)}»`, accion: () => conMarcos((ms) => mover(ms, id, m.id)),
+      })),
+    );
+    return items;
+  };
 
   function deshacer() {
     if (posicion === 0) return;
@@ -185,7 +242,94 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
       return null;
     }
   };
+  /** un valor de prueba, como se escribe en el menú: 3,5 · [6; 7] · 3 + 4i */
+  const textoDeValor = (v: ValorCalculo | undefined): string => {
+    const n = (x: number) => String(x).replace('.', ',');
+    if (v === undefined) return '';
+    if (typeof v === 'number') return n(v);
+    if (typeof v === 'string') return v;
+    if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO';
+    if (esFraccion(v)) return textoDeFraccion(v);
+    if (Array.isArray(v)) return `[${(v as (number | number[])[]).map((x) => (Array.isArray(x) ? x.map(n).join(' ') : n(x))).join('; ')}]`;
+    return `${n(v.re)} ${v.im < 0 ? '-' : '+'} ${n(Math.abs(v.im))}i`;
+  };
+  /** una entrada del programa: su nombre, su valor de prueba, su unidad y su descripción */
+  function menuEntrada(id: string): SeccionMenu[] {
+    const nombre = id.slice('entrada:'.length);
+    const entradas = programa.entradas ?? [];
+    const i = entradas.findIndex((x) => x.nombre === nombre);
+    if (i < 0) return [];
+    const en = entradas[i];
+    const poner = (xs: EntradaPrograma[]) => cambiar({ ...programa, entradas: xs.length ? xs : undefined });
+    const con = (parcial: Partial<EntradaPrograma>) => poner(entradas.map((x, j) => (j === i ? { ...x, ...parcial } : x)));
+    const correr = (d: number) => {
+      const xs = [...entradas];
+      xs.splice(i + d, 0, ...xs.splice(i, 1));
+      poner(xs);
+    };
+    const items: SeccionMenu['items'] = [
+      { tipo: 'texto', etiqueta: 'Nombre', valor: en.nombre, alCambiar: (t) => {
+        const nuevo = t.trim();
+        let vale = !!nuevo && !entradas.some((x, j) => j !== i && x.nombre === nuevo);
+        try {
+          const l = leerFormula(nuevo);
+          vale &&= l.variables.length === 1 && l.variables[0] === nuevo;
+        } catch {
+          vale = false;
+        }
+        if (!vale) {
+          mensaje.textContent = `No se cambió el nombre: «${nuevo}» no es el nombre de una variable, o ya lo tiene otra entrada.`;
+          return;
+        }
+        con({ nombre: nuevo });
+      } },
+      { tipo: 'texto', etiqueta: 'Valor de prueba', valor: textoDeValor(en.prueba), ayuda: '3,5   ·   [6; 7; 27]   ·   3 + 4i', alCambiar: (t) => {
+        if (!t.trim()) return void con({ prueba: undefined });
+        try {
+          const v = valorEscrito(leerFormula(t.trim()));
+          if (v === undefined) throw new ErrorFormula('tiene que ser un valor, no una fórmula');
+          con({ prueba: v });
+        } catch (e) {
+          mensaje.textContent = `No se cambió el valor de prueba: ${e instanceof Error ? e.message : 'no se entiende'}.`;
+        }
+      } },
+      { tipo: 'texto', etiqueta: 'Unidad', valor: en.unidad ?? '', ayuda: 'm, t/m, kN…', alCambiar: (t) => con({ unidad: t || undefined }) },
+      { tipo: 'texto', etiqueta: 'Descripción', valor: en.descripcion ?? '', alCambiar: (t) => con({ descripcion: t || undefined }) },
+    ];
+    if (i > 0) items.push({ tipo: 'accion', etiqueta: 'Pasar antes', accion: () => correr(-1) });
+    if (i < entradas.length - 1) items.push({ tipo: 'accion', etiqueta: 'Pasar después', accion: () => correr(1) });
+    return [
+      { titulo: `Entrada ${i + 1} del programa`, items }, ...(agregados.menuNodo?.(id, editor) ?? []),
+      { items: [{ tipo: 'accion', etiqueta: 'Borrar esta entrada', accion: () => poner(entradas.filter((_, j) => j !== i)) }] },
+    ];
+  }
+  /** los tramos de un nodo: cada valor con su condición, para cambiarlos, ordenarlos, sacarlos o agregar otro */
+  function menuTramos(n: NodoEditor, variables: string[]): SeccionMenu[] {
+    const con = (f: (t: NonNullable<NodoEditor['tramos']>) => NonNullable<NodoEditor['tramos']>) => conNodo(n.id, (m) => ({ ...m, tramos: f(structuredClone(m.tramos!)) }));
+    const condicion = `${variables[0] ?? 'x'} > 0`;
+    if (!n.tramos) {
+      const i = n.texto.indexOf('=');
+      if (n.alto || i < 0 || !variables.length) return [];
+      const [nombre, valor] = [n.texto.slice(0, i).trim(), n.texto.slice(i + 1).trim()];
+      return [{ titulo: 'Tramos', items: [{ tipo: 'accion', etiqueta: 'Escribir por tramos', accion: () => conNodo(n.id, (m) => ({ ...m, texto: nombre, tramos: { casos: [{ valor, condicion }], siNo: '0' } })) }] }];
+    }
+    const { casos, siNo } = n.tramos;
+    const deCada = casos.map((c, i): SeccionMenu => ({ titulo: `Tramo ${i + 1}`, items: [
+      { tipo: 'texto', etiqueta: 'Vale', valor: c.valor, ayuda: '2x', alCambiar: (t) => con((x) => ((x.casos[i].valor = t), x)) },
+      { tipo: 'texto', etiqueta: 'Si', valor: c.condicion, ayuda: 'x < 10', alCambiar: (t) => con((x) => ((x.casos[i].condicion = t), x)) },
+      ...(i > 0 ? [{ tipo: 'accion' as const, etiqueta: `Subir el tramo ${i + 1}`, accion: () => con((x) => (x.casos.splice(i - 1, 0, ...x.casos.splice(i, 1)), x)) }] : []),
+      ...(i < casos.length - 1 ? [{ tipo: 'accion' as const, etiqueta: `Bajar el tramo ${i + 1}`, accion: () => con((x) => (x.casos.splice(i + 1, 0, ...x.casos.splice(i, 1)), x)) }] : []),
+      ...(casos.length > 1 ? [{ tipo: 'accion' as const, etiqueta: `Sacar el tramo ${i + 1}`, accion: () => con((x) => (x.casos.splice(i, 1), x)) }] : []),
+    ] }));
+    return [...deCada, { titulo: 'Si no', items: [
+      { tipo: 'texto', etiqueta: 'Vale', valor: siNo, ayuda: '20', alCambiar: (t) => con((x) => ({ ...x, siNo: t })) },
+      { tipo: 'accion', etiqueta: 'Agregar un tramo', accion: () => con((x) => ({ ...x, casos: [...x.casos, { valor: '0', condicion }] })) },
+      { tipo: 'accion', etiqueta: 'Pasar a una fórmula sola', accion: () => conNodo(n.id, (m) => ({ ...m, texto: textoDeNodo(m), tramos: undefined })) },
+      { tipo: 'nota', texto: 'Se miran en orden: vale el primero cuya condición se cumple.' },
+    ] }];
+  }
   function menuNodo(id: string): SeccionMenu[] {
+    if (id.startsWith('entrada:')) return menuEntrada(id);
     const n = programa.nodos.find((x) => x.id === id);
     if (!n) return [];
     let l: ReturnType<typeof leerFormula> | null = null;
@@ -196,7 +340,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
     }
     const dato = !n.alto && !!l && valorEscrito(l) !== undefined;
     const items: SeccionMenu['items'] = [
-      { tipo: 'texto', etiqueta: dato ? 'Dato' : 'Fórmula', valor: n.texto, ayuda: dato ? 'x = 3' : 'y = 2·x + 1', alCambiar: (t) => conNodo(id, (m) => ({ ...m, texto: t })) },
+      { tipo: 'texto', etiqueta: n.tramos ? 'Nombre' : dato ? 'Dato' : n.alto ? 'Condición' : 'Fórmula', valor: n.texto, ayuda: n.tramos ? 'y' : dato ? 'x = 3' : n.alto ? 'n = 1' : 'y = 2·x + 1', alCambiar: (t) => conNodo(id, (m) => ({ ...m, texto: t })) },
     ];
     if (!dato) items.push({ tipo: 'texto', etiqueta: 'Título', valor: n.titulo ?? '', alCambiar: (t) => conNodo(id, (m) => ({ ...m, titulo: t || undefined })) });
     items.push({ tipo: 'texto', etiqueta: 'Unidad', valor: n.unidad ?? '', ayuda: 'm, t/m, kN…', alCambiar: (t) => conNodo(id, (m) => ({ ...m, unidad: t || undefined })) });
@@ -217,9 +361,15 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
       } });
     }
     const secciones: SeccionMenu[] = [{ titulo: 'Editar', items }];
+    if (n.tramos || (l && !dato)) secciones.push(...menuTramos(n, l?.variables ?? []));
     // entradas: cada variable, conectada por nombre o a mano
     if (l && !dato && l.variables.length) {
-      const otros = programa.nodos.filter((x) => x.id !== id).map((x) => [x.id, `${nombreDe(x) ?? '?'}  (${x.texto})`] as [string, string]);
+      const otros: [string, string][] = [
+        ...(programa.entradas ?? []).map((x): [string, string] => [`entrada:${x.nombre}`, `${x.nombre}  (entrada del programa)`]),
+        ...programa.nodos.filter((x) => x.id !== id && !x.alto).map((x): [string, string] => [x.id, `${nombreDe(x) ?? '?'}  (${x.texto})`]),
+        // lo que sale de los otros marcos: el valor final de cada estado, las vueltas, el motivo y los historiales
+        ...(programa.marcos ?? []).filter((m) => !contiene(m, id)).flatMap(salenDe),
+      ];
       secciones.push({ titulo: 'Entradas', items: l.variables.map((x) => ({
         tipo: 'lista' as const, etiqueta: x, valor: n.vinculos?.[x] ?? '', opciones: [['', 'por nombre'] as [string, string], ...otros],
         alCambiar: (de: string) => conNodo(id, (m) => {
@@ -232,19 +382,8 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
     }
     // marcos Iterar: meter o sacar la ecuación
     if (l || n.alto) {
-      const marcos = programa.marcos ?? [];
-      const suyo = marcos.find((m) => m.nodos.includes(id));
-      const items: SeccionMenu['items'] = suyo
-        ? [{ tipo: 'accion', etiqueta: suyo.titulo ? `Sacar del marco «${suyo.titulo}»` : 'Sacar del marco', accion: () => conMarcos((ms) => ms.map((m) => ({ ...m, nodos: m.nodos.filter((x) => x !== id) }))) }]
-        : [
-            { tipo: 'accion', etiqueta: 'Meter en un marco Iterar nuevo', accion: () => conMarcos((ms) => [...ms, { id: nuevoId(), nodos: [id], tolerancia: 1e-9, maximo: 100 }]) },
-            { tipo: 'accion', etiqueta: 'Meter en un marco Para cada nuevo', accion: () => {
-              // la lista: el primer dato que es una lista
-              const lista = programa.nodos.map((x) => { try { const y = leerFormula(textoDeNodo(x)); return y.lista ? y.nombre : null; } catch { return null; } }).find((x) => !!x) ?? undefined;
-              conMarcos((ms) => [...ms, { id: nuevoId(), tipo: 'paraCada', nodos: [id], lista, elemento: 'x', resultado: id }]);
-            } },
-            ...marcos.map((m) => ({ tipo: 'accion' as const, etiqueta: m.titulo ? `Meter en el marco «${m.titulo}»` : `Meter en el marco de ${m.nodos.map((x) => nombreDe(programa.nodos.find((n) => n.id === x)!) ?? '?').join(', ')}`, accion: () => conMarcos((ms) => ms.map((x) => (x.id === m.id ? { ...x, nodos: [...x.nodos, id] } : x))) })),
-          ];
+      const suyo = marcoDe(id);
+      const items = accionesDeMarco(id);
       // adentro de un Iterar, un nodo puede ser una condición de alto
       if (suyo && suyo.tipo !== 'paraCada') items.push({ tipo: 'casilla', etiqueta: 'Es una condición de alto (n = 1, abs(x − 2) < 0,001)', valor: !!n.alto, alCambiar: (z) => {
         if (z) {
@@ -268,18 +407,36 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
     const m = (programa.marcos ?? []).find((x) => x.id === id);
     if (!m) return [];
     const con = (f: (x: MarcoEditor) => MarcoEditor) => conMarcos((ms) => ms.map((x) => (x.id === id ? f(x) : x)));
-    // Para cada: la lista, el nombre del elemento, el nodo que da el resultado y el nombre de la lista que sale
+    const hijos = (programa.marcos ?? []).filter((x) => m.nodos.includes(x.id));
+    const anidar: SeccionMenu = { titulo: 'Un marco adentro de otro', items: accionesDeMarco(id) };
+    // al deshacerlo, lo de adentro queda donde estaba el marco
+    const deshacerlo: SeccionMenu['items'][number] = { tipo: 'accion', etiqueta: 'Deshacer el marco (dejar sus ecuaciones afuera)', accion: () => conMarcos((ms) => ms.filter((x) => x.id !== id).map((x) => ({ ...x, nodos: x.nodos.flatMap((y) => (y === id ? m.nodos : [y])) }))) };
+    /** cambia el nombre de una salida del marco (vacío: sin nombre) */
+    const nombrar = (que: 'vueltas' | 'motivo' | 'historial' | 'final', estado: string, t: string) => con((x) => {
+      const nombre = t.trim() || undefined;
+      const s = { ...(x.salidas ?? {}) };
+      if (que === 'vueltas' || que === 'motivo') s[que] = nombre;
+      else {
+        const { [estado]: _, ...otros } = s[que] ?? {};
+        s[que] = nombre ? { ...otros, [estado]: nombre } : Object.keys(otros).length ? otros : undefined;
+      }
+      return { ...x, salidas: Object.values(s).some((y) => y) ? (JSON.parse(JSON.stringify(s)) as MarcoEditor['salidas']) : undefined };
+    });
+    // Para cada: la lista, el nombre del elemento, lo que se junta de cada vuelta y el nombre de la lista que sale
     if (m.tipo === 'paraCada') return [{ titulo: 'Editar el marco Para cada', items: [
       { tipo: 'texto', etiqueta: 'Título', valor: m.titulo ?? '', alCambiar: (t) => con((x) => ({ ...x, titulo: t || undefined })) },
-      { tipo: 'texto', etiqueta: 'Lista', valor: m.lista ?? '', ayuda: 'un dato como N = [6; 7; 27]', alCambiar: (t) => con((x) => ({ ...x, lista: t.trim() || undefined })) },
+      { tipo: 'texto', etiqueta: 'Lista', valor: m.lista ?? '', ayuda: 'N   ·   2·N   ·   [6; 7; 27]', alCambiar: (t) => con((x) => ({ ...x, lista: t.trim() || undefined })) },
       { tipo: 'texto', etiqueta: 'Elemento', valor: m.elemento ?? 'x', alCambiar: (t) => con((x) => ({ ...x, elemento: t.trim() || undefined })) },
-      { tipo: 'lista', etiqueta: 'Resultado de cada vuelta', valor: m.resultado ?? '', opciones: [['', '(ninguno)'], ...m.nodos.map((x) => [x, programa.nodos.find((y) => y.id === x)?.texto ?? x] as [string, string])], alCambiar: (r) => con((x) => ({ ...x, resultado: r || undefined })) },
+      { tipo: 'lista', etiqueta: 'Resultado de cada vuelta', valor: m.resultado ?? '', opciones: [['', '(ninguno)'], ...m.nodos.flatMap((x) => programa.nodos.filter((y) => y.id === x && !y.alto).map((y): [string, string] => [x, textoDeNodo(y)])), ...hijos.flatMap(salenDe)], alCambiar: (r) => con((x) => ({ ...x, resultado: r || undefined })) },
       { tipo: 'texto', etiqueta: 'Nombre de la lista que sale', valor: m.salida ?? '', ayuda: 'P', alCambiar: (t) => con((x) => ({ ...x, salida: t.trim() || undefined })) },
-      { tipo: 'accion', etiqueta: 'Deshacer el marco (dejar sus ecuaciones afuera)', accion: () => conMarcos((ms) => ms.filter((x) => x.id !== id)) },
-    ] }];
+      deshacerlo,
+    ] }, anidar];
+    // los estados que tiene, y lo demás que se calcula adentro (con un valor inicial, pasa a ser un estado)
+    const estados = ultimo.escena.marcos?.find((x) => x.id === id)?.estados.map((x) => x.id) ?? [];
+    const calculados = [...new Set([...estados, ...m.nodos.flatMap((x) => { const y = programa.nodos.find((z) => z.id === x); const nombre = y && !y.alto ? nombreDe(y) : null; return nombre ? [nombre] : []; })])];
     return [{ titulo: 'Editar el marco', items: [
       { tipo: 'texto', etiqueta: 'Título', valor: m.titulo ?? '', alCambiar: (t) => con((x) => ({ ...x, titulo: t || undefined })) },
-      { tipo: 'texto', etiqueta: 'Hasta que', valor: m.condicion ?? '', ayuda: 'n = 1   ·   abs(x − 2) < 0,001', alCambiar: (t) => {
+      { tipo: 'texto', etiqueta: 'Hasta que', valor: m.condicion ?? '', ayuda: 'n = 1   ·   abs(x − 2) < 0,001   ·   ES.PAR(n)', alCambiar: (t) => {
         if (t.trim()) {
           try {
             leerCondicion(t, {}, undefined, calculoPropio?.leer);
@@ -291,13 +448,36 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
         con((x) => ({ ...x, condicion: t.trim() || undefined }));
       } },
       { tipo: 'numero', etiqueta: 'Tolerancia', valor: m.tolerancia ?? null, min: 0, vacio: 'no mirar', alCambiar: (z) => con((x) => ({ ...x, tolerancia: z })) },
-      { tipo: 'numero', etiqueta: 'Máximo de vueltas', valor: m.maximo ?? 100, min: 1, max: 1000, paso: 1, alCambiar: (z) => con((x) => ({ ...x, maximo: z ?? 100 })) },
-      { tipo: 'accion', etiqueta: 'Deshacer el marco (dejar sus ecuaciones afuera)', accion: () => conMarcos((ms) => ms.filter((x) => x.id !== id)) },
-    ] }];
+      { tipo: 'numero', etiqueta: 'Máximo de vueltas', valor: m.maximo ?? 100, min: 1, max: MAXIMO_DE_VUELTAS, paso: 1, alCambiar: (z) => con((x) => ({ ...x, maximo: z ?? 100 })) },
+      { tipo: 'casilla', etiqueta: 'Parar si los valores se repiten (un ciclo)', valor: !!m.ciclo, alCambiar: (z) => con((x) => ({ ...x, ciclo: z || undefined })) },
+      deshacerlo,
+    ] },
+    { titulo: 'Valores iniciales', items: [
+      ...calculados.map((e) => ({ tipo: 'texto' as const, etiqueta: e, valor: m.iniciales?.[e] ?? '', ayuda: estados.includes(e) && m.iniciales?.[e] === undefined ? `el de «${e}» afuera` : '1   ·   a/2   ·   b', alCambiar: (t: string) => con((x) => {
+        const { [e]: _, ...otros } = x.iniciales ?? {};
+        const nuevos = t.trim() ? { ...otros, [e]: t.trim() } : otros;
+        return { ...x, iniciales: Object.keys(nuevos).length ? nuevos : undefined };
+      }) })),
+      { tipo: 'nota', texto: 'Un número, una fórmula o el nombre de otra variable de afuera. Vacío: el del nodo de afuera que se llama igual.' },
+    ] },
+    { titulo: 'Nombres para usar afuera', items: [
+      { tipo: 'texto', etiqueta: 'Vueltas', valor: m.salidas?.vueltas ?? '', ayuda: 'un nombre (vacío: no sale)', alCambiar: (t) => nombrar('vueltas', '', t) },
+      { tipo: 'texto', etiqueta: 'Motivo', valor: m.salidas?.motivo ?? '', ayuda: 'un nombre (vacío: no sale)', alCambiar: (t) => nombrar('motivo', '', t) },
+      ...estados.flatMap((e): SeccionMenu['items'] => [
+        { tipo: 'texto', etiqueta: `Valor final de ${e}`, valor: m.salidas?.final?.[e] ?? '', ayuda: e, alCambiar: (t) => nombrar('final', e, t) },
+        { tipo: 'texto', etiqueta: `Historial de ${e}`, valor: m.salidas?.historial?.[e] ?? '', ayuda: 'un nombre (vacío: no sale)', alCambiar: (t) => nombrar('historial', e, t) },
+      ]),
+    ] }, anidar];
   }
   function menuFondo(x: number, y: number): SeccionMenu[] {
     return [{ titulo: 'Editor', items: [
       { tipo: 'accion', etiqueta: 'Agregar un nodo aquí…', accion: () => abrirRapido(x, y) },
+      { tipo: 'accion', etiqueta: 'Agregar una entrada del programa', accion: () => {
+        // la primera letra que nadie usa
+        const usados = new Set([...(programa.entradas ?? []).map((e) => e.nombre), ...programa.nodos.map(nombreDe)]);
+        const nombre = [...'abcdfghjlmnpqrstuvwxyz'].find((c) => !usados.has(c)) ?? `a_${(programa.entradas ?? []).length}`;
+        cambiar({ ...programa, entradas: [...(programa.entradas ?? []), { nombre, prueba: 1 }] });
+      } },
       { tipo: 'accion', etiqueta: 'Deshacer', accion: deshacer },
       { tipo: 'accion', etiqueta: 'Rehacer', accion: rehacer },
     ] }, ...(agregados.menuFondo?.(editor) ?? [])];
@@ -340,14 +520,15 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
   function conectar(desde: string, haciaTarjeta: string, x: number, y: number) {
     const destino = programa.nodos.find((n) => n.id === haciaTarjeta);
     const origen = programa.nodos.find((n) => n.id === desde);
-    if (!destino || !origen || desde === haciaTarjeta) return;
+    if (!destino || desde === haciaTarjeta) return;
     let vars: string[] = [];
     try {
       vars = leerFormula(textoDeNodo(destino)).variables;
     } catch {
       return;
     }
-    const nombre = nombreDe(origen);
+    // (una entrada, o lo que sale de un marco: el valor final «marco:x» se llama como su estado)
+    const nombre = origen ? nombreDe(origen) : desde.split(':')[1] ?? null;
     const elegir = (variable: string) => conNodo(haciaTarjeta, (m) => ({ ...m, vinculos: { ...(m.vinculos ?? {}), [variable]: desde } }));
     if (nombre && vars.includes(nombre)) return elegir(nombre);
     if (vars.length === 1) return elegir(vars[0]);
@@ -374,7 +555,7 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
     linea.setAttribute('stroke', pt.getAttribute('stroke') ?? 'currentColor');
     capa.append(linea);
     raiz.append(capa);
-    arrastre = { desde: pt.dataset.nodo, linea, capa };
+    arrastre = { desde: pt.dataset.sale ?? pt.dataset.nodo, linea, capa };
     raiz.setPointerCapture(e.pointerId);
   });
   raiz.addEventListener('pointermove', (e) => {

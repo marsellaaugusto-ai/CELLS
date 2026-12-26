@@ -25,22 +25,30 @@ import type { RunResult } from './run';
 import { shortValue } from './sample';
 import { isFrame, type FrameNode, type PValue, type Program, type ProgramNode } from './types';
 import { frameNames, ITER_OUTS } from './ports';
+import { fractionOf } from './motorNames';
 
 const PALETTE: Color[] = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'];
 
-/** A value of the run as the engine writes it: a number, a text, or a list of rows. */
-export function motorValue(v: PValue | undefined): Valor | undefined {
+/**
+ * A value of the run as the engine writes it: a number, a complex one, a text, or a list of rows.
+ * `exact`: the program calculates with fractions, so 37/32 is one (a very long one stays short).
+ */
+export function motorValue(v: PValue | undefined, exact = false): Valor | undefined {
   if (v === undefined || v === null) return undefined;
   if (typeof v === 'number') return Number.isFinite(v) ? v : String(v);
   if (Array.isArray(v)) {
     const rows = v.map((r) => r.map((x) => (typeof x === 'number' ? x : NaN)));
     if (rows.every((r) => r.every(Number.isFinite))) return rows.length === 1 ? rows[0] : rows;
-    return shortValue(v);
+    // Texts, fractions, complex numbers: a text, as the engine writes the lists it can't hold.
+    const items = v.map((r) => r.map((x) => shortValue(x)).join(' '));
+    return `[${(items.length > 6 ? [...items.slice(0, 4), '…', items[items.length - 1]] : items).join('; ')}]`;
   }
   if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO';
   if (isError(v)) return v.error;
   // a complex number, as the engine writes it (a + bi)
   if (typeof v === 'string') {
+    const f = exact && v.length <= 18 ? fractionOf(v) : null;
+    if (f) return f;
     const z = complejoDeTexto(v);
     if (z && z.im !== 0) return z;
   }
@@ -73,14 +81,26 @@ function inSpanish(x: Nodo): Nodo {
   return fix(x) as Nodo;
 }
 
+const trees = new Map<string, Node | null>();
+/** A formula's tree, read once; null when it can't be read. */
+function treeOf(text: string): Node | null {
+  let tree = trees.get(text);
+  if (tree === undefined) {
+    try {
+      tree = parseFormula(`=${translateFormula(text.replace(/^=/, ''))}`);
+    } catch {
+      tree = null;
+    }
+    if (trees.size > 2000) trees.clear();
+    trees.set(text, tree);
+  }
+  return tree;
+}
+
 /** A formula of a node, written as the engine's math; null if it can't be read. */
 export function formulaNode(text: string, symbol: (name: string) => Nodo): Nodo | null {
-  let tree: Node;
-  try {
-    tree = parseFormula(`=${translateFormula(text.replace(/^=/, ''))}`);
-  } catch {
-    return null;
-  }
+  const tree = treeOf(text);
+  if (!tree) return null;
   return inSpanish(nodoDesdeCells(namesToRefs(tree), {
     ref: (r) => symbol(r.key),
     rango: (r) => ({ celdas: [txt(`${r.from}:${r.to}`)] }),
@@ -98,10 +118,7 @@ export function programSymbol(name: string, c?: Color): Nodo {
   return { t: 'letra', s, alf: 'rm', c };
 }
 
-/** A frame's state shows one number or text: a list or a complex number is written short. */
-const scalar = (v: Valor | undefined): number | string | undefined =>
-  Array.isArray(v) ? `[${v.length}]` : v && typeof v === 'object' ? `${v.re}${v.im < 0 ? '−' : '+'}${Math.abs(v.im)}i` : v;
-/** Only numbers (a list of them, or a column): what a trace or a gathered list keeps. */
+/** Only numbers (a list of them, or a column) as a list; undefined when there is something else. */
 const numbers = (v: PValue | undefined): number[] | undefined => {
   const x = motorValue(v);
   if (typeof x === 'number') return [x];
@@ -112,7 +129,9 @@ const numbers = (v: PValue | undefined): number[] | undefined => {
 
 export function programScene(program: Program, run: RunResult | null): DatosEscena {
   const byId = new Map(program.nodes.map((n) => [n.id, n]));
-  const value = (key: string) => motorValue(run?.values.get(key));
+  const exact = program.nodes.some((n) => n.kind === 'iterate' && n.exact);
+  const shown = (v: PValue | undefined) => motorValue(v, exact);
+  const value = (key: string) => shown(run?.values.get(key));
   const wireInto = (node: string, port: string) => program.wires.find((w) => w.to.node === node && w.to.port.toLowerCase() === port.toLowerCase());
   const outsOf = (node: string) => program.wires.filter((w) => w.from.node === node);
 
@@ -197,18 +216,15 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
   };
   const varsOf = (texts: string[]) => {
     const out: string[] = [];
+    const walkNames = (x: Node): void => {
+      if (x.t === 'name') out.push(x.name);
+      else if (x.t === 'fn') x.args.forEach(walkNames);
+      else if (x.t === 'op') { walkNames(x.a); walkNames(x.b); }
+      else if (x.t === 'neg' || x.t === 'pct' || x.t === 'par') walkNames(x.a);
+    };
     for (const t of texts) {
-      try {
-        const walkNames = (x: Node): void => {
-          if (x.t === 'name') out.push(x.name);
-          else if (x.t === 'fn') x.args.forEach(walkNames);
-          else if (x.t === 'op') { walkNames(x.a); walkNames(x.b); }
-          else if (x.t === 'neg' || x.t === 'pct' || x.t === 'par') walkNames(x.a);
-        };
-        walkNames(parseFormula(`=${translateFormula(t)}`));
-      } catch {
-        // unreadable: it has no inputs to draw
-      }
+      const tree = treeOf(t);
+      if (tree) walkNames(tree); // (unreadable: it has no inputs to draw)
     }
     return [...new Set(out)];
   };
@@ -224,7 +240,8 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
         simbolo: symbolOfNode(n),
         valor: v ?? (n.kind === 'input' ? n.sample : n.formula),
         color: color.get(n.id),
-        ayuda: n.kind === 'input' ? `Entrada ${n.name}: el valor de prueba` : n.label || 'Valor',
+        ayuda: n.kind === 'input' ? n.about || `Entrada ${n.name}: el valor de prueba` : n.label || 'Valor',
+        ...(n.unit ? { unidad: n.unit } : {}),
       });
     } else if (n.kind === 'formula' || n.kind === 'cases') {
       const out = symbolOfNode(n);
@@ -239,7 +256,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
         color: color.get(n.id) ?? 'k',
         entradas: inputsOf(n, varsOf(texts)),
         ecuacion,
-        resultado: { simbolo: out, valor: value(`${n.id}:out`) },
+        resultado: { simbolo: out, valor: value(`${n.id}:out`), ...(n.unit ? { unidad: n.unit } : {}) },
         // the case the run chose (−1: «si no»)
         ...(chosen !== undefined ? { rama: chosen } : {}),
       });
@@ -258,7 +275,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
       const w = wireInto(n.id, 'in');
       const src = w && source(w.from);
       if (!src) continue;
-      const v = motorValue(run?.outputs.find((o) => o.name === n.name)?.value ?? (w ? run?.values.get(`${w.from.node}:${w.from.port}`) : undefined));
+      const v = shown(run?.outputs.find((o) => o.name === n.name)?.value ?? (w ? run?.values.get(`${w.from.node}:${w.from.port}`) : undefined));
       salidas.push({ id: n.id, de: src.de, simbolo: programSymbol(n.name), ...(v !== undefined ? { valor: v } : {}) });
     }
   }
@@ -270,27 +287,33 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
     const t = run?.frames.get(f.id);
     if (!t?.rounds.length) return undefined;
     const cards = program.nodes.filter((m) => m.parent === f.id && (m.kind === 'formula' || m.kind === 'cases'));
-    const num = (v: PValue | undefined) => {
-      const x = motorValue(v);
-      return typeof x === 'number' ? x : undefined;
-    };
     return {
       estados: t.rounds.map((r) => Object.fromEntries(states.flatMap((s) => {
-        const x = num(r.get(`${f.id}:${s.port}`));
+        const x = shown(r.get(`${f.id}:${s.port}`));
         return x === undefined ? [] : [[s.id, x]];
       }))),
       tarjetas: t.rounds.map((r) => Object.fromEntries(cards.flatMap((c) => {
-        const x = num(r.get(`${c.id}:out`));
+        const x = shown(r.get(`${c.id}:out`));
         return x === undefined ? [] : [[c.id, x]];
       }))),
     };
   };
+  /** Several results as a list, whatever the shape of the list that was gone through. */
+  const gatheredList = (v: PValue | undefined) => numbers(v) ?? shown(v);
   /** The outputs a frame gives besides its states' final values, when something reads them. */
   const usedOuts = (f: FrameNode) => {
     const ports = new Set(outsOf(f.id).map((w) => w.from.port));
     return { vueltas: ports.has(ITER_OUTS.steps), motivo: ports.has(ITER_OUTS.reason), historial: f.kind === 'iterate' ? f.states.filter((s) => ports.has(`hist:${s}`)) : [] };
   };
 
+  /** The histories that aren't of plain numbers (fractions, complex…): the engine only makes a list of numbers by itself. */
+  const historiesOf = (f: FrameNode, states: string[]) => {
+    const own = states.flatMap((s) => {
+      const v = run?.values.get(`${f.id}:hist:${s}`);
+      return v === undefined || numbers(v) ? [] : [[s, shown(v)!] as const];
+    });
+    return own.length ? { historiales: Object.fromEntries(own) } : {};
+  };
   const marcos: DatosMarco[] = program.nodes.filter(isFrame).map((f) => {
     const trace = run?.frames.get(f.id);
     const resultado = trace ? { vueltas: trace.steps, motivo: trace.message } : undefined;
@@ -299,7 +322,8 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
       return w ? source(w.from) : null;
     };
     if (f.kind === 'each') {
-      const list = from('in:lista');
+      const list = from('in:lista'), w = wireInto(f.id, 'in:lista');
+      const items = w && run?.values.get(`${w.from.node}:${w.from.port}`);
       const gathered = wireInto(f.id, 'next:resultado');
       const gatheredFrom = gathered && source(gathered.from);
       return {
@@ -309,8 +333,8 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
         tarjetas: inside(f),
         estados: [],
         resultado,
-        lista: { de: list?.de ?? '', simbolo: list?.simbolo ?? programSymbol('lista'), elemento: programSymbol(f.item), posicion: programSymbol(f.index), valores: list ? numbers(run?.values.get(`${wireInto(f.id, 'in:lista')!.from.node}:${wireInto(f.id, 'in:lista')!.from.port}`)) : undefined },
-        ...(gatheredFrom ? { resultados: { de: gatheredFrom.de, simbolo: programSymbol('resultados'), valores: numbers(run?.values.get(`${f.id}:out:resultado`)) } } : {}),
+        lista: { de: list?.de ?? '', simbolo: list?.simbolo ?? programSymbol('lista'), elemento: programSymbol(f.item), posicion: programSymbol(f.index), valores: items === undefined ? undefined : (Array.isArray(items) ? items.flat() : [items]).map((x) => shown(x) ?? '') },
+        ...(gatheredFrom ? { resultados: { de: gatheredFrom.de, simbolo: programSymbol('resultados'), valores: gatheredList(run?.values.get(`${f.id}:out:resultado`)) } } : {}),
         traza: traceOf(f, [{ id: 'elemento', port: 'cur:item' }]),
       };
     }
@@ -325,7 +349,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
         simbolo: programSymbol(s, stateColor(f.id, s)),
         inicial: from(`in:${s}`)?.de ?? '',
         nuevo: wireInto(f.id, `next:${s}`)?.from.node ?? '',
-        valorFinal: scalar(value(`${f.id}:out:${s}`)),
+        valorFinal: value(`${f.id}:out:${s}`),
       })),
       // the frame's own condition; the Alto nodes inside are cards with the «alto» facet
       condicion: f.stop.trim() ? formulaNode(f.stop, (name) => (f.states.some((s) => s.toLowerCase() === name.toLowerCase()) ? stateSymbol(f.id, name, 'k') : name.toLowerCase() === 'k' ? programSymbol('k') : programSymbol(name))) ?? txt(f.stop) : undefined,
@@ -333,6 +357,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
       maximo: f.max,
       resultado,
       ...(outs.vueltas || outs.motivo || outs.historial.length ? { salidas: outs } : {}),
+      ...historiesOf(f, outs.historial),
       traza: traceOf(f, f.states.map((s) => ({ id: s, port: `cur:${s}` }))),
     };
   });
@@ -362,8 +387,8 @@ export function frameValues(program: Program, run: RunResult | null): Record<str
     }
     if (f.kind === 'iterate')
       for (const s of f.states) {
-        const h = numbers(run.values.get(`${f.id}:hist:${s}`));
-        if (h) out[historial(f.id, s)] = h;
+        const v = run.values.get(`${f.id}:hist:${s}`), h = numbers(v) ?? motorValue(v);
+        if (h !== undefined) out[historial(f.id, s)] = h;
       }
   }
   return out;

@@ -4,7 +4,7 @@ import { parseKey, toKey } from '../model/address';
 import type { Sheet, Value, Workbook } from '../model/types';
 import { isError } from '../model/types';
 import { hasUnits, inferUnits } from '../units/infer';
-import { cellsOfTexts, withReadableCalls } from './analyticCalls';
+import { cellsOfTexts, readFunction } from './analyticCalls';
 import type { Finding } from './audit';
 import type { Dag, DagCell } from './dag';
 import { cellVarId, colVarId, headerFor, symbolFromHeader } from './names';
@@ -116,8 +116,6 @@ export function diagramCells(wb: Workbook, computed: Record<string, Record<strin
     };
     // The functions written as text name cells too: they are data of the formula.
     const inTexts = cellsOfTexts(tree, textOf);
-    // «Como en la planilla» writes the calls as the cell does.
-    if (opts.style !== 'planilla') tree = withReadableCalls(tree, textOf);
     cell.formula = tree;
     for (const n of walk(tree)) {
       const sheetId = 'sheet' in n && n.sheet ? byName.get(n.sheet)?.id : c.sheetId;
@@ -154,6 +152,8 @@ export function diagramCells(wb: Workbook, computed: Record<string, Record<strin
     nombres: { ...(opts.style === 'planilla' ? AS_IN_SHEET : {}), ...Object.fromEntries((wb.programs ?? []).map((p) => [p.name.toUpperCase(), p.name])) },
     // DERIVADA, INTEGRAR…: the function typed as text gets its own card, f(x) = …
     funcionesAparte: true,
+    // Its text is read by Cells when only Cells knows how («Como en la planilla» leaves it to the engine).
+    ...(opts.style === 'planilla' ? {} : { leerFuncion: readFunction }),
     // A range read whole goes with its numbers (bars or a heat map when big).
     valoresRango: (hoja, desde, hasta) => {
       const vals = computed[hoja] ?? {};

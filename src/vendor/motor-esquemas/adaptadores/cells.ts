@@ -90,6 +90,11 @@ export interface EsquemaCells {
    * celda la usa por su nombre (f′(x₀), ∫ₐᵇ f(x) dx, f(x₀)). Sin ella, la función se escribe adentro.
    */
   funcionesAparte?: boolean;
+  /**
+   * El árbol del texto de una función («x²·B4»), leído por la app con su propio lector. La celda donde está
+   * el texto conserva su cable. Sin esto (o si devuelve null), lo lee el motor.
+   */
+  leerFuncion?: (texto: string) => NodoCells | null | undefined;
 }
 
 /** Lee un complejo escrito como texto: «3+2i», «1,5 − 2i», «−i», «4j». null si no es un complejo. */
@@ -160,6 +165,8 @@ export interface Nombrador {
   rango: (r: { sheet?: string; from: string; to: string }) => { celdas: Nodo[] } | { indice: Nodo; desde: string; hasta: string };
   /** el texto de una celda, si lo que tiene es un texto: la función o la variable de DERIVAR, INTEGRAR… */
   texto?: (r: { sheet?: string; key: string }) => string | undefined;
+  /** el árbol del texto de una función, si la app lo lee; si no, lo lee el motor */
+  arbol?: (texto: string) => NodoCells | null | undefined;
 }
 
 const sinPar = (x: NodoCells): NodoCells => (x.t === 'par' ? sinPar(x.a) : x);
@@ -215,13 +222,14 @@ const INFINITO = /^([-−+]?)\s*(?:inf|infinito|infinity|∞)$/i;
 const DIRECCION = /(?:('(?:[^']|'')+'|[\p{L}_][\p{L}\w.]*)!)?(?!LOG10\s*\()\$?\b([A-Z]{1,3})\$?(\d+)\b/gu;
 
 /** Lee el texto de una función o de un límite. Las direcciones pasan por el lector como nombres, y vuelven a ser referencias. */
-function leerTexto(t: string, nom?: Nombrador) {
+function leerTexto(t: string, nom?: Nombrador, o: OpcionesTraduccion = {}, variable?: string) {
   const refs: { sheet?: string; key: string }[] = [];
   const texto = t.trim().replace(/^=/, '').replace(DIRECCION, (_, hoja: string | undefined, col: string, num: string) => {
     refs.push({ ...(hoja ? { sheet: hoja.replace(/^'|'$/g, '').replace(/''/g, "'") } : {}), key: `${col}${num}` });
     return `ωω_${refs.length - 1}`;
   });
-  return leerFormula(texto, {}, (nombre, simb) => (nom && nombre.startsWith('ωω_') ? nom.ref(refs[Number(nombre.slice(3))]) : simb));
+  // «xy» es x·y, y con «,» como separador de la hoja una coma separa argumentos aunque esté entre cifras
+  return leerFormula(texto, {}, (nombre, simb) => (nom && nombre.startsWith('ωω_') ? nom.ref(refs[Number(nombre.slice(3))]) : simb), { letras: [...VARIABLES_COMUNES, ...(variable ? [variable] : [])], coma: o.separador === ',' ? 'argumentos' : 'decimal' });
 }
 
 /** Los nombres que usa una función: los de su texto, o los de su árbol si no llegó como texto. */
@@ -254,6 +262,7 @@ function deCalculo(f: DeCalculo, args: NodoCells[], nom: Nombrador, o: OpcionesT
   const textoDe = (y: NodoCells | undefined) => (y?.t === 'str' ? y.v : y?.t === 'ref' ? nom.texto?.(y) : undefined);
   const [y, ...resto] = args.map((z) => sinPar(z));
   const textoF = textoDe(y);
+  const arbolF = textoF === undefined ? y : nom.arbol?.(textoF) ?? undefined;
 
   // cuál de los otros argumentos es la variable: un texto que es un nombre, o el que está en su lugar
   const { numeros, variableDesde } = DE_CALCULO[f];
@@ -269,7 +278,7 @@ function deCalculo(f: DeCalculo, args: NodoCells[], nom: Nombrador, o: OpcionesT
   // (un argumento salteado llega como un texto vacío)
   const valores = resto.filter((_, i) => i !== k).map((z) => (z.t === 'str' && !z.v.trim() ? undefined : z));
   if (dada?.t === 'ref') nom.ref(dada);
-  const nombres = nombresDeFuncion(textoF, y);
+  const nombres = arbolF ? nombresDeFuncion(undefined, arbolF) : nombresDeFuncion(textoF, y);
   const nombreVariable = dada ? (dada.t === 'name' ? dada.name : textoDe(dada)!.trim()) : VARIABLES_COMUNES.find((x) => nombres.includes(x)) ?? 'x';
   const variable = simboloDeNombre(nombreVariable);
 
@@ -278,8 +287,9 @@ function deCalculo(f: DeCalculo, args: NodoCells[], nom: Nombrador, o: OpcionesT
     if (textoF === undefined) return T(y);
     // la función está en una celda: la celda también entra
     if (y.t === 'ref') nom.ref(y);
+    if (arbolF) return T(arbolF);
     try {
-      return leerTexto(textoF, nom).derecha;
+      return leerTexto(textoF, nom, o, nombreVariable).derecha;
     } catch {
       // un texto que no se entiende se muestra como está
       return txt(`«${textoF}»`);
@@ -297,7 +307,7 @@ function deCalculo(f: DeCalculo, args: NodoCells[], nom: Nombrador, o: OpcionesT
     if (inf) return inf[1] === '-' || inf[1] === '−' ? fila(op('−'), sim('∞')) : sim('∞');
     if (z.t !== 'str') return T(z);
     try {
-      return leerTexto(z.v, nom).derecha;
+      return leerTexto(z.v, nom, o).derecha;
     } catch {
       return T(z);
     }
@@ -540,6 +550,7 @@ export function escenaDesdeCells(e: EsquemaCells): DatosEscena {
         const val = porId.get(id(hojaDe(c, r.sheet), r.key))?.valor;
         return typeof val === 'string' ? val : undefined;
       },
+      arbol: e.leerFuncion,
       rango: (r) => {
         const hoja = hojaDe(c, r.sheet);
         const claves = celdasDeRango(r.from, r.to);

@@ -223,31 +223,43 @@ puntos que quedaban de la v4.39 están hechos y en uso. Capturas en claro y en o
 - **Programa por dentro:** `escena.abrir` y `alAbrir`, sin volver a montar, con las posiciones del programa.
 - **Editor:** «Editar en R4», en Programas, abre `crearEditor` con el cálculo de Cells. `src/programs/motorEditor.ts` traduce el programa de ida y vuelta, `motorCalc.ts` da `leer` y `calcular`, y `components/programs/MotorEditor.tsx` lo monta. El editor de Cells sigue estando.
 
+Los catorce puntos que quedaban de esta versión están hechos en el main `a65f8e4`.
+
+## Cells con el main `a65f8e4`, v4.41
+
+`src/vendor/motor-esquemas` es el `src/` del main `a65f8e4` (sin las pruebas), sin tocar. Capturas en
+claro y en oscuro, con la app al 100 % y al 80 %, en [capturas/motor-nuevo-4](capturas/motor-nuevo-4).
+
+### Qué sacó y qué usa ahora Cells
+
+- **Marcos:** los anidados se abren y se editan. Los valores iniciales, la condición (con k o sin relación), la lista como fórmula, el máximo, la parada por ciclo y los nombres de las salidas van en los campos de `MarcoEditor`. Se fueron las tarjetas que Cells agregaba para suplirlos y el aviso de las salidas que no se veían.
+- **Entradas:** se fue la tira de abajo del dibujo; se cambian en el menú del motor, con unidad y descripción, que quedan en el libro.
+- **Cálculo:** `calcular` recibe `condición:…`, `inicial:…` y `lista:…`, lee cada fórmula una vez y pasa complejos, matrices, textos y fracciones `{num, den}` sin convertirlos.
+- **Funciones escritas como texto:** Cells pasa su lector en `leerFuncion`. Se fue el reemplazo del texto por el árbol, y el cable a la celda del texto se conserva.
+- **SVG completo:** no está conectado; lo decide el usuario.
+
+Un marco de 10 000 vueltas, con el `calcular` de antes y con el de ahora: con una fórmula, 38 → 32 ms; por
+tramos, 48 → 27 ms; con números complejos, 207 → 184 ms. (Con el motor anterior se cortaba a las 1000 vueltas.)
+
 ### Para arreglar en el motor
 
-1. **«Ajustar» pierde el paso a vertical.** Qué pasa: un esquema que pasó a vertical porque no entraba a lo ancho, al tocar «Ajustar», se dibuja en horizontal al 152 % y se sale de la vista; el segundo clic lo deja al 30 %. Dónde: `tarjeta/escena.ts`. `ajustarVista` pide el zoom para el dibujo vertical, pero con un zoom distinto de 1 `encajar` devuelve `true` antes de medir y `redibujar` vuelve a `config.modo`. Lo mismo pasa con + y −. Cómo verlo: `=COLLATZ(B1;"pasos")`, «Ver COLLATZ por dentro» en un panel de unos 1.100 px y «Ajustar».
-2. **Una función dada como árbol pierde el cable de su celda de texto.** Con `=DERIVADA(A1)` y «x²» en A1, Cells pasa el árbol y la tarjeta f(x) ya no se une con A1. Alcanzaría con que el lector entendiera «x²», `cbrt`, «xy» y las comas, o con poder pasar el árbol y la referencia juntos.
-3. **El límite de arriba de la integral toca el signo.** El «∞» superior queda pegado a la punta de ∫. Captura: `calculo-light-80.webp`.
-4. **En el editor, un cable pasa por detrás de una tarjeta** cuando las posiciones están dadas (se ve con Herón: el de `a` cruza la tarjeta «valor inicial»), y el cable de una salida del marco puede llegar a una tarjeta nueva por su lado derecho.
+- **«Ajustar» se pasa la primera vez.** El esquema sigue en vertical (eso quedó bien), pero no entra. Cómo verlo: `=COLLATZ.PASOS(A2:A4)`, «Ver COLLATZ.PASOS por dentro» en una vista de unos 1.080 px, que pasa sola a vertical. El primer `ajustarVista()` pone 180 % y las tarjetas se salen unos 760 px a la derecha; otro, más tarde, pone 122 % y entra. Dónde: `tarjeta/escena.ts`, `ajustarVista`. El ancho del lienzo que mide al 100 % (unos 600 px) no es el que tiene después de redibujar con zoom (unos 1.010 px).
 
 ### Lo que le falta al editor del motor para reemplazar al de Cells
 
-Impide abrir el programa (Cells lo avisa y se sigue editando en el lienzo):
+Impide abrir el programa (Cells dice por qué y se sigue editando en el lienzo):
 
-1. Un marco adentro de otro (un Para cada con un Iterar adentro).
-2. Fórmulas que usan el historial, las vueltas o el motivo de un marco.
-3. Un Alto fuera de un marco, dos estados con el mismo nombre y un estado sin valor inicial o sin siguiente.
+1. **Un Alto fuera de un marco.** Dónde: `editor/programa.ts`. En Cells es un nodo suelto que solo dice si se cumple.
+2. **Un estado sin valor inicial o sin siguiente** (un marco recién agregado): tendría que abrirse con el estado marcado como incompleto.
+3. **Una entrada llamada `k` o `i`** en un programa con marcos: esos nombres son siempre la vuelta y la posición. Alcanzaría con poder elegir el nombre de la posición de un Para cada.
 
 Se abre, pero con menos:
 
-4. **Estados que no son números reales.** Con un estado complejo, matriz o texto, las tarjetas del marco muestran «—» (captura `editor-light-100.webp`). El resultado en la hoja y el gráfico de Cells salen bien.
-5. **Salidas de historial, vueltas y motivo.** No tienen lugar: Cells las guarda y avisa que no se ven.
-6. **Fracciones exactas** y **parada por ciclo de los estados**. Tampoco pasa de 1.000 vueltas.
-7. **La condición del marco:** no conoce k, no acepta una que no sea una relación (`ES.PAR(n)`) y no usa el `calcular` de la app. Cells la pone como un Alto.
-8. **El valor inicial de un estado** necesita una tarjeta más (`n = n0`).
-9. **La lista de Para cada** solo puede ser un dato, no el resultado de una fórmula.
-
-Edición:
-
-10. **Entradas:** su menú no llega a `menuNodo`, así que Cells las edita en una tira debajo del dibujo.
-11. **Por tramos:** no hay menú para agregar, sacar u ordenar tramos; hay que escribir `tramos(…)`.
+4. **Menú del marco sin lugar para la app.** `menuMarco` no llama a nada como `menuNodo`; Cells no puede poner ahí su casilla «fracciones exactas».
+5. **Salidas del marco como salidas del programa.** El menú les da nombre, pero no hay cómo mandarlas a una salida (en un nodo sí: «Salida del programa»).
+6. **Cambiar el nombre de una entrada** no lo cambia en las fórmulas que la usan: quedan sin conectar.
+7. **Máximo de vueltas:** 100 000 por marco; en Cells, 1 000 000.
+8. **Listas de textos, complejos o fracciones.** El historial de un estado así y los resultados de Para cada se pasan como un texto, que no se puede usar en otra fórmula.
+9. **Para cada sobre una matriz** la recorre por filas; Cells, elemento por elemento, y el resultado conserva la forma.
+10. **Fracciones muy largas.** Con Herón y más de 4 vueltas, el valor de la tarjeta tiene decenas de cifras y la estira. Convendría cortarla con «…» y dejar el número entero en el título.
+11. **Valores iniciales:** el menú también ofrece uno para variables que no son estados (en Collatz, «condición», que se calcula en la misma vuelta). Captura: `menu-marco-light-100.webp`.
