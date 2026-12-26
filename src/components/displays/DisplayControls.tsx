@@ -1,4 +1,5 @@
 import type { DisplayId, Displays } from './displayState';
+import { apartLabels } from './windowApart';
 
 // The buttons at the end of a panel's bar: under the sheet or at its right, kept in every mode,
 // in a window of its own, and folded. Drawn as small original line icons.
@@ -17,10 +18,11 @@ const UNFOLD = 'M3 10l5-5 5 5';
 
 export function DisplayControls({ id, title, displays, inWindow = false }: { id: DisplayId; title: string; displays: Displays; inWindow?: boolean }) {
   const p = displays.prefs[id];
+  const apart = apartLabels(title);
   if (inWindow)
     return (
       <span className="disp-controls" role="group" aria-label={`Opciones del panel ${title}`}>
-        <button type="button" className="disp-btn disp-back" title="Cierra esta ventana y vuelve a mostrar el panel en la app" onClick={() => displays.setAway(id, false)}>
+        <button type="button" className="disp-btn disp-back" title={apart.backTip} onClick={() => displays.setAway(id, false)}>
           <Icon d={WINDOW} /> Volver a la app
         </button>
       </span>
@@ -47,7 +49,7 @@ export function DisplayControls({ id, title, displays, inWindow = false }: { id:
       >
         <Icon d={PIN} />
       </button>
-      <button type="button" className="disp-btn" aria-label={`Abrir ${title} en una ventana aparte`} title="Abrir en una ventana aparte (por ejemplo, en otra pantalla)" onClick={() => displays.setAway(id, true)}>
+      <button type="button" className="disp-btn" aria-label={apart.open} title={apart.openTip} onClick={() => displays.setAway(id, true)}>
         <Icon d={WINDOW} />
       </button>
       <button

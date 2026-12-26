@@ -241,6 +241,7 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   modos (por ejemplo, el programa al costado de la hoja y del esquema), abrirlo en una **ventana aparte** (otra
   pantalla; sigue siendo el mismo panel, en vivo) y **contraerlo** a su barra. El panel derecho (2D, Lienzos, 3D)
   también se abre en una ventana aparte con ⧉; ahí andan Ctrl+Z, Ctrl+Y, Ctrl+K y los menús de clic derecho.
+  En una tablet o un celular, el mismo botón muestra el panel en **pantalla completa**.
   **Fijar celda** deja el Esquema en una celda mientras trabajás en otra; si el panel es angosto, sus botones van a «⋯».
 - **Hoja grande**: cada hoja tiene 200 columnas (A a GR) y 1000 filas, y los libros más chicos se agrandan al
   abrirlos; solo se dibujan las filas y columnas a la vista, así una hoja grande sigue rápida.

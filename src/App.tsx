@@ -30,6 +30,7 @@ import { SheetCanvases, saveCanvas, type CanvasEnv } from './components/canvas/C
 import { SheetDock } from './components/dock/SheetDock';
 import { dragSeparator } from './components/dragSeparator';
 import { DisplayControls } from './components/displays/DisplayControls';
+import { apartLabels } from './components/displays/windowApart';
 import { PopoutWindow } from './components/displays/PopoutWindow';
 import { popoutKeys } from './components/displays/hostDoc';
 import { installTips } from './components/hoverTips';
@@ -1571,7 +1572,7 @@ export default function App() {
       return (
         <section key={id} className="display disp-away" aria-label={title}>
           <div className="display-strip">
-            <span>{title} · abierto en otra ventana</span>
+            <span>{apartLabels(title).away}</span>
             <button type="button" className="pill" onClick={() => displays.setAway(id, false)}>
               Traer de vuelta
             </button>

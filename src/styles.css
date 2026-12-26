@@ -1928,6 +1928,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .popout-body { margin: 0; height: 100vh; overflow: hidden; }
 .popout-root { zoom: var(--ui-scale, 1); height: 100%; padding: 8px; display: flex; flex-direction: column; box-sizing: border-box; }
 .popout-root > .display { flex: 1 1 auto; min-height: 0; }
+/* On a tablet, over the whole page (menus and tips go above it). */
+.popout-full { position: fixed; inset: 0; z-index: 45; background: var(--bg); overflow: hidden; }
+body > .mnu { z-index: 50; }
 .dock-away-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 12px; }
 .mode-head .dock-window { margin-left: auto; }
 .mode-head .dock-window + .mode-collapse { margin-left: 4px; }

@@ -231,6 +231,7 @@ Es grande a propósito, porque une todo, pero la lógica de cada cosa vive en ot
   - La selección (`Selection`) tiene un ancla y un foco, y puede tener varios bloques.
 - **Esquema y Programa** (`components/displays/`): pueden ir abajo o a la derecha de la hoja, plegados, fijados o en una ventana aparte (`PopoutWindow.tsx`).
   - La ventana aparte es otro `document`: los manejadores reciben el `doc` como parámetro.
+  - En una tablet o un celular el navegador abriría una pestaña y pausaría la de la app, que es la que hace andar el panel: ahí el panel va a pantalla completa en la misma página (`windowApart.ts`).
 - **Panel derecho** (`components/dock/`): tiene las pestañas 2D, Lienzos, 3D y Programas. `useDockAutoOpen.ts` decide cuándo se abre solo.
 - **Lienzos flotantes** (`components/canvas/FloatingCanvas.tsx`): `freeSpot` y `bestSpot` buscan un lugar libre de la hoja para que no tapen los datos.
 

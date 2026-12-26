@@ -200,3 +200,37 @@ test('el esquema ampliado se recorre hacia los costados', async ({ page }) => {
   expect(end).toBeLessThanOrEqual(20);
   expect(problems).toEqual([]);
 });
+
+test('en una tablet el panel va a pantalla completa en la misma página, no a otra pestaña', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: 'http://localhost:5199/', viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await page.locator('.pg-template', { hasText: 'Collatz 3z+1' }).first().tap();
+  await page.getByRole('button', { name: 'Ver Programa en pantalla completa' }).tap();
+  const full = page.getByRole('dialog', { name: 'Programa en pantalla completa' });
+  const box = (await full.locator('.pg-editor').boundingBox())!;
+  expect(box.width).toBeGreaterThan(1100);
+  expect(box.height).toBeGreaterThan(700);
+  expect(context.pages()).toHaveLength(1);
+
+  // It works there: the engine's scene, its menus over it.
+  await full.getByRole('button', { name: 'Ver en R4' }).tap();
+  await full.locator('.pg-scene .mrc').first().click({ button: 'right', position: { x: 20, y: 12 } });
+  await expect(page.locator('.mnu')).toBeVisible();
+  const onTop = await page.locator('.mnu').evaluate((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.x + 20, b.y + 10)); });
+  expect(onTop).toBe(true);
+  await page.keyboard.press('Escape');
+  await full.getByRole('button', { name: 'Volver a la app' }).tap();
+  await expect(full).toHaveCount(0);
+  await expect(page.locator('.app .pg-editor')).toBeVisible();
+
+  // The right dock's panel too.
+  await page.getByRole('button', { name: 'Ver Programas en pantalla completa' }).tap();
+  await expect(page.getByRole('dialog', { name: 'Programas en pantalla completa' })).toBeVisible();
+  await page.getByRole('button', { name: 'Volver a la app' }).tap();
+  await expect(page.locator('.dock-panel')).toBeVisible();
+  expect(problems).toEqual([]);
+  await context.close();
+});

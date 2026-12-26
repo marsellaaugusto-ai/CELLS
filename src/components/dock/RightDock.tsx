@@ -6,6 +6,7 @@ import type { Sheet } from '../../model/types';
 import { DOCK_COLORS, DockIcon } from '../ModeIcon';
 import { DOCK_TABS, type DockState, type DockTab } from './dockState';
 import { PopoutWindow } from '../displays/PopoutWindow';
+import { apartLabels } from '../displays/windowApart';
 import { notify, returnKeysOnClick } from '../Notices';
 
 // The right dock's frame: the rail (always there, with how many of each the sheet has) and the
@@ -59,6 +60,7 @@ export function RightDock({ sheet, state, setState, programs, children }: Props)
   const shown = Math.min(w, cap);
   const counts = dockCounts(sheet, programs);
   const tab = DOCK_TABS.find((t) => t.id === state.tab) ?? DOCK_TABS[0];
+  const apart = apartLabels(tab.title);
   const save = (next: number) => {
     setW(next);
     writeNumber('cells:dockW', next);
@@ -97,7 +99,7 @@ export function RightDock({ sheet, state, setState, programs, children }: Props)
           <aside ref={panelRef} className="panel right-panel dock-panel" onClick={returnKeysOnClick} aria-label={`Panel ${tab.title}`} style={{ flexBasis: shown, '--dock-c': DOCK_COLORS[tab.id] } as CSSProperties}>
             <div className="mode-head dock-head">
               <h1>{tab.title}</h1>
-              <button type="button" className="mode-collapse dock-window" aria-label={`Abrir ${tab.title} en una ventana aparte`} title="Abrir en una ventana aparte (por ejemplo, en otra pantalla)" onClick={() => setAway(true)}>
+              <button type="button" className="mode-collapse dock-window" aria-label={apart.open} title={apart.openTip} onClick={() => setAway(true)}>
                 ⧉
               </button>
               <button type="button" className="mode-collapse" aria-label="Ocultar el panel derecho" title="Ocultar el panel (se vuelve a abrir desde la barra de la derecha)" onClick={() => setState({ ...state, open: false })}>
@@ -121,7 +123,7 @@ export function RightDock({ sheet, state, setState, programs, children }: Props)
           <section className="display dock-away" aria-label={`Panel ${tab.title}`}>
             <div className="display-strip">
               <span>{tab.title} · {sheet.name}</span>
-              <button type="button" className="disp-btn" title="Cierra esta ventana y vuelve a mostrar el panel en la app" onClick={() => setAway(false)}>
+              <button type="button" className="disp-btn" title={apart.backTip} onClick={() => setAway(false)}>
                 Volver a la app
               </button>
             </div>
