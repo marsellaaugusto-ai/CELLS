@@ -69,7 +69,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   };
   const [selected, setSelected] = useState<{ node?: string; wire?: string }>({});
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [scrub, setScrub] = useState<Scrub | null>(null);
+  const [looked, setScrub] = useState<Scrub | null>(null);
   /** The starting value Recorrer and the canvas show: one of the Gráfico's compared ones, or (null) the sample. */
   const [walk, setWalk] = useState<string | null>(null);
   /** The Gráfico panel: open, closed, or (null) open by itself when a history has complex values. */
@@ -209,6 +209,8 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
   };
 
   const a = analyze(program);
+  // (a round that isn't recorded, as the engine's last one or one past the first thousands, is the end)
+  const scrub = looked && looked.k < (run.frames.get(looked.frame)?.rounds.length ?? 0) ? looked : null;
   const scrubFrame = scrub ? (program.nodes.find((n) => n.id === scrub.frame) as FrameNode | undefined) : undefined;
   const trace = scrub ? run.frames.get(scrub.frame) : undefined;
   const valueOf = (key: string) => {
@@ -420,7 +422,12 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
       <div className="pg-main" style={{ '--pg-plot-w': `${plotW}px` } as CSSProperties}>
       {engine ? (
         <div className="pg-canvas pg-canvas-r4 pg-canvas-engine">
-          <MotorEditor key={program.id} program={program} change={change} functions={functions} theme={theme}>{plot}</MotorEditor>
+          <MotorEditor key={program.id} program={program} change={change} functions={functions} theme={theme} onRound={(frame, k) => {
+              setWalk(null); // (the engine's editor goes through the sample)
+              setScrub(k === null ? null : { frame, k });
+            }}>
+              {plot}
+            </MotorEditor>
         </div>
       ) : r4 ? (
         <div className="pg-canvas pg-canvas-r4">
@@ -432,6 +439,7 @@ export function ProgramEditor({ wb, program, edit, onCreate, theme = 'light', li
             // A node moved in the R4 view moves on the canvas too (its frame's nodes go with it).
             onMove={(pos) => change((p) => moveNodes(p, pos))}
             onPath={(frame, r) => change((p) => setPath(p, frame, r))}
+            onRound={(frame, k) => setScrub(k === null ? null : { frame, k })}
           />
         </div>
       ) : (

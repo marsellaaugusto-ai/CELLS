@@ -6,7 +6,7 @@ Cálculos armados con nodos unidos por cables (modo «Programas» del riel). Cad
 - `ports.ts`: los puertos de cada nodo. Las variables de una fórmula salen de su texto; un puerto sin cable se lee por nombre (estados del marco que la contiene o entradas del programa).
 - `structure.ts`: el análisis: alcance de cada nodo, orden de cálculo por marco, cables que cruzan bordes mal, vueltas fuera de un Iterar y problemas para mostrar.
 - `formula.ts`: corre una fórmula con variables: primero la compila (`engine/iterate.ts`) y, si no puede, usa el parser; las variables se renombran `_V0`, `_V1`… para que no se lean como columnas.
-- `run.ts`: ejecuta el programa. Iterar se detiene por condición (la suya o la de un nodo Alto adentro, que se mira antes de cada vuelta), convergencia, máximo, ciclo, error, tiempo (1 s) o precisión; la traza guarda cada vuelta para «Recorrer».
+- `run.ts`: ejecuta el programa. Iterar se detiene por condición (la suya o la de un nodo Alto adentro, que se mira antes de cada vuelta), convergencia, máximo, ciclo, error, tiempo (1 s) o precisión; la traza guarda cada vuelta para «Recorrer». Para cada recorre una matriz elemento por elemento o, con `by: 'rows'`, por filas (cada una llega como lista).
 - `functions.ts`: registra las funciones de la hoja (una por programa y `PROGRAMA`), con caché por cálculo y profundidad máxima.
 - `names.ts`: nombres válidos y libres (no pisan funciones existentes).
 - `templates.ts`: plantillas de programas nuevos.

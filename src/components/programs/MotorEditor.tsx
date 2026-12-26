@@ -7,7 +7,6 @@ import { exactIds, fromEngine, limits, toEngine, type EngineProgram } from '../.
 import { PROGRAM_TEMPLATES, programFrom } from '../../programs/templates';
 import type { Program } from '../../programs/types';
 import { readPref, writePref } from '../../storage/prefs';
-import { useMenuFocus } from './useMenuFocus';
 
 // motor-esquemas' node editor (R4) on a program of the book: nodes written as text («y = 2*x»),
 // joined by name. Cells reads the formulas and calculates them (motorCalc.ts), turns the program
@@ -21,16 +20,17 @@ const contents = (p: Pick<Program, 'nodes' | 'wires'>) => JSON.stringify([p.node
 /** Which program the editor's one was made from: a template loaded in it is another. */
 const origin = (p: EngineProgram) => p.base.nodes.map((n) => n.id).join();
 
-export function MotorEditor({ program, change, functions, theme, children }: {
+export function MotorEditor({ program, change, functions, theme, onRound, children }: {
   program: Program;
   change(fn: (p: Program) => Program): void;
   functions: Parameters<typeof cellsCalc>[0];
   theme: 'light' | 'dark';
+  /** A round of a frame was chosen, from 0 (null: back to the end). */
+  onRound?(frame: string, k: number | null): void;
   /** Under the diagram: the Gráfico, with its comparisons. */
   children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  useMenuFocus(box, (b) => b.querySelector<HTMLElement>('.edt'));
   const editor = useRef<Editor | null>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   /** The program being calculated: the editor's, or the first one while the editor is being made. */
@@ -42,8 +42,8 @@ export function MotorEditor({ program, change, functions, theme, children }: {
     }),
     [functions],
   );
-  const live = useRef({ calc, change });
-  live.current = { calc, change };
+  const live = useRef({ calc, change, onRound });
+  live.current = { calc, change, onRound };
   /** What the book has from this editor: when the program comes back like this there is nothing to do. */
   const saved = useRef('');
   const why = useMemo(() => limits(program), [program]);
@@ -77,6 +77,7 @@ export function MotorEditor({ program, change, functions, theme, children }: {
       mover: true,
       calculoPropio: { leer: (...a) => live.current.calc.leer(...a), calcular: (n, v) => live.current.calc.calcular(n, v) },
       alCambiarConfig: (c) => writePref(PREF, { ...c, piel: undefined, tema: undefined }),
+      alElegirVuelta: (id, k) => live.current.onRound?.(id, k),
       alCambiar: (p) => {
         const ep = p as EngineProgram;
         const next = fromEngine(ep);
@@ -101,6 +102,19 @@ export function MotorEditor({ program, change, functions, theme, children }: {
           };
           place.append(b);
         },
+        menuMarco: (id, ed) => {
+          const p = ed.programa() as EngineProgram;
+          const m = p.marcos.find((x) => x.id === id);
+          if (!m || m.tipo === 'paraCada') return [];
+          return [{
+            items: [{
+              tipo: 'casilla',
+              etiqueta: 'Fracciones exactas',
+              valor: !!m.exacto,
+              alCambiar: (on) => void ed.cargar({ ...p, marcos: p.marcos.map((x) => (x.id === id ? { ...x, exacto: on || undefined } : x)) } as EngineProgram),
+            }],
+          }];
+        },
         // Called with every change, on the same element: React draws in it.
         panel: setHost,
       },
@@ -118,6 +132,8 @@ export function MotorEditor({ program, change, functions, theme, children }: {
     if (!el) return;
     const own = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()) && e.defaultPrevented) e.stopPropagation();
+      // (a key that changed the program drew it again, and the node that had the keyboard is gone: it stays in the editor, for the next one)
+      if (el.ownerDocument.activeElement === el.ownerDocument.body) el.querySelector<HTMLElement>('.edt')?.focus({ preventScroll: true });
     };
     el.addEventListener('keydown', own);
     return () => el.removeEventListener('keydown', own);

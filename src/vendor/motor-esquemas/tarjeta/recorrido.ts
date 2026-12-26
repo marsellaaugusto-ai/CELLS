@@ -50,7 +50,9 @@ export function seriesDeMarco(m: DatosMarco): SerieMarco[] {
   if (m.tipo === 'paraCada') {
     const r = m.resultados;
     if (!r || !Array.isArray(r.valores)) return [];
-    const valores = (r.valores as Valor[]).map((x) => finito(numeroDe(x)));
+    // (una matriz recorrida por elementos: los de todas sus filas, en el orden en que se recorrieron)
+    const sueltos = (r.valores as Valor[]).flat() as Valor[];
+    const valores = (sueltos.length === m.lista?.valores?.length ? sueltos : (r.valores as Valor[])).map((x) => finito(numeroDe(x)));
     return algunos(valores) ? [{ id: r.de, de: resultadosDe(m.id), simbolo: r.simbolo, nombre: textoDe(r.simbolo) || r.de, unidad: r.unidad, valores }] : [];
   }
   const vueltas = m.traza?.estados ?? [];

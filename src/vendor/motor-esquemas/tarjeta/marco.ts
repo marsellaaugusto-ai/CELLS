@@ -9,6 +9,9 @@ import type { RecorridoMarco } from './recorrido';
 import type { Valor } from './valores';
 import { fila, n, op, sub, v } from '../notacion/arbol';
 
+/** Lo que le puede faltar a un estado para que su marco corra. */
+export type FaltaDeEstado = 'inicial' | 'siguiente';
+
 export interface EstadoMarco {
   id: string;
   /** símbolo del estado (sin índice): x, n */
@@ -27,6 +30,11 @@ export interface EstadoMarco {
   /** valor final (lo pone la app, que es la que calcula) */
   valorFinal?: Valor;
   unidad?: string;
+  /**
+   * Lo que le falta (el marco se está armando): su registro va marcado como incompleto. La app pone el «?» en
+   * `formulaInicial` o en `valorFinal`.
+   */
+  falta?: FaltaDeEstado[];
 }
 
 export interface DatosMarco {

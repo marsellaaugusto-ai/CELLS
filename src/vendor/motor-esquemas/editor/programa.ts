@@ -12,15 +12,15 @@
 //   fracciones, textos o VERDADERO/FALSO.
 
 import type { Color, Nodo } from '../notacion/arbol';
-import { fila, rel, txt } from '../notacion/arbol';
+import { fila, rel, sim, txt } from '../notacion/arbol';
 import { aExpr, clave, proceso, valor, type Expr } from '../calculo/pasos';
 import { comparar, distancia, esValorUtil, valorGeneral, type ValorCalculo } from '../calculo/general';
-import { conCifras, esArreglo, esFraccion, partesDeComplejo, textoDeDimension, textoDeFraccion, type Valor } from '../tarjeta/valores';
+import { conCifras, esArreglo, esFraccion, partesDeComplejo, textoDeDimension, textoDeFraccion, type Elemento, type Valor } from '../tarjeta/valores';
 import { expandir, type Elecciones } from '../notacion/convenciones';
 import { FORMATO_AR, type FormatoNumero } from '../notacion/numeros';
 import { asignarCapas } from '../tarjeta/capas';
 import type { DatosEscena } from '../tarjeta/escena';
-import { conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, vueltaActual, type DatosMarco } from '../tarjeta/marco';
+import { conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, vueltaActual, type DatosMarco, type FaltaDeEstado } from '../tarjeta/marco';
 import type { RecorridoMarco } from '../tarjeta/recorrido';
 import { leerFormula, nombreEnTitulo, nombreLegible, simbolo, ErrorFormula, valorEscrito, type LecturaFormula } from './formula';
 
@@ -36,8 +36,9 @@ export interface NodoEditor {
    */
   vinculos?: Record<string, string>;
   /**
-   * Un nodo Alto (adentro de un marco): su texto es una condición («n = 1», «abs(x − 2) < 0,001»),
-   * mirada antes de cada vuelta; si se cumple, el marco para. Varias se unen por «o».
+   * Un nodo Alto: su texto es una condición («n = 1», «abs(x − 2) < 0,001»). Adentro de un marco se mira
+   * antes de cada vuelta y, si se cumple, el marco para (varias se unen por «o»). Afuera de todo marco solo
+   * dice si se cumple.
    */
   alto?: boolean;
   /** la tolerancia que muestra un nodo Alto */
@@ -77,6 +78,17 @@ export interface MarcoEditor {
    */
   iniciales?: Record<string, string>;
   /**
+   * Los estados del marco, dichos por su nombre. No hace falta para los que se reconocen solos (lo que se
+   * vuelve a calcular adentro y viene de afuera, o tiene su valor inicial). Uno sin valor inicial, o sin
+   * ninguna ecuación adentro que lo calcule, se muestra incompleto y el marco no corre.
+   */
+  estados?: string[];
+  /**
+   * El nombre del número de vuelta, adentro del marco (por defecto, k). Con el nombre puesto acá (también
+   * «k»), adentro siempre es la vuelta, aunque afuera haya otra variable que se llame igual.
+   */
+  vuelta?: string;
+  /**
    * Se detiene cuando esto se cumple, mirado antes de cada vuelta: «n = 1», «abs(x − 2) < 0,001»,
    * «k > 10» (k es la vuelta, desde 0), «ES.PAR(n)» o, con el cálculo de la app, cualquier fórmula suya que
    * dé VERDADERO o FALSO.
@@ -84,7 +96,7 @@ export interface MarcoEditor {
   condicion?: string;
   /** se detiene cuando ningún estado cambia más que esto */
   tolerancia?: number | null;
-  /** el máximo de vueltas (100 si no se dice; hasta 100 000) */
+  /** el máximo de vueltas (100 si no se dice; hasta 1 000 000, `MAXIMO_DE_VUELTAS`) */
   maximo?: number;
   /**
    * Se detiene cuando los estados vuelven a valer lo mismo que en una vuelta anterior (motivo «ciclo»): de
@@ -101,11 +113,22 @@ export interface MarcoEditor {
   tipo?: 'iterar' | 'paraCada';
   /**
    * Para cada: la lista que recorre. El nombre de una variable (un dato «N = [6; 7; 27]», una fórmula que da
-   * una lista, la que sale de otro marco) o una fórmula («2·N»). De una matriz, recorre las filas.
+   * una lista, la que sale de otro marco) o una fórmula («2·N»). De una matriz, recorre las filas
+   * (o sus elementos: `recorre`).
    */
   lista?: string;
-  /** Para cada: el nombre del elemento de cada vuelta (por defecto, x); su posición es i */
+  /**
+   * Para cada, con una matriz: una vuelta por fila (por defecto) o una por elemento, de a filas; así la que
+   * sale tiene la misma forma que la que entra.
+   */
+  recorre?: 'filas' | 'elementos';
+  /** Para cada: el nombre del elemento de cada vuelta (por defecto, x) */
   elemento?: string;
+  /**
+   * Para cada: el nombre de la posición del elemento, desde 1 (por defecto, i). Con el nombre puesto acá
+   * (también «i»), adentro siempre es la posición, aunque afuera haya otra variable que se llame igual.
+   */
+  posicion?: string;
   /** Para cada: lo que se junta en la lista que sale: un nodo de adentro o una salida de un marco de adentro («it:n», «it:salida:vueltas»), por id */
   resultado?: string;
   /** Para cada: el nombre de la lista que sale, para usarla afuera (por defecto, el del resultado en mayúscula) */
@@ -118,6 +141,11 @@ export interface MarcoEditor {
 export interface SalidaPrograma {
   nombre: string;
   variable: string;
+  /**
+   * De dónde sale, por id, si no alcanza con el nombre de una variable: un nodo o lo que sale de un marco
+   * («it:n», «it:salida:vueltas», «it:n:historial», «cada:resultados»). Con esto, `variable` no se busca.
+   */
+  de?: string;
 }
 
 /** Versión del formato del programa (para guardarlo y volver a leerlo). */
@@ -169,8 +197,10 @@ export interface Problema {
 
 const PALETA: Color[] = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'];
 /** el máximo de vueltas que se le puede poner a un marco */
-export const MAXIMO_DE_VUELTAS = 100_000;
+export const MAXIMO_DE_VUELTAS = 1_000_000;
 const MAXIMO = MAXIMO_DE_VUELTAS;
+/** de cuántas vueltas se guarda lo que pasó, para recorrerlas y graficarlas (el resultado y el historial cuentan todas) */
+const VUELTAS_GUARDADAS = 100_000;
 /** entre todos los marcos (uno adentro de otro multiplica sus vueltas): más, y el editor no respondería */
 const VUELTAS_EN_TOTAL = 1_000_000;
 
@@ -223,9 +253,17 @@ export interface Resultado {
   /** todos los valores calculados, por id: también los que no son un número (complejos, listas, matrices, textos, VERDADERO/FALSO) */
   resultados: Record<string, ValorCalculo>;
   problemas: Problema[];
+  /** los estados a los que les falta algo, por marco: el marco no corrió */
+  incompletos: Record<string, { estado: string; falta: FaltaDeEstado[] }[]>;
+  /**
+   * De dónde sale una variable (el id de una entrada, un nodo, un registro o una salida de un marco; null: de
+   * ningún lado), usada en un nodo (su id) o en lo escrito en un marco: «condición:it», «inicial:it:x»,
+   * «lista:cada»; o en una salida del programa, «salida:nombre».
+   */
+  fuenteDe: (donde: string, variable: string) => string | null;
 }
 
-const esLista = (x: ValorCalculo): x is number[] => Array.isArray(x) && !Array.isArray(x[0]);
+const esLista = (x: ValorCalculo): x is Elemento[] => Array.isArray(x) && !Array.isArray(x[0]);
 /** un valor escrito, como lo muestra un dato */
 const comoDato = (x: ValorCalculo): Valor => (typeof x === 'boolean' ? (x ? 'VERDADERO' : 'FALSO') : x);
 /** un valor calculado, como lo muestra una tarjeta (undefined: no se pudo calcular) */
@@ -290,11 +328,13 @@ export const leerCondicion = leerCondicionPropia;
 
 /** si el resultado de una condición sin relación vale como VERDADERO */
 const esCierto = (x: ValorCalculo) => (typeof x === 'string' ? /^(verdadero|true)$/i.test(x.trim()) : typeof x === 'number' ? Number.isFinite(x) && x !== 0 : x === true);
-/** los valores de cada vuelta juntos: una lista de números, una matriz (si cada uno es una lista del mismo largo) o, si no, escritos */
+/** los valores de cada vuelta juntos: una lista (de números, textos, complejos o fracciones), una matriz (si cada uno es una lista del mismo largo) o, si no, escritos */
 function juntar(xs: ValorCalculo[]): ValorCalculo {
-  const como = xs.map((x) => (typeof x === 'boolean' ? Number(x) : x));
-  if (como.every((x): x is number => typeof x === 'number')) return como;
-  if (como.every(esLista) && como.every((x) => x.length === (como[0] as number[]).length)) return como as number[][];
+  // (VERDADERO y FALSO valen 1 y 0 entre números; entre textos, se escriben)
+  const conTextos = xs.some((x) => typeof x === 'string');
+  const como = xs.map((x) => (typeof x !== 'boolean' ? x : conTextos ? (comoDato(x) as string) : Number(x)));
+  if (como.every((x): x is Elemento => !Array.isArray(x))) return como;
+  if (como.every(esLista) && como.every((x) => x.length === (como[0] as Elemento[]).length)) return como;
   const escrito = (x: ValorCalculo): string => {
     const v = conCifras(comoDato(x), 6);
     const n = (y: number) => String(y).replace('.', ',').replace('-', '−');
@@ -309,10 +349,11 @@ function juntar(xs: ValorCalculo[]): ValorCalculo {
   return `[${(xs.length > 6 ? [...xs.slice(0, 4).map(escrito), '…', escrito(xs[xs.length - 1])] : xs.map(escrito)).join('; ')}]`;
 }
 /** los elementos que recorre un Para cada: los de una lista, los de una matriz de una fila o una columna, o las filas de una matriz */
-function elementosDe(x: ValorCalculo): (number | number[])[] | null {
+function elementosDe(x: ValorCalculo, porElemento = false): (Elemento | Elemento[])[] | null {
   if (!Array.isArray(x)) return null;
   if (esLista(x)) return x;
-  const m = x as number[][];
+  const m = x as Elemento[][];
+  if (porElemento) return m.flat();
   if (m.every((f) => f.length === 1)) return m.map((f) => f[0]);
   return m.length === 1 ? m[0] : m;
 }
@@ -407,7 +448,7 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
   /** si adentro de `m` se ve, desde afuera de él, algo que se llama así */
   const visible = (m: Marco, x: string): boolean => {
     for (let [desde, s] = [m, m.padre] as [Marco, Marco | null]; ; [desde, s] = [s, s.padre]) {
-      if (base.get(s)!.has(x) || s?.iniciales?.[x] !== undefined || (s && esParaCada(s) && x === elementoDeMarco(s))) return true;
+      if (base.get(s)!.has(x) || s?.iniciales?.[x] !== undefined || (s && (esParaCada(s) ? s.posicion : s.vuelta) === x) || s?.estados?.includes(x) || (s && esParaCada(s) && x === elementoDeMarco(s))) return true;
       for (const h of hijosDe(s)) if (h !== desde && (h.iniciales?.[x] !== undefined || conNombre(h).some(([n]) => n === x) || (esParaCada(h) && salidaDeMarco(h) === x))) return true;
       if (!s) return false;
     }
@@ -418,9 +459,9 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
   for (const m of [...marcos].sort((a, b) => profundidad(b) - profundidad(a))) {
     if (esParaCada(m)) continue;
     const calculados = [...m.nodos.map(nombreDe).filter((x): x is string => !!x), ...m.hijos.flatMap((h) => finalesDe(h).map(([x]) => x))];
-    const nombres = [...new Set(calculados)].filter((x) => m.iniciales?.[x] !== undefined || visible(m, x));
+    // (los dichos en el marco, y uno con valor inicial, son estados aunque les falte lo demás)
+    const nombres = [...new Set([...(m.estados ?? []), ...calculados.filter((x) => visible(m, x)), ...Object.keys(m.iniciales ?? {})])];
     estados.set(m, nombres);
-    for (const x of Object.keys(m.iniciales ?? {})) if (!nombres.includes(x)) avisar(m.id, `el marco «${tituloDe(m)}» tiene un valor inicial para «${x}», pero adentro ninguna ecuación calcula «${x}»`);
     if (!nombres.length) avisar(m.id, `el marco «${m.titulo ?? 'Iterar'}» no tiene estados: adentro tiene que haber una ecuación que vuelva a calcular una variable de afuera (como x = (x + a/x)/2, con x = 1 afuera) o con su valor inicial escrito en el marco`);
   }
   /** lo que dan los marcos que están en un ámbito, por nombre */
@@ -467,8 +508,8 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
       if (nodo && nodo !== propio) return nodo;
       // Para cada: el elemento y su posición; Iterar: la vuelta k (si nadie más se llama así)
       if (a && esParaCada(a) && x === elementoDeMarco(a)) return elementoDe(a.id);
-      if (a && esParaCada(a) && x === 'i' && !visible(a, 'i')) return posicionDe(a.id);
-      if (a && !esParaCada(a) && x === 'k' && !visible(a, 'k')) return vueltaActual(a.id);
+      if (a && esParaCada(a) && x === (a.posicion ?? 'i') && (a.posicion || !visible(a, 'i'))) return posicionDe(a.id);
+      if (a && !esParaCada(a) && x === (a.vuelta ?? 'k') && (a.vuelta || !visible(a, 'k'))) return vueltaActual(a.id);
       if (!a) return null;
     }
   }
@@ -477,6 +518,9 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     if (manual && vive.has(manual)) return manual;
     return buscar(padreDe.get(nd.id) ?? null, x, nd.id, null);
   };
+
+  /** de dónde sale una salida del programa: lo elegido por id (algo de afuera de los marcos) o la variable */
+  const fuenteDeSalida = (s: SalidaPrograma) => (s.de !== undefined ? (vive.get(s.de) === null ? s.de : null) : fuente({ id: `salida:${s.nombre}` }, s.variable));
 
   // ---------------------------------------------------------------- lo escrito en un marco
   /** un valor inicial o una lista escritos en un marco: un nombre (sale de ahí, con su cable) o una fórmula */
@@ -521,6 +565,23 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
       const e = escrito(m, `inicial:${m.id}:${x}`, texto, `el valor inicial de «${x}»`);
       return e ? [[x, e]] : [];
     })));
+  }
+  /** quién da el valor nuevo de un estado: un nodo de adentro o un marco de adentro (undefined: nadie) */
+  const nuevoDeEstado = (m: Marco, x: string): string | undefined => {
+    const h = [...m.hijos].reverse().find((y) => estados.get(y)!.includes(x));
+    return h ? estadoFinal(h.id, x) : base.get(m)!.get(x);
+  };
+  /** lo que le falta a cada estado para que su marco pueda correr */
+  const incompletos: Resultado['incompletos'] = {};
+  for (const m of marcos) {
+    for (const x of estados.get(m)!) {
+      const e = iniciales.get(m)?.get(x);
+      const falta: FaltaDeEstado[] = [...(!e || (!e.l && !e.de) ? ['inicial' as const] : []), ...(nuevoDeEstado(m, x) ? [] : ['siguiente' as const])];
+      if (!falta.length) continue;
+      (incompletos[m.id] ??= []).push({ estado: x, falta });
+      const que = [...(falta.includes('inicial') ? [`su valor inicial (un dato «${x} = …» afuera, o escrito en el marco)`] : []), ...(falta.includes('siguiente') ? [`el valor de la vuelta siguiente (una ecuación «${x} = …» adentro)`] : [])];
+      avisar(m.id, `en el marco «${tituloDe(m)}», al estado «${x}» le falta ${que.join(' y ')}`);
+    }
   }
   const usosDe = (e: Escrito) => [...(e.de ? [e.de] : []), ...e.usa.flatMap((u) => (u.de ? [u.de] : []))];
   const condiciones = new Map<Marco, Condicion>();
@@ -675,7 +736,7 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     motivo: string;
     estados: Record<string, ValorCalculo>[];
     tarjetas: Record<string, ValorCalculo>[];
-    elementos?: (number | number[])[];
+    elementos?: (Elemento | Elemento[])[];
   }
   const corridas = new Map<Marco, Corrida>();
   /** las vueltas que quedan entre todos los marcos: uno adentro de otro las multiplica */
@@ -711,7 +772,8 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
   }
   function correrParaCada(m: Marco) {
     const e = listasDe.get(m);
-    const elementos = e ? elementosDe(calcularEscrito(e)) : null;
+    const lista = e ? calcularEscrito(e) : NaN;
+    const elementos = elementosDe(lista, m.recorre === 'elementos');
     if (!elementos && (!e || !e.nombre || e.de)) avisar(m.id, m.lista ? `«${m.lista}» no es una lista: escribí un dato como «${/^\w+$/u.test(m.lista) ? m.lista : 'N'} = [6; 7; 27]»` : 'el marco Para cada necesita una lista (clic derecho en el marco)');
     const deResultado = m.resultado && vive.has(m.resultado) ? m.resultado : null;
     const juntados: ValorCalculo[] = [];
@@ -725,7 +787,13 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
       tarjetas.push(foto(m));
       if (deResultado) juntados.push(valorDe(deResultado));
     }
-    if (deResultado) vals.set(resultadosDe(m.id), juntar(juntados));
+    if (deResultado) {
+      const juntos = juntar(juntados);
+      // de una matriz recorrida por elementos sale otra con la misma forma (si se la recorrió entera y cada vuelta dio un solo valor)
+      const forma = m.recorre === 'elementos' && Array.isArray(lista) && !esLista(lista) && esLista(juntos) && juntos.length === elementos?.length ? (lista as Elemento[][]).map((f) => f.length) : null;
+      let desde = 0;
+      vals.set(resultadosDe(m.id), forma ? forma.map((n) => (juntos as Elemento[]).slice(desde, (desde += n))) : juntos);
+    }
     corridas.set(m, { vueltas: tarjetas.length, motivo: 'lista recorrida', estados: tarjetas.map(() => ({})), tarjetas, elementos: elementos ?? undefined });
   }
   function correrIterar(m: Marco) {
@@ -739,10 +807,23 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
       miradores.set(m, alto);
     }
     /** quién da el valor nuevo de cada estado: un nodo de adentro o un marco de adentro */
-    const nuevoDe = new Map(nombres.map((x) => [x, nuevoDeEstado(m, x)]));
+    const nuevoDe = new Map(nombres.map((x) => [x, nuevoDeEstado(m, x) ?? null]));
     const ini = iniciales.get(m)!;
     let actual: Record<string, ValorCalculo> = Object.fromEntries(nombres.map((x) => [x, ini.has(x) ? calcularEscrito(ini.get(x)!) : NaN]));
+    // a un estado le falta algo: no se puede repetir. Se calcula una vez, para ver lo que da la primera vuelta
+    if (incompletos[m.id]) {
+      vals.set(vueltaActual(m.id), 0);
+      for (const x of nombres) vals.set(estadoActual(m.id, x), actual[x]);
+      ordenDe.get(m)!.forEach(fijarUnidad);
+      for (const x of nombres) vals.set(estadoFinal(m.id, x), NaN);
+      vals.set(salidaMarco(m.id, 'vueltas'), 0);
+      vals.set(salidaMarco(m.id, 'motivo'), 'incompleto');
+      corridas.set(m, { vueltas: 0, motivo: 'incompleto', estados: [], tarjetas: [] });
+      return;
+    }
     const maximo = maximoDe(m);
+    /** el valor de cada estado en cada vuelta, si algo usa su historial */
+    const historiales = new Map(nombres.filter((x) => seUsa(historial(m.id, x))).map((x) => [x, [actual[x]]]));
     const trazaEstados = [{ ...actual }];
     const tarjetas: Corrida['tarjetas'] = [];
     // (si la vuelta k cuenta, repetir los estados no quiere decir que se repita lo que sigue)
@@ -758,12 +839,13 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
       }
       for (const id of m.nodos) vals.delete(id);
       ordenDe.get(m)!.forEach(fijarUnidad);
-      tarjetas.push(foto(m));
+      if (vueltas < VUELTAS_GUARDADAS) tarjetas.push(foto(m));
       const nuevo = Object.fromEntries(nombres.map((x) => [x, valorDe(nuevoDe.get(x)!)]));
       vueltas++;
       const cambio = Math.max(0, ...nombres.map((x) => distancia(nuevo[x], actual[x])));
       actual = nuevo;
-      trazaEstados.push({ ...actual });
+      if (vueltas < VUELTAS_GUARDADAS) trazaEstados.push(actual);
+      for (const [x, xs] of historiales) xs.push(actual[x]);
       if (nombres.some((x) => !esValorUtil(actual[x]))) {
         motivo = 'error (un valor no es un número)';
         break;
@@ -784,20 +866,18 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     for (const x of nombres) vals.set(estadoFinal(m.id, x), actual[x]);
     vals.set(salidaMarco(m.id, 'vueltas'), vueltas);
     vals.set(salidaMarco(m.id, 'motivo'), motivo);
-    for (const x of nombres) if (seUsa(historial(m.id, x))) vals.set(historial(m.id, x), juntar(trazaEstados.map((t) => t[x])));
+    for (const [x, xs] of historiales) vals.set(historial(m.id, x), juntar(xs));
     corridas.set(m, { vueltas, motivo, estados: trazaEstados, tarjetas });
   }
-  function nuevoDeEstado(m: Marco, x: string): string {
-    const h = [...m.hijos].reverse().find((y) => estados.get(y)!.includes(x));
-    return h ? estadoFinal(h.id, x) : base.get(m)!.get(x)!;
-  }
   const maximoDe = (m: Marco) => Math.min(MAXIMO, Math.max(1, m.maximo ?? 100));
+  /** los Alto que no están adentro de ningún marco: solo dicen si se cumplen */
+  const altosSueltos = p.nodos.filter((nd) => altos.has(nd.id) && !padreDe.has(nd.id)).map((nd) => nd.id);
   /** las salidas de los marcos que tienen nombre o que usa alguien: se muestran y se calculan */
   let usadas: Set<string> | null = null;
   function seUsa(id: string): boolean {
     usadas ??= new Set([
       ...marcos.flatMap((m) => conNombre(m).map(([, de]) => de)), ...marcos.flatMap((m) => (m.resultado ? [m.resultado] : [])),
-      ...[...ordenDe.get(null)!].flatMap(usosDeUnidad), ...(p.salidas ?? []).flatMap((s) => fuente({ id: `salida:${s.nombre}` }, s.variable) ?? []),
+      ...[...ordenDe.get(null)!, ...altosSueltos].flatMap(usosDeUnidad), ...(p.salidas ?? []).flatMap((s) => fuenteDeSalida(s) ?? []),
     ]);
     return usadas.has(id);
   }
@@ -875,6 +955,27 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     tarjetaDe(nd, esValorUtil(g) ? g : pr.resultado);
   }
 
+  function tarjetaDeAlto(id: string, nombres: string[] = [], cumple?: boolean) {
+    const nd = nodos.get(id)!;
+    const mapa = (x: string, s0: Nodo) => (nombres.includes(x) ? conVuelta(s0, false) : s0);
+    const a = leerCond(nd.texto, colores, mapa);
+    const vars = variablesDe(a);
+    for (const x of vars) if (!fuente(nd, x)) avisar(id, `«${x}» no está conectada: escribí un dato «${x} = …» o vinculala a mano`);
+    escena.tarjetas.push({
+      id, titulo: nd.titulo ?? 'Alto', color: colores[vars[0]] ?? 'k', alto: { tolerancia: nd.tolerancia },
+      entradas: vars.map((x) => ({ de: fuente(nd, x) ?? `libre:${x}`, simbolo: mapa(x, simbolo(x, colores[x])) })), ecuacion: a.nodo,
+      ...(cumple !== undefined ? { resultado: { simbolo: txt('se cumple'), valor: cumple ? 'sí' : 'no' } } : {}),
+    });
+  }
+  // los Alto sueltos: con todo lo demás ya calculado, si se cumplen o no
+  for (const id of altosSueltos) {
+    const de = (x: string) => fuente(nodos.get(id)!, x);
+    const c = altos.get(id)!;
+    const cumple = variablesDe(c).every((x) => esValorUtil(valorDe(de(x)))) ? mirador(id, c, de)() : undefined;
+    if (cumple !== undefined) vals.set(id, cumple);
+    tarjetaDeAlto(id, [], cumple);
+  }
+
   function escenaDeMarco(m: Marco) {
     for (const h of m.hijos) escenaDeMarco(h);
     const c = corridas.get(m) ?? { vueltas: 0, motivo: 'no corrió', estados: [], tarjetas: [] };
@@ -883,17 +984,7 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     // las tarjetas, con el valor de la última vuelta
     for (const id of adentro) if (!marcoPorId.has(id)) tarjetaDe(nodos.get(id)!, vals.get(id) ?? null, nombres);
     // los nodos Alto: tarjetas de condición adentro del marco
-    for (const id of m.altos) {
-      const nd = nodos.get(id)!;
-      const mapa = (x: string, s0: Nodo) => (nombres.includes(x) ? conVuelta(s0, false) : s0);
-      const a = leerCond(nd.texto, colores, mapa);
-      const vars = variablesDe(a);
-      for (const x of vars) if (!fuente(nd, x)) avisar(id, `«${x}» no está conectada: escribí un dato «${x} = …» o vinculala a mano`);
-      escena.tarjetas.push({
-        id, titulo: nd.titulo ?? 'Alto', color: colores[vars[0]] ?? 'k', alto: { tolerancia: nd.tolerancia },
-        entradas: vars.map((x) => ({ de: fuente(nd, x) ?? `libre:${x}`, simbolo: mapa(x, simbolo(x, colores[x])) })), ecuacion: a.nodo,
-      });
-    }
+    for (const id of m.altos) tarjetaDeAlto(id, nombres);
     const sal = m.salidas ?? {};
     const traza: DatosMarco['traza'] = { estados: c.estados.map((t) => enTraza(t)), tarjetas: c.tarjetas.map((t) => enTraza(t, 8)) };
     const resultado = { vueltas: c.vueltas, motivo: c.motivo };
@@ -907,6 +998,7 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
         lista: {
           ...(e?.l ? { simbolo: e.l.derecha, usa: usoEnEscena(e) } : { de: e?.de ?? `libre:${nombreLista}`, simbolo: simbolo(nombreLista, colores[nombreLista]) }),
           elemento: simbolo(elementoDeMarco(m), colores[elementoDeMarco(m)]), valores: c.elementos,
+          ...(m.posicion ? { posicion: simbolo(m.posicion, colores[m.posicion]) } : {}),
         },
         ...(deResultado ? { resultados: { de: deResultado, simbolo: simbolo(salidaDeMarco(m), colores[nombreDe(deResultado) ?? '']), valores } } : {}),
         ...(sal.vueltas ? { salidas: { vueltas: true } } : {}),
@@ -917,14 +1009,18 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     const cond = condiciones.get(m);
     for (const x of cond ? variablesDe(cond) : []) if (!fuenteDeCondicion(m, x)) avisar(m.id, `condición del marco: «${x}» no está definida`);
     const historiales = nombres.filter((x) => vals.has(historial(m.id, x)));
-    const conOtraForma = historiales.filter((x) => c.estados.some((t) => typeof t[x] !== 'number'));
+    // (el historial va entero si no es la lista de números de la traza)
+    const conOtraForma = historiales.filter((x) => c.vueltas >= VUELTAS_GUARDADAS || c.estados.some((t) => typeof t[x] !== 'number'));
     escena.marcos!.push({
-      id: m.id, titulo: m.titulo ?? nombres.map(nombreEnTitulo).join(', '), tarjetas: [...adentro, ...m.altos], vuelta: usaK(m) ? { mostrar: true } : undefined,
+      id: m.id, titulo: m.titulo ?? nombres.map(nombreEnTitulo).join(', '), tarjetas: [...adentro, ...m.altos], vuelta: usaK(m) || m.vuelta ? { ...(usaK(m) ? { mostrar: true } : {}), ...(m.vuelta ? { simbolo: simbolo(m.vuelta, colores[m.vuelta]) } : {}) } : undefined,
       estados: nombres.map((x) => {
         const e = iniciales.get(m)!.get(x);
+        // lo que le falta va con un signo de pregunta, en el lugar del valor
+        const falta = incompletos[m.id]?.find((y) => y.estado === x)?.falta;
+        const valorFinal = incompletos[m.id] ? (falta?.includes('siguiente') ? '?' : undefined) : conCifras(comoDato(valorDe(estadoFinal(m.id, x))), 8);
         return {
-          id: x, simbolo: simbolo(x, colores[x]), nuevo: nuevoDeEstado(m, x), valorFinal: conCifras(comoDato(valorDe(estadoFinal(m.id, x))), 8),
-          ...(e?.l ? { formulaInicial: e.l.derecha, usaInicial: usoEnEscena(e) } : { inicial: e?.de ?? `libre:${x}` }),
+          id: x, simbolo: simbolo(x, colores[x]), nuevo: nuevoDeEstado(m, x) ?? `libre:${x}`, valorFinal, ...(falta ? { falta } : {}),
+          ...(falta?.includes('inicial') ? { formulaInicial: sim('?') } : e?.l ? { formulaInicial: e.l.derecha, usaInicial: usoEnEscena(e) } : { inicial: e?.de ?? `libre:${x}` }),
         };
       }),
       condicion: cond?.nodo,
@@ -937,13 +1033,13 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
   }
   // las salidas del programa: una píldora por cada una, al final de su cable
   for (const sp of p.salidas ?? []) {
-    const de = fuente({ id: `salida:${sp.nombre}` }, sp.variable);
+    const de = fuenteDeSalida(sp);
     if (!de) {
       avisar(`salida:${sp.nombre}`, `la salida «${sp.nombre}» usa «${sp.variable}», que no está definida`);
       continue;
     }
     const val = aValor(valorDe(de));
-    (escena.salidas ??= []).push({ id: `salida:${sp.nombre}`, de, simbolo: simbolo(sp.nombre, colores[sp.variable]), ...(val !== undefined && typeof val !== 'number' ? { valor: val } : {}) });
+    (escena.salidas ??= []).push({ id: `salida:${sp.nombre}`, de, simbolo: simbolo(sp.nombre, colores[sp.variable] ?? colores[sp.de?.split(':')[1] ?? '']), ...(val !== undefined && typeof val !== 'number' ? { valor: val } : {}) });
   }
   if (p.posiciones && Object.keys(p.posiciones).length) escena.posiciones = structuredClone(p.posiciones);
 
@@ -956,9 +1052,108 @@ export function aEscena(p0: Programa, elecciones: Elecciones = {}, formato: Form
     resultados[id] = v;
     const deMarco = padreDe.has(id) || loDa.has(id);
     if (typeof v === 'number' || (typeof v === 'boolean' && deMarco)) valores[id] = Number(v);
-    else if (!deMarco && nodos.has(id) && valorEscrito(leidos.get(id)!) !== undefined) valores[id] = NaN;
+    else if (!deMarco && nodos.has(id) && leidos.has(id) && valorEscrito(leidos.get(id)!) !== undefined) valores[id] = NaN;
   }
-  return { escena, valores, resultados, problemas };
+  const fuenteDe = (donde: string, x: string): string | null => {
+    const nd = nodos.get(donde);
+    if (nd) return fuente(nd, x);
+    const [que, id] = [donde.slice(0, donde.indexOf(':')), donde.slice(donde.indexOf(':') + 1)];
+    if (que === 'salida') return fuente({ id: donde }, x);
+    const m = marcoPorId.get(que === 'inicial' ? id.slice(0, id.lastIndexOf(':')) : id);
+    if (!m) return null;
+    return que === 'condición' ? fuenteDeCondicion(m, x) : buscar(m.padre, x, m.id, m, true);
+  };
+  return { escena, valores, resultados, problemas, incompletos, fuenteDe };
+}
+
+/** cambia el nombre de una variable en un texto, sin tocar los números, las comillas ni las funciones */
+function renombrarEnTexto(texto: string, viejo: string, nuevo: string, deLaApp: boolean): string {
+  // (en las fórmulas de una app un nombre puede tener cifras, «x2»; en las del motor, «x2» es x·2)
+  const nombre = deLaApp ? '[\\p{L}_][\\p{L}\\d_.]*' : 'Σ?\\p{L}(?:[\\p{L}.]*\\p{L})?(?:_[\\p{L}\\d]+)?';
+  return texto.replace(new RegExp(`"[^"]*"|\\d+(?:[.,]\\d+)?(?:[eE][-+]?\\d+)?(?:[ij](?![\\p{L}\\d_]))?|${nombre}(\\s*\\()?`, 'gu'), (x) => (x === viejo ? nuevo : x));
+}
+
+/**
+ * Le cambia el nombre a una entrada del programa, también en todo lo que la usa: las fórmulas, los vínculos a
+ * mano, lo escrito en los marcos y las salidas. Un estado o un elemento que se llama igual no se toca: es otra
+ * variable. Si con el nombre nuevo alguna fórmula pasaría a usar otra cosa, lanza ErrorFormula.
+ */
+export function renombrarEntrada(p: Programa, viejo: string, nuevo: string, afuera: CalculoDeAfuera = {}): Programa {
+  const leer = afuera.leer ?? leerFormula;
+  const [idViejo, idNuevo] = [`entrada:${viejo}`, `entrada:${nuevo}`];
+  const sinCalcular: CalculoDeAfuera = { leer, calcular: () => null };
+  const antes = aEscena(p, {}, FORMATO_AR, sinCalcular);
+  const usa = (donde: string) => antes.fuenteDe(donde, viejo) === idViejo;
+  const cambiar = (t: string) => renombrarEnTexto(t, viejo, nuevo, !!afuera.leer);
+  const enTodo = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === idViejo ? idNuevo : v]));
+  const r = structuredClone(p);
+  r.entradas = r.entradas?.map((e) => (e.nombre === viejo ? { ...e, nombre: nuevo } : e));
+  for (const nd of r.nodos) {
+    if (usa(nd.id)) {
+      if (nd.tramos) nd.tramos = { casos: nd.tramos.casos.map((c) => ({ valor: cambiar(c.valor), condicion: cambiar(c.condicion) })), siNo: cambiar(nd.tramos.siNo) };
+      else {
+        // (lo de la izquierda del «=» es el nombre del nodo: queda)
+        const corte = nd.alto ? 0 : nd.texto.indexOf('=') + 1;
+        nd.texto = nd.texto.slice(0, corte) + cambiar(nd.texto.slice(corte));
+      }
+      // una variable vinculada a mano cambia de nombre con su vínculo
+      if (nd.vinculos?.[viejo]) {
+        const { [viejo]: v, ...otros } = nd.vinculos;
+        nd.vinculos = { ...otros, [nuevo]: v };
+      }
+    }
+    if (nd.vinculos) nd.vinculos = enTodo(nd.vinculos);
+  }
+  for (const m of r.marcos ?? []) {
+    if (m.condicion && usa(`condición:${m.id}`)) m.condicion = cambiar(m.condicion);
+    if (m.lista && usa(`lista:${m.id}`)) m.lista = cambiar(m.lista);
+    if (m.iniciales) m.iniciales = Object.fromEntries(Object.entries(m.iniciales).map(([x, t]) => [x, usa(`inicial:${m.id}:${x}`) ? cambiar(t) : t]));
+    // un estado que empezaba con la entrada por llamarse igual: ahora lo dice
+    const estados = antes.escena.marcos?.find((x) => x.id === m.id)?.estados ?? [];
+    if (estados.some((e) => e.id === viejo) && m.iniciales?.[viejo] === undefined && usa(`inicial:${m.id}:${viejo}`)) m.iniciales = { ...m.iniciales, [viejo]: nuevo };
+  }
+  r.salidas = r.salidas?.map((s) => ({ ...s, ...(s.de === idViejo ? { de: idNuevo } : {}), ...(s.variable === viejo && usa(`salida:${s.nombre}`) ? { variable: nuevo } : {}) }));
+  if (r.posiciones?.[idViejo]) {
+    const { [idViejo]: q, ...otras } = r.posiciones;
+    r.posiciones = { ...otras, [idNuevo]: q };
+  }
+  // todo tiene que salir de donde salía: lo que usaba la entrada, de ella; y lo demás, de lo mismo
+  const despues = aEscena(r, {}, FORMATO_AR, sinCalcular);
+  const choca = () => new ErrorFormula(`«${nuevo}» ya es el nombre de otra variable del programa`);
+  const variables = (t: string, condicion = false) => {
+    try {
+      if (!condicion) return leer(t).variables;
+      const c = leerCondicionPropia(t, {}, undefined, leer);
+      return [...c.izq.variables, ...(c.der?.variables ?? [])];
+    } catch {
+      return [];
+    }
+  };
+  const lugares: [string, string[], string[]][] = [
+    ...p.nodos.map((nd, i): [string, string[], string[]] => [nd.id, variables(textoDeNodo(nd), nd.alto), variables(textoDeNodo(r.nodos[i]), nd.alto)]),
+    ...(p.marcos ?? []).flatMap((m, i): [string, string[], string[]][] => {
+      const n = r.marcos![i];
+      return [
+        ...(m.condicion ? [[`condición:${m.id}`, variables(m.condicion, true), variables(n.condicion!, true)] as [string, string[], string[]]] : []),
+        ...(m.lista ? [[`lista:${m.id}`, variables(m.lista), variables(n.lista!)] as [string, string[], string[]]] : []),
+        ...Object.entries(m.iniciales ?? {}).map(([x, t]): [string, string[], string[]] => [`inicial:${m.id}:${x}`, variables(t), variables(n.iniciales![x])]),
+      ];
+    }),
+    ...(p.salidas ?? []).flatMap((s, i): [string, string[], string[]][] => (s.de ? [] : [[`salida:${s.nombre}`, [s.variable], [r.salidas![i].variable]]])),
+  ];
+  for (const [donde, vs, ns] of lugares) {
+    if (vs.length !== ns.length) throw choca(); // (dos variables de una fórmula quedarían en una)
+    vs.forEach((x, k) => {
+      const era = antes.fuenteDe(donde, x);
+      const es = despues.fuenteDe(donde, ns[k]);
+      if (era === null || es === (era === idViejo ? idNuevo : era)) return; // (lo que no estaba conectado puede conectarse)
+      // un nodo que no pudo cambiar su texto, o al que otra variable le tapa el nombre, se vincula a mano
+      const nd = r.nodos.find((y) => y.id === donde);
+      if (era !== idViejo || !nd || ns.filter((y) => y === ns[k]).length > 1) throw choca();
+      nd.vinculos = { ...nd.vinculos, [ns[k]]: idNuevo };
+    });
+  }
+  return r;
 }
 
 let contador = 0;

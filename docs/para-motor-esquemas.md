@@ -282,3 +282,42 @@ claro y en oscuro, con la app al 100 % y al 80 %, en [capturas/motor-nuevo-5](ca
 - **Poner el lugar del gráfico desde la app.** `ponerRecorrido` lo deja siempre al lado de su marco. Si se deshace un cambio de lugar, Cells tiene que volver a montar la escena. Alcanzaría con un tercer argumento: `ponerRecorrido(marco, r, posición)`.
 - **Avisar la vuelta elegida** (`alElegirVuelta(marco, k)`), en el marco o en el gráfico. Con eso, tocar un punto podría mover también «Recorrer» de Cells.
 - **El foco después del menú.** Si el cambio vuelve a armar el marco (prender o sacar el gráfico), al cerrar el menú el foco queda en la página, porque el marco de antes ya no está. Cells lo devuelve al dibujo (`useMenuFocus.ts`); el motor podría buscar el marco nuevo por su id.
+
+## Cells con el main `b3cb202`, v4.43
+
+`src/vendor/motor-esquemas` es el `src/` del main `b3cb202` (sin las pruebas), sin tocar. Capturas en claro y
+en oscuro, con la app al 100 % y al 80 %, en [capturas/motor-nuevo-6](capturas/motor-nuevo-6).
+
+### Los diecisiete puntos anteriores: resueltos
+
+Los doce de la v4.41 y los cinco de la v4.42. Comprobados con pruebas unitarias o e2e, salvo estos, que se
+miraron en el navegador:
+
+- **«Ajustar»** con `=COLLATZ.PASOS(A2:A4)` por dentro, en 1.084 px: entra la primera vez (106 %), sin barras.
+- **Pulsación larga**, con un toque simulado de 750 ms y sin que el navegador mande `contextmenu`: abre el menú en «Ver en R4» y en «Editar en R4». Falta probarla en un iPad de verdad.
+- **Fracciones largas:** Herón con «Fracciones exactas» muestra `157258…217/111198…112`.
+- **Máximo de vueltas:** 1 000 000 de vueltas de una fórmula simple, con el cálculo de Cells, tardan 1,2 s.
+
+### Qué sacó y qué usa ahora Cells
+
+- **Sacó** `useMenuFocus.ts` (el foco después de un menú) y el volver a montar la escena al deshacer un cambio de lugar del gráfico.
+- **Todos los programas se abren**, salvo los que tienen una vuelta de cables fuera de un marco. `toEngine` pasa `estados`, `recorre`, y `vuelta` o `posicion` cuando `k` o `i` no sirven.
+- **Para cada por filas:** `by: 'rows'` en `EachNode`. La fila llega como lista (una columna), igual que en el editor del motor. En el lienzo es la casilla «por filas».
+- **`alElegirVuelta`** mueve «Recorrer» en las dos vistas. Cells guarda 5.000 vueltas; una posterior se muestra como el final.
+- **`menuMarco`:** la casilla «Fracciones exactas».
+- **Listas** de textos, complejos y fracciones, elemento por elemento, también en «Ver en R4».
+
+### Para arreglar o sumar en el motor
+
+1. **El foco al deshacer.** Con el foco en un nodo, Ctrl+Z en el editor vuelve a armar el dibujo y el foco queda en la página: el segundo Ctrl+Z no llega. Pasa lo mismo al llamar a `ponerRecorrido` desde la app con el foco en el marco. Los menús ya lo resuelven (`recordarFoco`, en `menu/menu.ts`): falta usarlo ahí. Cells lo suple en `MotorEditor.tsx` y `ProgramScene.tsx`.
+2. **Un Para cada vacío desaparece** con el primer cambio de cualquier marco (`limpiar`, en `editor/editor.ts`). El Iterar queda porque dice sus estados. Cells le pasa `estados: ['x']` para que no se borre.
+3. **Elegir la vuelta desde la app:** `escena.elegirVuelta(marco, k)`. Hoy el gráfico mueve «Recorrer», pero «Recorrer» no mueve el gráfico.
+4. **Una matriz de una sola fila como resultado de cada vuelta** (`TRANSPONER(x)`) se junta como el texto «[(1×2); (1×2)]». En la hoja da una matriz.
+5. **«Ajustar» otra vez** cambia un poco el zoom: 106 % y después 110 % (al 80 % de la app, 129 % y 134 %). Entra en los dos casos.
+
+### Lo que le falta para reemplazar al editor de Cells
+
+- Los puntos 1 a 3 de arriba.
+- Elegir dónde va cada nodo **adentro** de un marco: el motor los acomoda solo.
+- Un límite de tiempo: Cells corta un programa a 1 s; el motor calcula todas las vueltas en cada cambio.
+- El nombre de la vuelta que se elige en el menú no se guarda en Cells, que siempre usa `k`. Es de Cells, no del motor.

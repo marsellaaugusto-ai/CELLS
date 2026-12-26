@@ -15,10 +15,10 @@ export { crearGrafico, ejesValidos, valoresCurvas, type DatosGrafico, type Ejes,
 export { abrirMenu, cerrarMenu, conMenu, type ItemMenu, type SeccionMenu } from './menu/menu';
 export { proceso, aNumero, type Proceso } from './calculo/pasos';
 export { armarHoja, imprimir, type Hoja } from './exportar/pdf';
-export { conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, tunel, vueltaActual, type DatosMarco, type EstadoMarco } from './tarjeta/marco';
+export { conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, tunel, vueltaActual, type DatosMarco, type EstadoMarco, type FaltaDeEstado } from './tarjeta/marco';
 export { ejesDeRecorrido, ELEMENTO, graficoDeRecorrido, seriesDeMarco, VUELTA, type RecorridoMarco, type SerieMarco } from './tarjeta/recorrido';
 export { crearEditor, type AgregadosEditor, type Editor, type EstadoEditor, type OpcionesEditor } from './editor/editor';
-export { aEscena, coloresDe, programaAJSON, programaDesdeJSON, VERSION_PROGRAMA, type CalculoDeAfuera, type EntradaPrograma, type MarcoEditor, type NodoEditor, type Programa, type Resultado, type SalidaPrograma } from './editor/programa';
+export { aEscena, coloresDe, MAXIMO_DE_VUELTAS, programaAJSON, programaDesdeJSON, renombrarEntrada, VERSION_PROGRAMA, type CalculoDeAfuera, type EntradaPrograma, type MarcoEditor, type NodoEditor, type Programa, type Resultado, type SalidaPrograma } from './editor/programa';
 export { armarLectura, leerFormula, simboloEnLectura, ErrorFormula, type LecturaFormula, type MapaDeSimbolos } from './editor/formula';
 export { revisar, type Problema } from './tarjeta/revision';
 export { encimados, zonasCargadas, cruces, revisarCables, cablesBajoNodos, quiebresDe, paralelasCercanas, puntasTorcidas, ANGULO_MINIMO, type CableMuestreado, type ZonaCargada } from './tarjeta/reglas-cables';
@@ -27,6 +27,6 @@ export { complejoDeTexto, escenaDesdeCells, nodoDesdeCells, simboloCells, refere
 export { acotar, crearOscilador, dependientes, faseDe, marcarUsos, MODOS_OSCILADOR, valorOscilante, vecinos } from './tarjeta/ensenar';
 export type { Ajuste, ModoOscilador, OpcionesOscilador, Oscilador } from './tarjeta/ensenar';
 // valores: vectores, matrices y complejos; casos que se resuelven
-export { arbolDeValor, esArreglo, esComplejo, esFraccion, partesDeComplejo, textoDeDimension, textoDeFraccion, vistaCompacta, type Complejo, type Fraccion, type Matriz, type Valor, type Vector } from './tarjeta/valores';
+export { arbolDeValor, esArreglo, esComplejo, esFraccion, fraccionCorta, partesDeComplejo, textoDeDimension, textoDeFraccion, vistaCompacta, type Complejo, type Elemento, type Fraccion, type Lista, type Tabla, type Matriz, type Valor, type Vector } from './tarjeta/valores';
 export { evaluarCasos, type RamasEvaluadas } from './calculo/pasos';
 export { esValorUtil, valorGeneral, type ValorCalculo } from './calculo/general';

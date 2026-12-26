@@ -385,11 +385,95 @@ test('Editar en R4 dice por qué un programa no se puede abrir ahí', async ({ p
   await rail(page, 'Programas');
   await template(page, 'En blanco');
   const editor = page.locator('.pg-editor');
-  // a frame just added: nothing goes into its state yet
+  // two formulas, each reading the other: a loop of wires outside a frame
+  await editor.getByRole('button', { name: '+ Fórmula' }).click();
+  const [one, two] = [editor.locator('.pg-node-formula').first(), editor.locator('.pg-node-formula').nth(1)];
+  await expect(two).toBeVisible();
+  await drawWire(page, one.locator('[data-pg-dir="out"]'), two.locator('[data-pg-dir="in"]').first());
+  await drawWire(page, two.locator('[data-pg-dir="out"]'), one.locator('[data-pg-dir="in"]').first());
+  await editor.getByRole('button', { name: 'Editar en R4' }).click();
+  await expect(page.locator('.pg-engine-no')).toContainText('una vuelta de cables fuera de un marco');
+});
+
+test('Editar en R4: un marco recién agregado se abre con lo que le falta marcado', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'En blanco');
+  const editor = page.locator('.pg-editor');
   await editor.getByRole('button', { name: /Iterar/ }).first().click();
   await expect(editor.locator('.pg-frame')).toHaveCount(1);
   await editor.getByRole('button', { name: 'Editar en R4' }).click();
-  await expect(page.locator('.pg-engine-no')).toContainText('le falta el valor');
+  const engine = editor.getByRole('group', { name: 'Editor en R4' });
+  await expect(engine.locator('.mrc')).toHaveCount(1);
+  await expect(engine.locator('.mrc')).toContainText('?');
+  // (its state x starts in the input x: what it lacks is the next value)
+  await expect(engine.locator('.edt-problemas')).toContainText('al estado «x» le falta el valor de la vuelta siguiente');
+  // still half made, it is changed there and goes back to the canvas
+  await engine.locator('.mrc-tit').click({ button: 'right' });
+  await page.locator('.mnu').getByLabel('Título').fill('A medio hacer');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(engine.locator('.mrc')).toContainText('A medio hacer');
+  await editor.getByRole('button', { name: 'Editar en R4' }).click();
+  await expect(editor.locator('.pg-frame').getByText('A medio hacer').or(editor.locator('.pg-frame input[value="A medio hacer"]'))).toHaveCount(1);
+  expect(problems).toEqual([]);
+});
+
+test('Editar en R4: «Fracciones exactas» en el menú del marco', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'Raíz cuadrada de Herón');
+  const editor = page.locator('.pg-editor');
+  await editor.getByRole('button', { name: 'Editar en R4' }).click();
+  const engine = editor.getByRole('group', { name: 'Editor en R4' });
+  const exact = async () => {
+    await engine.locator('.mrc-tit').click({ button: 'right' });
+    return page.locator('.mnu').getByLabel('Fracciones exactas');
+  };
+  await (await exact()).check();
+  await page.keyboard.press('Escape');
+  await expect(engine.locator('.mrc')).toContainText('/');
+  await expect(await exact()).toBeChecked();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  await expect(await exact()).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+y');
+  await editor.getByRole('button', { name: 'Editar en R4' }).click();
+  await expect(editor.getByLabel('Fracciones exactas')).toBeChecked();
+  expect(problems).toEqual([]);
+});
+
+test('elegir una vuelta en el gráfico del recorrido mueve «Recorrer», en las dos vistas', async ({ page }) => {
+  const problems = await openApp(page);
+  await newBook(page);
+  await rail(page, 'Programas');
+  await template(page, 'Collatz');
+  const editor = page.locator('.pg-editor'), at = editor.locator('.pg-round').last();
+  for (const view of ['Ver en R4', 'Editar en R4']) {
+    await editor.getByRole('button', { name: view }).click();
+    const where = editor.locator('.pg-canvas-r4');
+    if (!(await where.locator('.grf-marco').count())) {
+      await (await roundsMenu(page, where)).check();
+      await page.keyboard.press('Escape');
+    }
+    const sensor = where.locator('.grf-marco .grf-sensor');
+    await sensor.scrollIntoViewIfNeeded();
+    const b = (await sensor.boundingBox())!;
+    await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
+    await expect(at).toHaveText(/^vuelta \d+ de 16$/);
+    // the frame says the same round as Recorrer
+    const k = Number((await at.innerText()).split(' ')[1]) - 1;
+    await expect(where.locator('.mrc')).toContainText(new RegExp(`vuelta ${k + 1} de 1[67]`));
+    // (with the frame focused, the arrows go from one round to another)
+    await where.locator('.mrc').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(at).toHaveText(`vuelta ${k + 2} de 16`);
+    await editor.getByRole('button', { name: 'Ver el final' }).click();
+  }
+  expect(problems).toEqual([]);
 });
 
 /** The frame's menu, with the chart of its rounds. */
@@ -438,13 +522,16 @@ test('el gráfico del recorrido se guarda con el programa, en Ver en R4 y en Edi
   await page.mouse.move(head.x + 60, head.y + head.height / 2 + 60, { steps: 5 });
   await page.mouse.up();
   await expect.poll(gap).toBeGreaterThan(before + 15);
+  // (it goes with the pointer: 30 px)
+  expect(await gap()).toBeLessThan(before + 45);
   const moved = await gap();
   /** (the engine rounds a little differently when it draws again) */
   const off = async () => Math.abs((await gap()) - moved);
   await page.keyboard.press('Control+z');
-  await expect.poll(gap).toBe(before);
+  await expect.poll(async () => Math.abs((await gap()) - before)).toBeLessThan(6);
   await page.keyboard.press('Control+y');
   await expect.poll(off).toBeLessThan(6);
+  await expect(scene.locator('.esc[data-mark="same"]')).toHaveCount(1);
 
   // The page opened again: it is there, in the same place, in both views.
   await page.waitForTimeout(800);

@@ -13,7 +13,7 @@ import { aplicarConfig, cablesDe, normalizarConfig, trazoDe, type Configuracion 
 import { crearPanel } from '../config/panel';
 import { evaluarCasos, proceso, textoDe } from '../calculo/pasos';
 import { crearNodoProceso } from '../calculo/nodo';
-import { abrirMenu, conMenu, type SeccionMenu } from '../menu/menu';
+import { abrirMenu, conMenu, TEMBLOR_DEL_DEDO, type SeccionMenu } from '../menu/menu';
 import { armarHoja, imprimir, type Hoja } from '../exportar/pdf';
 import { icono } from '../grafico/grafico';
 import { crearGrafico, type DatosGrafico, type Grafico, type PropiedadesGrafico } from '../grafico/grafico';
@@ -25,7 +25,7 @@ import { disponer, PASO } from './capas';
 import { conCero, conVuelta, elementoDe, estadoActual, estadoFinal, historial, posicionDe, resultadosDe, salidaMarco, tunel, usosDelMarco, vueltaActual, type DatosMarco } from './marco';
 import { ejesDeRecorrido, ELEMENTO, graficoDeRecorrido, seriesDeMarco, VUELTA, type RecorridoMarco } from './recorrido';
 import { acomodarTitulo, crearTarjeta, dibujarJuntas, formatoDe, spanDeValor, spanValor, type DatosTarjeta, type Estado, type Modo } from './tarjeta';
-import { arbolDeValor, conCifras, esArreglo, esComplejo, esFraccion, numeroDe, numeroDeFraccion, partesDeComplejo, textoDeDimension, textoDeFraccion, vistaCompacta, type Valor } from './valores';
+import { arbolDeValor, conCifras, esArreglo, esComplejo, esFraccion, fraccionCorta, numeroDe, numeroDeFraccion, partesDeComplejo, textoDeDimension, vistaCompacta, type Valor } from './valores';
 
 /** Para usar un id dentro de [atributo="…"] (CSS.escape, o lo mínimo donde no existe, como en las pruebas). */
 const escaparSel = (x: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(x) : x.replace(/["\\]/g, '\\$&'));
@@ -167,6 +167,11 @@ export interface OpcionesEscena extends Partial<Configuracion> {
   abiertos?: string[];
   /** desde el menú se mostró, se cambió o se sacó (null) el gráfico del recorrido de un marco */
   alCambiarRecorrido?: (marco: string, r: RecorridoMarco | null) => void;
+  /**
+   * se eligió una vuelta de un marco (en su menú, con las flechas o en el gráfico de su recorrido): cuál, desde
+   * 0, o null si se volvió al resultado final. En un Para cada, la posición del elemento, también desde 0
+   */
+  alElegirVuelta?: (marco: string, k: number | null) => void;
   /** tarjetas plegadas al empezar: solo el título, las entradas y la salida */
   plegadas?: string[];
   /** cambió lo plegado (desde el menú o con doble clic en el título) */
@@ -209,8 +214,12 @@ export interface Escena {
   plegar(id: string, si?: boolean): void;
   /** abre (true), cierra (false) o da vuelta (sin `si`) el programa por dentro de una tarjeta con faceta grupo */
   abrir(id: string, si?: boolean): void;
-  /** muestra (con lo que se quiera ver) o saca (null) el gráfico del recorrido de un marco de afuera */
-  ponerRecorrido(marco: string, r: RecorridoMarco | null): void;
+  /**
+   * Muestra (con lo que se quiera ver) o saca (null) el gráfico del recorrido de un marco de afuera. Con
+   * posiciones dadas, `posicion` dice dónde va, como en `alMover`; null lo devuelve al lado de su marco, y sin
+   * decirla queda donde está. Cambiar solo el lugar no avisa por `alCambiarRecorrido` ni por `alMover`.
+   */
+  ponerRecorrido(marco: string, r: RecorridoMarco | null, posicion?: PosicionNodo | null): void;
   /** se cumple cuando la escena terminó de dibujarse (fuentes, tarjetas, cables, juntas): para exportar imágenes y para las pruebas */
   readonly listo: Promise<void>;
   /** acerca o aleja la escena entera (de 0,3 a 2) y vuelve a trazar los cables */
@@ -306,7 +315,7 @@ const textoDato = (x: Dato) => {
     const { texto, conI } = partesDeComplejo(val, (y) => String(y).replace('.', ','));
     return `${texto}${conI ? 'i' : ''}`;
   }
-  if (esFraccion(val)) return textoDeFraccion(val);
+  if (esFraccion(val)) return fraccionCorta(val);
   return typeof val === 'number' ? String(val).replace('.', ',') : val;
 };
 /** lo que muestra el nodo del proceso de cálculo: un número o un texto (una fracción, como número) */
@@ -318,7 +327,7 @@ const nombreDato = (x: Dato) => dibujar(x.simbolo).textContent?.trim() || x.id;
 const codigo = (i: number) => `EC‑${String(i + 1).padStart(2, '0')}`;
 
 export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Escena {
-  const { conPanel = true, alCambiarConfig, alIrACelda, edicion, alCambiarDato, alTocar, recalcular: recalcularPorDefecto = true, pieles, desplazar = true, plegadas: plegadasIniciales, alPlegar, chispa, mover, alMover, alAcomodar, abiertos: abiertosIniciales, alAbrir, alCambiarRecorrido, ...resto } = opciones;
+  const { conPanel = true, alCambiarConfig, alIrACelda, edicion, alCambiarDato, alTocar, recalcular: recalcularPorDefecto = true, pieles, desplazar = true, plegadas: plegadasIniciales, alPlegar, chispa, mover, alMover, alAcomodar, abiertos: abiertosIniciales, alAbrir, alCambiarRecorrido, alElegirVuelta, ...resto } = opciones;
   // una copia propia: los valores cambian al arrastrar un dato o al recalcular, sin tocar lo de la app
   const d: DatosEscena = { ...d0, datos: d0.datos.map((x) => ({ ...x })), tarjetas: d0.tarjetas.map((t) => ({ ...t, resultado: t.resultado && { ...t.resultado } })) };
   let config = normalizarConfig(resto).config;
@@ -905,7 +914,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       const escrito = vk === undefined && s.formulaInicial;
       izq.append(registro(
         escrito ? fila(conCero(s.simbolo), rel('='), s.formulaInicial!) : conVuelta(s.simbolo, false), s.inicial && resolver(padre, s.inicial), estadoActual(m.id, s.id),
-        s.formulaInicial ? 'Estado: empieza con el valor escrito; adentro, el valor de cada vuelta' : 'Estado: entra el valor inicial; adentro, el valor de cada vuelta', '', vk, tipoDeValor(vk ?? s.valorFinal),
+        s.falta?.includes('inicial') ? 'Estado: le falta su valor inicial' : s.formulaInicial ? 'Estado: empieza con el valor escrito; adentro, el valor de cada vuelta' : 'Estado: entra el valor inicial; adentro, el valor de cada vuelta', s.falta?.includes('inicial') ? 'falta' : '', vk, tipoDeValor(vk ?? s.valorFinal),
       ));
     }
     // los registros de la izquierda, en el orden de los puertos que alimentan (la capa de la tarjeta y la
@@ -955,7 +964,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     for (const s of m.estados) {
       const vk1 = k !== undefined ? m.traza?.estados[k + 1]?.[s.id] : undefined;
       const valor = k !== undefined ? vk1 : s.valorFinal;
-      const r = registro(conVuelta(s.simbolo, true), s.nuevo, estadoFinal(m.id, s.id), 'Estado: el valor nuevo de cada vuelta; el de la última sale del marco', '', valor);
+      const r = registro(conVuelta(s.simbolo, true), s.nuevo, estadoFinal(m.id, s.id), s.falta?.includes('siguiente') ? 'Estado: le falta el valor de la vuelta siguiente' : 'Estado: el valor nuevo de cada vuelta; el de la última sale del marco', s.falta?.includes('siguiente') ? 'falta' : '', valor);
       salida(r, `${m.id}:${s.id}:der`);
     }
     // Para cada: la lista de resultados que sale
@@ -1125,6 +1134,9 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     // con un zoom elegido, los cables y los puertos se trazan en píxeles sin zoom y el dibujo entero se
     // escala: así conservan su grosor y su tamaño junto a las tarjetas
     const v = vista();
+    // (primero en cero: si no, al alejar, la capa con el tamaño de antes seguiría estirando la escena)
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
     svg.setAttribute('width', String(raiz.scrollWidth / v));
     svg.setAttribute('height', String(raiz.scrollHeight / v));
     svg.style.transform = v !== 1 ? `scale(${v})` : '';
@@ -1193,7 +1205,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         // (el símbolo del resultado propio, no el de una salida de bloque)
         const s = tj.querySelector(':scope > .res > .res-s');
         const res = tj.querySelector('.res');
-        if (s && res) salidas.set(tj.dataset.n!, { x: q(res).cx, y: b.b, dx: 0, dy: 1, c: colorDe(s), nodo: tj.dataset.n, lado: 'aba', el: tj, tipo: tipoDe(tj.querySelector('[data-sal]')) });
+        if (s && res && !tj.classList.contains('alto')) salidas.set(tj.dataset.n!, { x: q(res).cx, y: b.b, dx: 0, dy: 1, c: colorDe(s), nodo: tj.dataset.n, lado: 'aba', el: tj, tipo: tipoDe(tj.querySelector('[data-sal]')) });
       }
     });
     // puntos (salen) y aros (llegan), dibujados en SVG: su centro queda exacto, sin redondeos de píxel
@@ -2122,7 +2134,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       arrastrando = null;
       raiz.querySelector('.dato.arrastrando')?.classList.remove('arrastrando');
       if (movio) cambiarDato(id, (d.datos.find((y) => y.id === id)!.valor as number), true);
-      else alTocar?.(id);
+      else if (e.type === 'pointerup') alTocar?.(id);
     };
     window.addEventListener('pointermove', mover);
     window.addEventListener('pointerup', soltar);
@@ -2238,23 +2250,28 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
    * Posiciones dadas: un nodo que mide más que lo que dio la app (un marco con tarjetas más grandes que
    * los nodos de la app) corre a la derecha lo que estaba a su derecha y abajo lo que estaba debajo,
    * conservando las distancias. Las posiciones de la app no cambian: se recalcula lo que se muestra.
+   * El gráfico de un recorrido con lugar propio no se corre por lo que creció su marco (se lo puso viéndolo ya
+   * crecido); si algo corre al marco, va con él.
    */
   function correrLoTapado() {
     const pos = posicionesLibres;
     if (!pos) return;
     const ids = idsAfuera.filter((id) => !id.startsWith(PASO) && elementos.get(id) && pos[id]);
     const real = new Map(ids.map((id) => [id, { ...pos[id], w: elementos.get(id)!.offsetWidth, h: elementos.get(id)!.offsetHeight }]));
+    /** los gráficos de recorridos con lugar propio, con su marco */
+    const puestos = new Map(marcosAfuera.map((m) => [idGrafico(m.id), m.id] as const).filter(([g, m]) => real.has(g) && real.has(m) && !alLado.has(g)));
+    const corrido = (m: string) => ({ x: real.get(m)!.x - pos[m].x, y: real.get(m)!.y - pos[m].y });
     // de arriba a la izquierda hacia abajo a la derecha: cada uno corre a los que tapa al crecer
     const orden = [...ids].sort((p, q) => pos[p].x - pos[q].x || pos[p].y - pos[q].y);
     for (const id of orden) {
-      if (alLado.has(id)) continue;
+      if (alLado.has(id) || puestos.has(id)) continue;
       const a = real.get(id)!;
       const dadoW = pos[id].ancho ?? a.w;
       const dadoH = pos[id].alto ?? a.h;
       const dx = a.w - dadoW;
       const dy = a.h - dadoH;
       for (const otro of ids) {
-        if (otro === id || alLado.has(otro)) continue;
+        if (otro === id || alLado.has(otro) || puestos.has(otro)) continue;
         const b = real.get(otro)!;
         const solapaY = b.y < a.y + a.h && b.y + b.h > a.y;
         const solapaX = b.x < a.x + a.w && b.x + b.w > a.x;
@@ -2262,6 +2279,11 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         if (dx > 0.5 && b.x >= a.x + dadoW - 1 && solapaY) b.x += Math.max(dx, a.x + a.w + 48 - b.x);
         else if (dy > 0.5 && b.y >= a.y + dadoH - 1 && solapaX) b.y += Math.max(dy, a.y + a.h + 48 - b.y);
       }
+    }
+    for (const [g, m] of puestos) {
+      const c = corrido(m);
+      real.get(g)!.x += c.x;
+      real.get(g)!.y += c.y;
     }
     // el gráfico del recorrido, a la derecha de su marco y a su altura; si ahí hay algo, más abajo
     for (const id of ids) {
@@ -2272,7 +2294,9 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
       g.y = m.y;
       const otros = ids.filter((x) => x !== id && !(alLado.has(x) && ids.indexOf(x) > ids.indexOf(id))).map((x) => real.get(x)!).sort((p, q) => p.y - q.y);
       for (const b of otros) if (b.x < g.x + g.w + 24 && b.x + b.w + 24 > g.x && b.y < g.y + g.h + 24 && b.y + b.h + 24 > g.y) g.y = b.y + b.h + 24;
-      pos[id] = { x: g.x, y: g.y };
+      // (guardado sin lo que se corrió su marco: si se lo arrastra, sigue desde donde se ve)
+      const c = corrido(alLado.get(id)!);
+      pos[id] = { x: g.x - c.x, y: g.y - c.y };
     }
     acomodoLibre = {};
     for (const id of ids) {
@@ -2313,7 +2337,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     let base: PosicionNodo | null = null;
     const moverA = (e: PointerEvent) => {
       if (e.pointerId !== ev.pointerId) return;
-      if (!empezo && Math.hypot(e.clientX - x0, e.clientY - y0) < 4) return;
+      if (!empezo && Math.hypot(e.clientX - x0, e.clientY - y0) < (ev.pointerType === 'mouse' ? 4 : TEMBLOR_DEL_DEDO + 1)) return;
       if (!empezo) {
         empezo = true;
         // la primera vez se toma el acomodo de ahora como posiciones dadas
@@ -2362,6 +2386,31 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
   }
   /** el zoom con el que todo el lienzo entra a la vista (a lo ancho y, si la escena tiene alto fijo, a lo alto) */
   function ajustarVista() {
+    // el lienzo no siempre crece parejo con el zoom (en vertical, las capas se acomodan al lugar que hay): se
+    // vuelve a medir después de dibujar y se corrige, hasta que entra; si sobra lugar, se prueba uno más grande
+    const antes = config.zoom;
+    let entra: number | null = null;
+    let noEntra = Infinity;
+    for (let i = 0; i < 6; i++) {
+      const { zoom, cabe } = zoomQueEntra();
+      if (cabe) entra = config.zoom;
+      else noEntra = Math.min(noEntra, config.zoom);
+      let nuevo = Math.round(Math.min(2, Math.max(0.3, zoom)) * 100) / 100;
+      // (no se vuelve a uno que ya no entró: el siguiente es un poco más chico)
+      if (nuevo >= noEntra) nuevo = cabe ? config.zoom : Math.max(0.3, Math.floor(noEntra * 95) / 100);
+      if (nuevo === config.zoom || (cabe && nuevo < config.zoom)) break;
+      config = { ...config, zoom: nuevo };
+      redibujar();
+    }
+    // el último que se probó puede no entrar: vuelve al más grande que sí
+    if (entra !== null && entra !== config.zoom && !zoomQueEntra().cabe) {
+      config = { ...config, zoom: entra };
+      redibujar();
+    }
+    if (config.zoom !== antes) alCambiarConfig?.(config);
+  }
+  /** el zoom con el que entraría lo que se ve ahora, y si con el de ahora ya entra */
+  function zoomQueEntra(): { zoom: number; cabe: boolean } {
     const cs = getComputedStyle(raiz);
     const escala = escalaRaiz() * (parseFloat(lienzo.style.zoom) || 1);
     const L = lienzo.getBoundingClientRect();
@@ -2372,7 +2421,10 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
     const altoFijo = cs.height !== 'auto' && (raiz.style.height !== '' || cs.maxHeight !== 'none' || raiz.scrollHeight > raiz.clientHeight + 1);
     let z = w > 0 ? utilW / w : 1;
     if (altoFijo && h > 0 && utilH > 0) z = Math.min(z, utilH / h);
-    ponerZoom(Math.floor(z * 100) / 100);
+    // entra si no sobra ni un píxel: con más tolerancia aparecería una barra para desplazarse
+    const dibujado = parseFloat(lienzo.style.zoom) || 1;
+    const cabe = w <= 0 || (w * dibujado <= utilW + 0.5 && (!altoFijo || utilH <= 0 || h * dibujado <= utilH + 0.5));
+    return { zoom: Math.floor(z * 100) / 100, cabe };
   }
   // Ctrl + rueda (o el gesto de pellizcar del panel táctil): acerca y aleja
   let ruedaPendiente = 0;
@@ -2461,23 +2513,45 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
   }
   // faceta ejecución: recorrer las vueltas de un marco
   function elegirVuelta(m: DatosMarco, k: number | null, alMarco = true) {
+    const antes = vueltaDe.get(m.id);
     // (la última posición del recorrido es el valor final: ya no es una vuelta)
     if (k === null || k >= (m.traza?.estados.length ?? 0)) vueltaDe.delete(m.id);
     else vueltaDe.set(m.id, k);
     armar();
     redibujar();
     raiz.querySelector<HTMLElement>(alMarco ? `.mrc[data-n="${escaparSel(m.id)}"]` : `.grf-marco[data-n="${escaparSel(idGrafico(m.id))}"] .grf-sensor`)?.focus({ preventScroll: true });
+    if (vueltaDe.get(m.id) !== antes) alElegirVuelta?.(m.id, vueltaDe.get(m.id) ?? null);
   }
-  function ponerRecorrido(id: string, r: RecorridoMarco | null) {
+  function ponerRecorrido(id: string, r: RecorridoMarco | null, posicion?: PosicionNodo | null) {
     const m = marcosAfuera.find((x) => x.id === id);
     if (!m || (r === null && !recorridos.has(id))) return;
+    const g = idGrafico(id);
+    const delNucleoAntes = !!delNucleo;
     soltarNucleo();
+    const ponerLugar = () => {
+      if (posicion === undefined || !posicionesLibres || !r) return;
+      if (posicion) {
+        alLado.delete(g);
+        posicionesLibres[g] = { ...posicion };
+      } else if (posicionesLibres[id]) {
+        alLado.set(g, id);
+        posicionesLibres[g] = { x: 0, y: 0 };
+      }
+    };
+    // lo mismo que se ve: a lo sumo cambia de lugar, sin armar nada de nuevo
+    if (r && JSON.stringify(r) === JSON.stringify(recorridos.get(id))) {
+      ponerLugar();
+      if (delNucleoAntes) armar();
+      if (delNucleoAntes || posicion !== undefined) redibujar();
+      return;
+    }
     if (r) recorridos.set(id, r);
     else {
       recorridos.delete(id);
       alLado.delete(idGrafico(id));
       if (posicionesLibres) delete posicionesLibres[idGrafico(id)]; // (si vuelve, vuelve al lado de su marco)
     }
+    ponerLugar();
     datosDeRecorrido.delete(id);
     graficos.delete(idGrafico(id));
     alCambiarRecorrido?.(id, r);
@@ -2514,7 +2588,7 @@ export function crearEscena(d0: DatosEscena, opciones: OpcionesEscena = {}): Esc
         { tipo: 'accion', etiqueta: 'Ver el resultado final', accion: () => elegirVuelta(m, null) },
         { tipo: 'nota', texto: 'Con el marco elegido, las flechas ← → pasan de una vuelta a otra.' },
       ] });
-    } else secciones.push({ items: [{ tipo: 'nota', texto: 'La app no guardó la traza de este marco: no se puede recorrer.' }] });
+    } else secciones.push({ items: [{ tipo: 'nota', texto: m.estados.some((x) => x.falta?.length) ? 'Al marco le falta algo (lo marcado con «?»): todavía no corre.' : 'La app no guardó la traza de este marco: no se puede recorrer.' }] });
     if (marcosAfuera.includes(m) && seriesDeMarco(m).length) secciones.push(seccionRecorrido(m));
     if (edicion?.menuMarco) secciones.push(...edicion.menuMarco(m.id));
     abrirMenu(x, y, m.titulo, secciones, raiz);

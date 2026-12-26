@@ -60,7 +60,7 @@ describe('programScene', () => {
     p.nodes = p.nodes.map((n) => (n.kind === 'iterate' ? { ...n, exact: true, max: 3 } : n.kind === 'input' && n.name === 'a' ? { ...n, unit: 'm²', about: 'el área' } : n));
     const s = programScene(p, runProgram(p, sampleValues(['2', '1'], EXTRA_FUNCTIONS), { functions: EXTRA_FUNCTIONS, trace: true }));
     expect(s.marcos![0].estados[0].valorFinal).toEqual({ num: '577', den: '408' });
-    expect(s.marcos![0].historiales).toEqual({ x: '[1; 3/2; 17/12; 577/408]' });
+    expect(s.marcos![0].historiales).toEqual({ x: [1, { num: '3', den: '2' }, { num: '17', den: '12' }, { num: '577', den: '408' }] });
     expect(s.datos.find((d) => d.id === idOf(p, 'a'))).toMatchObject({ unidad: 'm²', ayuda: 'el área' });
   });
 });
