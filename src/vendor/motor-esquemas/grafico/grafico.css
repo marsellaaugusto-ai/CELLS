@@ -57,6 +57,10 @@
 .grf-marca { font: 10px var(--fuente-texto); fill: var(--tenue); font-variant-numeric: tabular-nums; }
 .grf-linea { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .grf-punto { stroke: var(--lienzo); stroke-width: 1.5; paint-order: stroke; }
+.grf-recorrido { stroke-width: 1.5; }
+.grf-inicio { fill: var(--lienzo); stroke-width: 2; }
+.grf-elegida { fill: none; stroke: var(--tinta); stroke-width: 1.5; }
+.grf-sensor.elegible { cursor: pointer; }
 .grf-cruz line { stroke: var(--tenue); stroke-width: 1; }
 .grf-marcador { stroke: var(--lienzo); stroke-width: 2; }
 .grf-rotulo { position: absolute; display: inline-flex; gap: 3px; align-items: baseline; font: 11px var(--fuente-texto); color: var(--tenue); --tam-ec: calc(13px * var(--escala)); white-space: nowrap; }
@@ -97,6 +101,7 @@
 .r2 .grf-res { border-top: 1.5px solid var(--tinta); }
 .r2 .grf-marca, .r2 .grf-rotulo, .r2 .grf-leyenda { font-family: var(--fuente-valor); }
 .r2 .grf-linea { stroke-linejoin: miter; stroke-linecap: square; stroke-width: 1.75; }
+.r2 .grf-recorrido { stroke-width: 1.25; }
 .r2 .grf-grilla line { opacity: 0.75; }
 .r2 .grf-grilla line.fina { opacity: 0.35; }
 .r2 .grf-tip { border-radius: 0; border-color: var(--tinta); box-shadow: none; }

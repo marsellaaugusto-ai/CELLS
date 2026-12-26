@@ -21,6 +21,7 @@ import {
 import { parseFormula, type Node } from '../equations/parse';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
 import { isError } from '../model/types';
+import { chartSpot } from './framePath';
 import type { RunResult } from './run';
 import { shortValue } from './sample';
 import { isFrame, type FrameNode, type PValue, type Program, type ProgramNode } from './types';
@@ -321,6 +322,8 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
       const w = wireInto(f.id, port);
       return w ? source(w.from) : null;
     };
+    // (only an outer frame shows the chart of its rounds)
+    const recorrido = f.path && !f.parent ? { recorrido: f.path } : {};
     if (f.kind === 'each') {
       const list = from('in:lista'), w = wireInto(f.id, 'in:lista');
       const items = w && run?.values.get(`${w.from.node}:${w.from.port}`);
@@ -329,6 +332,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
       return {
         id: f.id,
         titulo: f.label || 'Para cada',
+        ...recorrido,
         tipo: 'paraCada',
         tarjetas: inside(f),
         estados: [],
@@ -342,6 +346,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
     return {
       id: f.id,
       titulo: f.label || 'Iterar',
+      ...recorrido,
       tipo: 'iterar',
       tarjetas: inside(f),
       estados: f.states.map((s) => ({
@@ -367,6 +372,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
   for (const n of program.nodes) {
     if (n.parent) continue;
     posiciones[n.id] = isFrame(n) ? { x: n.x, y: n.y, ancho: n.w, alto: n.h } : { x: n.x, y: n.y };
+    if (isFrame(n)) Object.assign(posiciones, chartSpot(n));
   }
 
   return { datos, tarjetas, marcos, salidas, posiciones };

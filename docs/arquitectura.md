@@ -231,6 +231,7 @@ Es grande a propósito, porque une todo, pero la lógica de cada cosa vive en ot
   - La selección (`Selection`) tiene un ancla y un foco, y puede tener varios bloques.
 - **Esquema y Programa** (`components/displays/`): pueden ir abajo o a la derecha de la hoja, plegados, fijados o en una ventana aparte (`PopoutWindow.tsx`).
   - La ventana aparte es otro `document`: los manejadores reciben el `doc` como parámetro.
+  - En una tablet o un celular el navegador abriría una pestaña y pausaría la de la app, que es la que hace andar el panel: ahí el panel va a pantalla completa en la misma página (`windowApart.ts`).
 - **Panel derecho** (`components/dock/`): tiene las pestañas 2D, Lienzos, 3D y Programas. `useDockAutoOpen.ts` decide cuándo se abre solo.
 - **Lienzos flotantes** (`components/canvas/FloatingCanvas.tsx`): `freeSpot` y `bestSpot` buscan un lugar libre de la hoja para que no tapen los datos.
 
@@ -309,7 +310,7 @@ Abre y guarda con ExcelJS, e intenta **no perder nada en el viaje de ida y vuelt
 | `equations/` | Esquema: grafo de dependencias (`dag.ts`), desplegado de funciones de cálculo (`analytic.ts`), matrices y de dónde sale cada entrada (`matrixModel.ts`, `matrixGrid.ts`, `matrixMount.ts`), niveles Libro/Hoja/Zona (`hierarchy.ts`, `levels.ts`, `levelMount.ts`, zonas en `zoneSettings.ts`), lo que dibuja el motor (`motorModel.ts`, `motorMount.ts`: datos, tarjetas, rangos enteros como vectores o matrices, controles y cables de vuelta de los bucles), para enseñar (`cardDetail.ts`: detalle de la cuenta y glosario; `diagramLayout.ts`: acomodos a mano; `paramRanges.ts`: rangos de los datos), nombres de variables (`names.ts`), revisión de defectos (`audit.ts`), exportar a PDF | `dag.ts` |
 | `canvas/` | Lienzos de funciones: expresiones, muestreo, cónicas, transformaciones, cálculo, álgebra lineal | `types.ts`, `layers.ts` |
 | `view3d/` y `components/view3d` | Superficies, nubes de puntos y barras 3D con three.js | `types.ts` |
-| `programs/` | Programas con nodos: `run.ts` ejecuta con traza y un límite de 1 s; cada programa es una función de la hoja. `motorEditor.ts` lo traduce al editor del motor («Editar en R4») y de vuelta, `motorCalc.ts` calcula ahí con las fórmulas de la hoja y `motorNames.ts` lee lo que se escribe en sus menús | README propio |
+| `programs/` | Programas con nodos: `run.ts` ejecuta con traza y un límite de 1 s; cada programa es una función de la hoja. `motorEditor.ts` lo traduce al editor del motor («Editar en R4») y de vuelta, `motorCalc.ts` calcula ahí con las fórmulas de la hoja y `motorNames.ts` lee lo que se escribe en sus menús. `framePath.ts` guarda el gráfico del recorrido de un marco (`path`, `pathAt`) | README propio |
 | `stats/` | Generadores con semilla, ajuste de distribuciones, pruebas estadísticas (referencias de scipy en `scipy-ref.json`) | `tests.ts` |
 | `solver/` | Simplex y ramificación para enteros; métodos no lineales | README |
 | `whatif/` | Escenarios, tornado y Monte Carlo | `model.ts` |

@@ -601,6 +601,16 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
   });
 
   // ---------------------------------------------------------------- dibujo
+  /** guarda un cambio que el esquema ya muestra, sin volver a dibujarlo */
+  function anotar(p: Programa) {
+    programa = p;
+    historia.splice(posicion + 1);
+    historia.push(JSON.stringify(programa));
+    posicion = historia.length - 1;
+    bDes.disabled = false;
+    bReh.disabled = true;
+    alCambiar?.(programa);
+  }
   function dibujar() {
     const r = aEscena(programa, config.notaciones, formatoDe(config.notaciones), calculoPropio);
     ultimo = r;
@@ -619,15 +629,15 @@ export function crearEditor(inicial: Programa, opciones: OpcionesEditor = {}): E
         config = c;
         resto.alCambiarConfig?.(c);
       },
+      // el gráfico del recorrido se guarda con su marco; el esquema ya lo muestra: no hace falta armarlo de nuevo
+      alCambiarRecorrido: (id, r) => {
+        anotar({ ...programa, marcos: (programa.marcos ?? []).map((x) => (x.id === id ? (JSON.parse(JSON.stringify({ ...x, recorrido: r ?? undefined })) as MarcoEditor) : x)) });
+        resto.alCambiarRecorrido?.(id, r);
+      },
       // con `mover`, los nodos se mueven a mano y sus posiciones se guardan con el programa
       mover: resto.mover,
       alMover: (pos) => {
-        programa = { ...programa, posiciones: pos };
-        historia.splice(posicion + 1);
-        historia.push(JSON.stringify(programa));
-        posicion = historia.length - 1;
-        bDes.disabled = false;
-        alCambiar?.(programa);
+        anotar({ ...programa, posiciones: pos });
         resto.alMover?.(pos);
       },
     });

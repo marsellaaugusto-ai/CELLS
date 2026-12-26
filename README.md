@@ -194,6 +194,7 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
   propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho. El lienzo de Programas va de 25 %
   a 400 % de la misma forma, y su Gráfico se acerca con + / − o la rueda («Ver todo» lo vuelve a mostrar entero).
+  En «Ver en R4» y «Editar en R4», clic derecho en un marco → **Gráfico del recorrido** lo muestra al lado del marco, y queda guardado con el programa.
 - **Deslizadores** (clic derecho → Convertir en deslizador, o Datos → Deslizadores): el número de una celda se mueve
   entre un mínimo y un máximo, a mano (arrastrando su manija en el panel) o reproduciéndolo con ▶, en tres modos: ida y
   vuelta, repetir (vuelve al mínimo) o una vez (se detiene en el máximo). Su borde es una onda y, mientras corre, una
@@ -241,6 +242,7 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   modos (por ejemplo, el programa al costado de la hoja y del esquema), abrirlo en una **ventana aparte** (otra
   pantalla; sigue siendo el mismo panel, en vivo) y **contraerlo** a su barra. El panel derecho (2D, Lienzos, 3D)
   también se abre en una ventana aparte con ⧉; ahí andan Ctrl+Z, Ctrl+Y, Ctrl+K y los menús de clic derecho.
+  En una tablet o un celular, el mismo botón muestra el panel en **pantalla completa**.
   **Fijar celda** deja el Esquema en una celda mientras trabajás en otra; si el panel es angosto, sus botones van a «⋯».
 - **Hoja grande**: cada hoja tiene 200 columnas (A a GR) y 1000 filas, y los libros más chicos se agrandan al
   abrirlos; solo se dibujan las filas y columnas a la vista, así una hoja grande sigue rápida.

@@ -10,7 +10,7 @@ export function useHostDoc(): Document {
   return useContext(HostDoc) ?? document;
 }
 
-/** What the app lends to its windows apart, for the keys that act on the whole book. */
+/** What the app lends to its windows apart and its panels, for the keys that act on the whole book. */
 export const popoutKeys: {
   undo?(): void;
   redo?(): void;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { HostDoc, popoutKeys } from './hostDoc';
 import { installTips } from '../hoverTips';
+import { fullScreenPanels } from './windowApart';
 
 // A panel shown in a window of its own: the window is opened empty, gets a copy of the app's
 // styles (and those that load later, with a lazy part of the app) and the theme, and React draws
@@ -85,7 +86,7 @@ function copyRoot(w: Window) {
   }
 }
 
-export function PopoutWindow({ name, title, onClose, onBlocked, children }: {
+interface Props {
   /** Names the window, so opening the same panel again finds it. */
   name: string;
   title: string;
@@ -94,7 +95,22 @@ export function PopoutWindow({ name, title, onClose, onBlocked, children }: {
   /** The browser didn't open it. */
   onBlocked(): void;
   children: ReactNode;
-}) {
+}
+
+/** The panel out of its place: in a real window or, where that would be a tab that stops the app, over the whole page. */
+export function PopoutWindow(props: Props) {
+  // Asked once: what is out stays as it was opened.
+  const [full] = useState(fullScreenPanels);
+  if (!full) return <RealWindow {...props} />;
+  return createPortal(
+    <div className="popout-full" role="dialog" aria-label={`${props.title} en pantalla completa`}>
+      <div className="popout-root">{props.children}</div>
+    </div>,
+    document.body,
+  );
+}
+
+function RealWindow({ name, title, onClose, onBlocked, children }: Props) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const closing = useRef({ onClose, onBlocked });
   closing.current = { onClose, onBlocked };

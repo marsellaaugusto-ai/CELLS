@@ -5,6 +5,7 @@
 // afuera que se usa adentro pasa por un túnel del borde izquierdo.
 
 import type { Nodo } from '../notacion/arbol';
+import type { RecorridoMarco } from './recorrido';
 import type { Valor } from './valores';
 import { fila, n, op, sub, v } from '../notacion/arbol';
 
@@ -81,6 +82,12 @@ export interface DatosMarco {
    * lista) o un texto (estados que son complejos o textos). Por id de estado.
    */
   historiales?: Record<string, Valor>;
+  /**
+   * Con esto (aunque sea vacío), al lado del marco va el gráfico de su recorrido: cómo cambia un estado
+   * vuelta a vuelta, o un valor contra otro. Usa la traza (en un Para cada, los resultados). Solo en los
+   * marcos de afuera.
+   */
+  recorrido?: RecorridoMarco;
 }
 
 /** Id del valor actual de un estado (el que usan las tarjetas de adentro): «marco:estado:k». */
