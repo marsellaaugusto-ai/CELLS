@@ -2216,7 +2216,8 @@ body { font-size: var(--d-fs); }
 /* v4.24: the Gráfico's switch between fractions and decimals; long exact values wrap. */
 .pg-plot-read .pg-frac-toggle { margin-left: auto; }
 .pg-plot-read b, .pg-plot-read .pg-muted { overflow-wrap: break-word; min-width: 0; }
-.pg-exact { cursor: pointer; }
-.pg-exact input { margin: 0; accent-color: var(--mode); }
+.pg-checks { display: grid; align-content: center; min-width: 0; overflow: hidden; }
+.pg-exact { cursor: pointer; line-height: 14px; }
+.pg-exact input { margin: 0; width: 12px; height: 12px; accent-color: var(--mode); }
 /* The Gráfico never wider than the program's panel leaves it (a width saved on a wider screen). */
 @media (min-width: 901px) { .pg-plot-panel { max-width: calc(100% - 140px); min-width: 0; } }

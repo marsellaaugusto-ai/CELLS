@@ -165,6 +165,11 @@ export interface Workbook {
   quoteSettings?: { every?: number };
   /** Values ENLACE brought from other books, by key (links/catalog.ts). */
   links?: Record<string, LinkValue>;
+  /**
+   * The equation diagram's look, as chosen in its «Personalizar» panel (motor-esquemas' settings:
+   * skin, cards across or down, notation, palette, zoom…), kept with the book.
+   */
+  esquema?: Record<string, unknown>;
   /** Explorar → Escenarios, Tornado and Monte Carlo: what changes and what is watched (see whatif/). */
   whatif?: import('../whatif/model').WhatIf;
   /** Explorar → Solver: the result to make best, the cells that change and the conditions (see solver/). */

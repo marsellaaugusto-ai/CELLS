@@ -19,6 +19,8 @@ interface NodeBase {
   y: number;
   /** The frame (Iterar or Para cada) this node is inside, if any. */
   parent?: string;
+  /** Its value's unit, to show it (typed in the engine's editor; it doesn't change the calculation). */
+  unit?: string;
 }
 
 /** An argument of the function: =COLLATZ(A1) gives the first one A1's value. */
@@ -28,6 +30,8 @@ export interface InputNode extends NodeBase {
   name: string;
   /** The value used to try the program in the editor. */
   sample: string;
+  /** What it is, in words. */
+  about?: string;
 }
 
 /** A fixed value written as a formula without variables: 2, 1+2i, {1;2;3}, PI()/4. */
@@ -73,6 +77,10 @@ export interface IterateNode extends NodeBase {
   max: number;
   /** Calculate its rounds with fractions (BigInt), not decimals: nothing is rounded. */
   exact?: boolean;
+  /** false: don't stop when a state repeats. */
+  cycle?: false;
+  /** The names given to what comes out of it (port → name), to read it by name in the engine's editor. */
+  names?: Record<string, string>;
   label?: string;
 }
 
@@ -84,6 +92,8 @@ export interface EachNode extends NodeBase {
   /** The name of the element (x) and of its position (i, from 1). */
   item: string;
   index: string;
+  /** As in an Iterar: the name given to the list that comes out. */
+  names?: Record<string, string>;
   label?: string;
 }
 

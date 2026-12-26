@@ -30,7 +30,7 @@ import { CHART_EDIT_CARD } from './dock/dockState';
 import { afterRelease } from './afterRelease';
 import type { Spacing } from './Grid';
 import { FONTS, FONT_GROUPS, ensureFont } from '../model/fonts';
-import { LINE_STYLES, DIAGRAM_COLORS, DEFAULT_LINES, type LineOptions } from '../equations/lines';
+import type { LineOptions } from '../equations/lines';
 import type { CanvasSpec } from '../canvas/types';
 import { CANVAS_PLACES, placeOf } from '../canvas/types';
 import type { DockTab } from './dock/dockState';
@@ -1116,42 +1116,13 @@ export function EcuacionPanel(p: PanelProps) {
         <Toggle on={p.eqPlot} onChange={p.setEqPlot}>Gráfico grande debajo del diagrama</Toggle>
         <p>
           <b>Clic derecho</b> en una ecuación o en un dato del diagrama para ponerle un gráfico al lado: en una ecuación,
-          cómo cambia su valor según el dato elegido, con su forma (lineal, ∝ x², ∝ x³, ∝ 1/x…); si la ecuación suma o
-          promedia un rango (SUMA(E2:E8)), también los datos de ese rango en barras; en un dato, cómo cambia el resultado
-          final con ese dato. El punto marca el valor de hoy.
+          cómo cambia su valor según el dato elegido, con su forma (lineal, ∝ x², ∝ x³, ∝ 1/x…); en un dato, cómo cambia
+          el resultado final con ese dato. El punto marca el valor de hoy.
         </p>
         <p>
           «Gráficos en todas», arriba del diagrama, los muestra en todas a la vez. Clic en un gráfico chico lo amplía; la
           hoja no cambia.
         </p>
-      </Card>
-      <Card title="Flechas">
-        <Toggle on={p.eqLines.on} onChange={(on) => p.setEqLines({ ...p.eqLines, on })}>Un tipo de línea por color</Toggle>
-        <p>Para imprimir en blanco y negro: cada color de flecha se dibuja con su propio trazo. «Imprimir», arriba del diagrama, lo imprime solo y en fondo blanco.</p>
-        {p.eqLines.on && (
-          <div className="list">
-            {DIAGRAM_COLORS.map((c, i) => {
-              const id = p.eqLines.byColor[i] ?? LINE_STYLES[i].id;
-              const dash = LINE_STYLES.find((l) => l.id === id)?.dash ?? '';
-              return (
-                <div key={c.light} className="line-row">
-                  <span className="swatch" style={{ background: p.theme === 'light' ? c.light : c.dark }} title={c.name} />
-                  <select
-                    aria-label={`Línea para el color ${c.name}`}
-                    value={id}
-                    onChange={(e) => p.setEqLines({ ...p.eqLines, byColor: DIAGRAM_COLORS.map((_, j) => (j === i ? e.target.value : p.eqLines.byColor[j] ?? LINE_STYLES[j].id)) })}
-                  >
-                    {LINE_STYLES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-                  </select>
-                  <svg width="60" height="10" aria-hidden="true">
-                    <line x1="2" y1="5" x2="58" y2="5" stroke={p.theme === 'light' ? c.light : c.dark} strokeWidth="1.8" strokeDasharray={dash} />
-                  </svg>
-                </div>
-              );
-            })}
-            <button type="button" className="pill" onClick={() => p.setEqLines({ ...DEFAULT_LINES, on: true })}>Volver a los trazos de fábrica</button>
-          </div>
-        )}
       </Card>
       <Card title="Créditos del esquema">
         <p>{DIAGRAM_CREDITS.engine}</p>

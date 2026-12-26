@@ -1,87 +1,110 @@
-// The levels above the cell (book, sheet, zone) drawn with motor-esquemas, from levels.ts: a card
-// per sheet, zone or block, data as pills, and touching a card or a pill says where it goes.
+// The levels above the cell (book, sheet, zone) drawn with motor-esquemas, from levels.ts: a block
+// card per sheet or zone (its summary instead of an equation), a card per formula inside a zone,
+// what comes from elsewhere as pills, and touching a card or a pill says where it goes.
 
-import '../vendor/motor-esquemas/esquema.css';
-import { crearEsquema, colorear, type DefDato, type DefTarjeta, type Esquema } from '../vendor/motor-esquemas';
-import { loadKatex, texToHtml } from '../notation/katex';
-import { nextFrames } from './snapshot';
+import { crearEscena, nodoDesdeCells, simboloCells, txt, type Color, type Configuracion, type Dato, type DatosTarjeta, type Escena, type Nodo } from '../vendor/motor-esquemas';
+import '../vendor/motor-esquemas/estilos';
+import type { Value, Workbook } from '../model/types';
+import { readFunction } from './analyticCalls';
+import { parseFormula } from './parse';
+import { texToPlain } from './names';
+import { rawName } from './motor';
 import type { LevelModel, Target } from './levels';
-import type { MotorLook } from './motorMount';
 
 export interface LevelMounted {
   el: HTMLElement;
   ready: Promise<void>;
-  esquema(): Esquema | null;
+  escena: Escena;
   dispose(): void;
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** A LaTeX symbol as the engine's typed symbol (\text{Hoja 1} → Hoja 1, T_{1} → T_1). */
+export function plainSymbol(tex: string): string {
+  return texToPlain(tex.replace(/\\(?:text|mathrm|mathit)\{([^}]*)\}/g, '$1')).replace(/[{}]/g, '').replace(/\\[,;: ]/g, ' ').trim();
+}
 
-export function mountLevel(slot: HTMLElement, model: LevelModel, opts: { look: MotorLook; onOpen(t: Target): void }): LevelMounted {
-  const box = document.createElement('div');
-  box.className = 'cm-diagram';
-  slot.replaceChildren(box);
-  let esq: Esquema | null = null;
-  let gone = false;
-  const ready = (async () => {
-    const katex = await loadKatex();
-    if (gone) return;
-    const tex = (t: string) => texToHtml(katex, t, false);
-    const colors = colorear(model.cards.map((c) => ({ id: c.id, entradas: c.inputs.map((x) => x.id) })));
-    const symbolOf = new Map<string, string>();
-    model.cards.forEach((c) => symbolOf.set(c.id, c.symbol));
-    model.pills.forEach((p) => p.tex && symbolOf.set(p.id, p.tex));
-    const nameHtml = (id: string, label: string) => (symbolOf.has(id) ? tex(symbolOf.get(id)!) : esc(label));
-    const targets = new Map<string, Target>();
+/** A cell's formula as the engine's tree, each cell it reads by its name (or its address). */
+export function formulaNode(wb: Workbook, values: Record<string, Record<string, Value>>, sheetId: string, key: string): Nodo | null {
+  const sheet = wb.sheets.find((s) => s.id === sheetId);
+  const raw = sheet?.cells[key]?.raw;
+  if (!sheet || !raw?.startsWith('=')) return null;
+  const byName = new Map(wb.sheets.map((s) => [s.name, s]));
+  const name = (sheetName: string | undefined, k: string) => {
+    const s = (sheetName && byName.get(sheetName)) || sheet;
+    return rawName(wb, s, values[s.id] ?? {}, k).symbol ?? k;
+  };
+  const textOf = (r: { sheet?: string; key: string }) => {
+    const v = values[(r.sheet ? byName.get(r.sheet) : sheet)?.id ?? '']?.[r.key];
+    return typeof v === 'string' ? v : null;
+  };
+  try {
+    return nodoDesdeCells(
+      parseFormula(raw),
+      {
+        ref: (r) => simboloCells(name(r.sheet, r.key)),
+        rango: (r) => ({ celdas: [txt(`${r.from}:${r.to}`)] }),
+        texto: (r) => textOf(r) ?? undefined,
+        arbol: readFunction,
+      },
+      { separador: ';' },
+    );
+  } catch {
+    return null;
+  }
+}
 
-    const datos: DefDato[] = model.pills.map((p) => {
-      const el = document.createElement('span');
-      el.className = 'cm-dato';
-      el.innerHTML = `${p.tex ? tex(p.tex) : `<b>${esc(p.label)}</b>`}${p.value ? `<span class="cm-eq">${p.tex ? '=' : '·'}</span><b class="cm-val">${esc(p.value)}</b>` : ''}`;
-      if (p.target) targets.set(p.id, p.target);
-      return { id: p.id, el, color: colors.get(p.id) ?? null, ayuda: p.label };
-    });
-    const tarjetas: DefTarjeta[] = model.cards.map((c) => {
-      targets.set(c.id, c.target);
-      const ec = document.createElement('span');
-      ec.className = 'cm-ec';
-      ec.innerHTML = c.tex ? tex(`\\displaystyle ${c.symbol} = ${c.tex}`) : `<span class="cm-summary">${esc(c.summary)}</span>`;
-      const res = document.createElement('span');
-      res.className = 'cm-res cm-note';
-      res.textContent = c.result;
-      return {
-        id: c.id,
-        titulo: c.title,
-        codigo: c.code,
-        entradas: c.inputs.map((x) => ({ id: x.id, html: nameHtml(x.id, x.label) })),
-        ecuacion: ec,
-        resultado: res,
-        salida: tex(c.symbol),
-        color: colors.get(c.id) ?? null,
-        clases: ['cm-nivel'],
-      };
-    });
-    esq = crearEsquema(datos, tarjetas, {
-      piel: opts.look.piel,
-      modo: opts.look.modo,
-      division: opts.look.division,
-      clase: 'cm-esquema',
+export function mountLevel(
+  slot: HTMLElement,
+  wb: Workbook,
+  values: Record<string, Record<string, Value>>,
+  model: LevelModel,
+  opts: { look: Partial<Configuracion>; theme?: 'light' | 'dark'; onOpen(t: Target): void; onLook?(c: Configuracion): void },
+): LevelMounted {
+  const targets = new Map<string, Target>();
+  const datos: Dato[] = model.pills.map((p) => {
+    if (p.target) targets.set(p.id, p.target);
+    const num = Number(p.value.replace(/\./g, '').replace(',', '.'));
+    return {
+      id: p.id,
+      simbolo: p.tex ? simboloCells(plainSymbol(p.tex)) : txt(p.label),
+      valor: p.value && Number.isFinite(num) && /^[-\d.,]+$/.test(p.value) ? num : p.value,
+      ayuda: p.label,
+      // another zone or another sheet: it comes from elsewhere
+      externo: !p.tex,
+    };
+  });
+  const block = model.kind === 'formula' ? null : model.kind;
+  const tarjetas: DatosTarjeta[] = model.cards.map((c, i) => {
+    targets.set(c.id, c.target);
+    const eq = c.cell ? formulaNode(wb, values, c.cell.sheetId, c.cell.key) : null;
+    const symbol = block ? txt(c.title) : simboloCells(plainSymbol(c.symbol));
+    return {
+      id: c.id,
+      titulo: c.title,
+      codigo: c.code,
+      color: `c${i % 6}` as Color,
+      entradas: c.inputs.map((x) => ({ de: x.id, simbolo: txt(x.label) })),
+      ecuacion: eq ?? txt(c.summary || plainSymbol(c.tex ?? c.symbol)),
+      resultado: { simbolo: symbol, valor: c.result },
+      ...(eq ? {} : { bloque: { nivel: block ?? 'zona', resumen: [c.summary, c.tex ? plainSymbol(c.tex) : ''].filter(Boolean).join(' · ') } }),
+      ...(c.cell ? { celda: { ref: c.cell.key } } : {}),
+    };
+  });
+  const escena = crearEscena(
+    { datos, tarjetas },
+    {
+      ...opts.look,
+      pieles: ['r2', 'r3'],
+      tema: opts.theme === 'dark' ? 'oscuro' : 'claro',
+      desplazar: false,
+      recalcular: false,
+      alCambiarConfig: opts.onLook,
       alTocar: (id) => {
         const t = targets.get(id);
         if (t) opts.onOpen(t);
       },
-    });
-    box.append(esq.el);
-    await document.fonts?.ready;
-    await nextFrames(3);
-  })();
-  return {
-    el: box,
-    ready,
-    esquema: () => esq,
-    dispose: () => {
-      gone = true;
-      box.remove();
     },
-  };
+  );
+  slot.replaceChildren(escena.raiz);
+  return { el: escena.raiz, ready: escena.listo, escena, dispose: () => escena.raiz.remove() };
 }

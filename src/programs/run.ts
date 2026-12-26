@@ -349,7 +349,7 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
           break;
         }
       }
-      const key = stateKey(cur);
+      const key = f.cycle === false ? null : stateKey(cur);
       if (key !== null) {
         const at = seen.get(key);
         if (at !== undefined) {

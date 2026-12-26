@@ -1,0 +1,37 @@
+/* Menú contextual de los nodos (src/menu/menu.ts), con el aspecto de cada piel. */
+.mnu { position: fixed; color-scheme: inherit; z-index: 30; min-width: 230px; max-width: 320px; max-height: 70vh; overflow: auto; background: var(--lienzo); color: var(--tinta); border: 1px solid var(--borde); border-radius: 10px; box-shadow: 0 12px 30px rgb(0 0 0 / 0.18); padding: 6px 0; font: 12.5px/1.35 var(--fuente-texto); }
+.mnu-tit { font-weight: 600; padding: 4px 12px 6px; border-bottom: 1px solid var(--borde); }
+.mnu-sec { padding: 6px 12px; display: grid; gap: 6px; }
+.mnu-sec + .mnu-sec { border-top: 1px solid var(--borde); }
+.mnu-sec-tit { font-size: 11.5px; font-weight: 600; color: var(--tenue); }
+.mnu-fila { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-height: 28px; }
+.mnu-et { color: var(--tinta); }
+.mnu-opciones { display: inline-flex; border: 1px solid var(--borde); border-radius: 7px; overflow: hidden; flex: none; }
+.mnu-op { font: 600 11.5px var(--fuente-texto); border: 0; background: none; color: var(--tinta); padding: 4px 8px; min-height: 26px; cursor: pointer; }
+.mnu-op + .mnu-op { border-left: 1px solid var(--borde); }
+.mnu-op[aria-checked='true'] { background: var(--tinta); color: var(--lienzo); }
+.mnu-casilla { justify-content: flex-start; cursor: pointer; }
+.mnu-casilla input { accent-color: var(--tinta); width: 15px; height: 15px; }
+.mnu input[type='number'], .mnu input[type='text'] { width: 112px; font: 12px var(--fuente-valor); color: var(--tinta); background: var(--lienzo); border: 1px solid var(--borde); border-radius: 6px; padding: 3px 6px; min-height: 26px; box-sizing: border-box; }
+.mnu input[type='text'] { width: 130px; }
+.mnu-accion { text-align: left; font: 600 12.5px var(--fuente-texto); color: var(--tinta); background: none; border: 0; padding: 5px 0; min-height: 28px; cursor: pointer; }
+.mnu-accion:hover { text-decoration: underline; }
+.mnu :is(button, input):focus-visible { outline: 2px solid var(--g3); outline-offset: 2px; }
+.mnu.r2 { border-radius: 0; border-color: var(--tinta); box-shadow: 3px 3px 0 color-mix(in srgb, var(--tinta) 25%, transparent); }
+.mnu.r2 .mnu-tit { font: 600 10.5px var(--fuente-valor); letter-spacing: 0.12em; text-transform: uppercase; border-bottom: 1.5px solid var(--tinta); }
+.mnu.r2 .mnu-opciones, .mnu.r2 .mnu-op, .mnu.r2 input { border-radius: 0; }
+.mnu.r2 .mnu-op { font-family: var(--fuente-valor); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; }
+.mnu.r4 { border: 1.5px solid var(--tinta); border-radius: 16px; box-shadow: none; }
+.mnu.r4 .mnu-opciones { border: 1.5px solid var(--tinta); border-radius: 13px; }
+
+/* globo con el nombre de un botón (al apoyar el puntero o con el foco del teclado) */
+[data-globo]:is(:hover, :focus-visible)::after { content: attr(data-globo); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); z-index: 20; white-space: nowrap; pointer-events: none;
+  font: 500 11px var(--fuente-texto); letter-spacing: 0; text-transform: none; color: var(--lienzo); background: var(--tinta); padding: 3px 7px; border-radius: 6px; }
+.r2 [data-globo]:is(:hover, :focus-visible)::after { border-radius: 0; font-family: var(--fuente-valor); }
+.mnu-nota { margin: 0; font-size: 12px; color: var(--tenue); max-width: 34ch; }
+.mnu-nota.error { color: var(--mal); }
+.mnu-nota.aviso { color: var(--numero); }
+.mnu select { font: 12px var(--fuente-texto); color: var(--tinta); background: var(--lienzo); border: 1px solid var(--borde); border-radius: 6px; padding: 3px 6px; min-height: 26px; max-width: 150px; }
+.mnu.r2 select { border-radius: 0; }
+.mnu-accion { display: flex; gap: 8px; align-items: baseline; --tam-ec: 15px; }
+.mnu .mt { color: var(--tinta); }

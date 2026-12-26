@@ -34,6 +34,8 @@ export interface LevelCard {
   result: string;
   inputs: { id: string; label: string }[];
   target: Target;
+  /** A formula's card (in a zone): the cell whose formula it shows. */
+  cell?: { sheetId: string; key: string };
 }
 
 export interface LevelPill {
@@ -46,6 +48,8 @@ export interface LevelPill {
 }
 
 export interface LevelModel {
+  /** What the cards are: the sheets of a book, the zones of a sheet, the formulas of a zone. */
+  kind: 'hoja' | 'zona' | 'formula';
   cards: LevelCard[];
   pills: LevelPill[];
 }
@@ -68,7 +72,7 @@ export function bookLevel(wb: Workbook, book: BookHierarchy): LevelModel {
     target: { level: 'hoja', sheetId: s.sheetId },
   }));
   dropCycles(cards);
-  return { cards, pills: [] };
+  return { kind: 'hoja', cards, pills: [] };
 }
 
 /** A sheet: a card per zone; the sheets it reads are pills. */
@@ -99,7 +103,7 @@ export function sheetLevel(wb: Workbook, values: Record<string, Record<string, V
     target: { level: 'hoja', sheetId: r.sheetId },
   }));
   dropCycles(cards);
-  return { cards, pills };
+  return { kind: 'zona', cards, pills };
 }
 
 /** The equation of a block, written once with its index (from the cell diagram of its first cell). */
@@ -175,13 +179,14 @@ export function zoneLevel(wb: Workbook, values: Record<string, Record<string, Va
       result: u.formulas > 1 ? `${u.range} · ${u.kind === 'block' ? `fórmula copiada en ${u.formulas} celdas` : `${u.formulas} fórmulas`} · primera = ${value}` : `= ${value}`,
       inputs,
       target: at(u),
+      cell: { sheetId: u.sheetId, key: u.key },
     });
   }
   dropCycles(cards);
   // Only the data some card reads: a datum that only feeds a copied value (C4 under =C4, =C5…)
   // is already in that value's pill, and data nobody reads tell nothing about the relations.
   const used = new Set(cards.flatMap((c) => c.inputs.map((x) => x.id)));
-  return { cards, pills: [...pills.values()].filter((p) => used.has(p.id)) };
+  return { kind: 'formula', cards, pills: [...pills.values()].filter((p) => used.has(p.id)) };
 }
 
 /**

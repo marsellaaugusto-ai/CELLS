@@ -73,10 +73,16 @@ export function FrameBox(p: NodeViewProps & { size: { w: number; h: number }; st
                 }}
               />
             </label>
-            <label className="pg-mini pg-exact" title="Calcular cada vuelta con fracciones exactas en vez de decimales: nada se redondea (3+4i a la mitad 200 veces da …/2¹⁵¹ con todas sus cifras). Es más lento; lo que no puede ser fracción (IM.ABS de 1+i es √2) sale en decimal.">
-              <input type="checkbox" aria-label="Fracciones exactas" checked={!!n.exact} onChange={(e) => p.change({ exact: e.target.checked || undefined } as Partial<ProgramNode>)} />
-              <span>fracciones exactas</span>
-            </label>
+            <div className="pg-checks">
+              <label className="pg-mini pg-exact" title="Calcular cada vuelta con fracciones exactas en vez de decimales: nada se redondea (3+4i a la mitad 200 veces da …/2¹⁵¹ con todas sus cifras). Es más lento; lo que no puede ser fracción (IM.ABS de 1+i es √2) sale en decimal.">
+                <input type="checkbox" aria-label="Fracciones exactas" checked={!!n.exact} onChange={(e) => p.change({ exact: e.target.checked || undefined } as Partial<ProgramNode>)} />
+                <span>fracciones exactas</span>
+              </label>
+              <label className="pg-mini pg-exact" title="Parar cuando los estados vuelven a valer lo mismo que en una vuelta anterior: de ahí en más todo se repite. Sacalo si adentro se usa k (la vuelta), porque entonces no se repite.">
+                <input type="checkbox" aria-label="Parar si se repite" checked={n.cycle !== false} onChange={(e) => p.change({ cycle: e.target.checked ? undefined : false } as Partial<ProgramNode>)} />
+                <span>parar si se repite</span>
+              </label>
+            </div>
           </>
         ) : (
           <>

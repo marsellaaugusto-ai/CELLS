@@ -34,13 +34,13 @@ test('detalle de la cuenta, probar un valor y un rango, mover tarjetas, SVG y gl
   await expect(detail.getByRole('button', { name: 'D1' })).toBeVisible();
 
   // Try another value of A1: only the diagram changes.
-  const a1 = eq.locator('.me-dato').filter({ hasText: 'A1' });
+  const a1 = eq.locator('.dato').filter({ hasText: 'A1' });
   await a1.click({ button: 'right' });
   await page.getByRole('button', { name: /Probar otro valor de A1/ }).click();
   const form = page.getByRole('dialog', { name: /Escribir un valor para A1/ });
   await form.getByLabel('Valor').fill('10');
   await form.getByRole('button', { name: 'Probar' }).click();
-  await expect(eq.locator('.me-tarjeta[data-node] .cm-val').filter({ hasText: /^-20$/ })).toHaveCount(1);
+  await expect(eq.locator('.tj[data-n$="!C1"] .res')).toContainText(/[−-]20/);
   await expect(cell(page, 'C1')).toHaveText('-5');
 
   // Its range, kept for the cell.
@@ -54,13 +54,15 @@ test('detalle de la cuenta, probar un valor y un rango, mover tarjetas, SVG y gl
   await range.getByLabel('Mínimo').fill('0');
   await range.getByLabel('Máximo').fill('50');
   await range.getByRole('button', { name: 'Guardar rango' }).click();
-  await expect(eq.locator('.me-dato[aria-valuemax="50"]')).toHaveCount(1);
+  await expect(eq.locator('.dato[aria-valuemax="50"]')).toHaveCount(1);
 
   // Moving a card by hand: the layout stays, and «Acomodo automático» forgets it.
   await eq.getByRole('button', { name: 'Mover tarjetas' }).click();
-  const card = eq.locator('.me-tarjeta[data-node]').first();
+  // a card moves by its title
+  const card = eq.locator('.tj[data-n$="!C1"]');
   const before = (await card.boundingBox())!;
-  await page.mouse.move(before.x + 30, before.y + 10);
+  const title = (await card.locator('.tit').boundingBox())!;
+  await page.mouse.move(title.x + 20, title.y + title.height / 2);
   await page.mouse.down();
   await page.mouse.move(before.x + 30, before.y + 130, { steps: 8 });
   await page.mouse.up();

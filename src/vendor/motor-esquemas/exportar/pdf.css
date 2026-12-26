@@ -1,0 +1,15 @@
+/* Hoja de impresión (src/exportar/pdf.ts): el esquema y, debajo, el proceso de cálculo. */
+.hoja-impresion { display: none; }
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  html.imprimiendo body > :not(.hoja-impresion) { display: none !important; }
+  html.imprimiendo .hoja-impresion { display: block; }
+  .hoja-impresion { color: var(--tinta); font-family: var(--fuente-texto); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .hoja-cab h1 { font: 600 16pt var(--fuente-texto); margin: 0 0 2mm; }
+  .hoja-cab p { margin: 0 0 4mm; color: var(--tenue); font-size: 9pt; }
+  .hoja-esquema { overflow: visible !important; break-inside: avoid; margin: 0 !important; }
+  .hoja-procesos { break-before: auto; padding: 5mm; margin-top: 4mm; }
+  .hoja-procesos .pasos-tj { break-inside: avoid; }
+}
+/* vista previa en pantalla (para las capturas de la exportación) */
+.hoja-impresion.previa { display: block; width: 273mm; padding: 12mm; background: var(--lienzo); }

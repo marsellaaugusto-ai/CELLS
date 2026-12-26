@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addNode, connect, deleteNode, freeSpot, insertStep, moveNode, newNode, updateNode } from './edit';
+import { addNode, connect, deleteNode, freeSpot, insertStep, moveNode, moveNodes, newNode, updateNode } from './edit';
 import { analyze } from './structure';
 import { PROGRAM_TEMPLATES, programFrom } from './templates';
 import type { IterateNode, Program } from './types';
@@ -89,5 +89,18 @@ describe('editar programas', () => {
     expect(s2).toMatchObject({ formula: 'n' });
     expect(s2.parent).toBeUndefined();
     expect(analyze(r2.program).badWires.size).toBe(0);
+  });
+});
+
+describe('moveNodes', () => {
+  it('puts each outer node where the R4 view left it, a frame with what is inside', () => {
+    const p = PROGRAM_TEMPLATES.map((t) => programFrom(t, [])).find((x) => x.nodes.some((n) => n.kind === 'iterate'))!;
+    const frame = p.nodes.find((n) => n.kind === 'iterate')!;
+    const inner = p.nodes.find((n) => n.parent === frame.id)!;
+    const moved = moveNodes(p, { [frame.id]: { x: frame.x + 40, y: frame.y + 10 }, [inner.id]: { x: 0, y: 0 }, nope: { x: 1, y: 1 } });
+    const f2 = moved.nodes.find((n) => n.id === frame.id)!;
+    expect(f2.x - frame.x).toBe(40);
+    // inside a frame: it goes with its frame, not to the position given for it
+    expect(moved.nodes.find((n) => n.id === inner.id)!.x - inner.x).toBe(40);
   });
 });

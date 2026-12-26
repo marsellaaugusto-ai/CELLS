@@ -187,7 +187,7 @@ test('el esquema ampliado se recorre hacia los costados', async ({ page }) => {
   await rail(page, 'Ecuación');
   await cell(page, 'C17').click();
   const display = page.locator('section.display.equation');
-  await expect(display.locator('.me-nodo').first()).toBeVisible();
+  await expect(display.locator('.equation-dag .tj').first()).toBeVisible();
   const zoom = display.getByRole('group', { name: /^Zoom/ });
   for (let i = 0; i < 4; i++) await zoom.getByRole('button', { name: 'Acercar' }).click();
   // Wider than the display: it scrolls sideways to the diagram's right edge.

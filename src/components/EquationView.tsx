@@ -1,29 +1,28 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { EQ_ZOOM } from './eqZoom';
 import { notify } from './Notices';
 import { ContextMenu } from './ContextMenu';
 import { createPortal } from 'react-dom';
 import type { Workbook } from '../model/types';
 import type { Evaluation } from '../engine/evaluate';
-import { buildDag, type Dag, type DagCell, type DagRange } from '../equations/dag';
-import { parseKey, toKey } from '../model/address';
-import { DIAGRAM_COLORS, diagramDashes, type LineOptions } from '../equations/lines';
+import { buildDag, type Dag, type DagCell } from '../equations/dag';
+import { parseKey } from '../model/address';
+import type { LineOptions } from '../equations/lines';
 import { readGrowth, type Sample } from '../equations/growth';
 import { show } from '../canvas/format';
 import { texToPlain } from '../equations/names';
 import { Plot } from './Plot';
 import { setLive, exportPicture } from '../equations/exportDiagrams';
-import { mountMotor, readLook, saveLook, type MotorLook } from '../equations/motorMount';
+import { lookOf, mountMotor, type MotorMounted } from '../equations/motorMount';
+import { diagramCells } from '../equations/motor';
+import { calledProgram } from '../equations/programGroups';
 import { mountMatrix } from '../equations/matrixMount';
 import { MatrixStrip, useMatrixView } from './MatrixStrip';
 import { useTexStyle } from './NotationSwitch';
-import type { Esquema } from '../vendor/motor-esquemas';
-import { usePinchZoom } from './Zoom';
-import { useDiagramNav } from './useDiagramNav';
-import { useScaledBox } from './scaledBox';
+import type { Configuracion } from '../vendor/motor-esquemas';
+import type { Finding } from '../equations/audit';
 import { maxOf, minOf } from '../model/extremes';
 import { motorModel } from '../equations/motorModel';
-import { fromStored, readLayout, saveLayout, toStored } from '../equations/diagramLayout';
+import { readLayout, saveLayout } from '../equations/diagramLayout';
 import { readRanges, saveRange, type ParamRange } from '../equations/paramRanges';
 import { cardDetail, valueTexts } from '../equations/cardDetail';
 import { CardDetail } from './CardDetail';
@@ -53,6 +52,12 @@ interface Props {
   /** Diagram zoom (1 = 100 %), changed with the strip's buttons, Ctrl + wheel or a pinch. */
   zoom?: number;
   setZoom?(z: number): void;
+  /** The audit's findings, marked on the cards they belong to. */
+  findings?: Finding[] | null;
+  /** The settings were changed from the diagram's «Personalizar» panel: kept with the book. */
+  onLook?(c: Configuracion): void;
+  /** A number was dragged and let go: write it in its cell. */
+  onCommit?(cell: DagCell, x: number): void;
 }
 
 
@@ -83,33 +88,24 @@ export const chartKey = (cell: DagCell, what: string) => `${cell.sheetId}!${cell
 
 /**
  * The selected cell and the formulas that feed it, drawn as linked equations with motor-esquemas
- * (equations/motorMount.ts): cards, data pills that can be dragged, and the calculus functions
- * unfolded from their text.
+ * (equations/motorMount.ts): cards and data pills that can be dragged. The engine zooms (its own
+ * Ctrl + wheel, and the strip's buttons through `zoom`).
  */
-export function EquationView({ wb, evaluation, root, roots, depth, theme, lines, plot, setPlot, sparksAll, charts, setCharts, onSelect, onLayout, zoom = 1, setZoom }: Props) {
+export function EquationView({ wb, evaluation, root, roots, depth, theme, plot, setPlot, sparksAll, charts, setCharts, onSelect, onLayout, zoom = 1, setZoom, findings, onLook, onCommit }: Props) {
   const slot = useRef<HTMLDivElement>(null);
-  const zoomBox = useRef<HTMLDivElement>(null);
-  // Pinching on a touch screen zooms; Ctrl + wheel (at the pointer), dragging and double click are useDiagramNav's.
-  usePinchZoom(zoomBox, zoom, (z) => setZoom?.(z), EQ_ZOOM.min, EQ_ZOOM.max, false, undefined, false);
   const rootsKey = roots?.map((c) => `${c.sheetId}!${c.key}`).join(',') ?? '';
   const style = useTexStyle();
   const dag = useMemo(
     () => buildDag(wb, evaluation.values, roots?.length ? roots : root, { depth, maxFormulas: roots && roots.length > 1 ? 40 : 30, spills: evaluation.spills, style }),
     [wb, evaluation, root.sheetId, root.key, rootsKey, depth, style], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  // The diagram is drawn at 100 % and scaled; its box takes the scaled size, measured again
-  // whenever the diagram's box appears (with no formula chosen there is no box).
-  const scaled = useScaledBox(slot, zoom, !!dag);
-  useDiagramNav(zoomBox, zoom, setZoom, EQ_ZOOM.min, EQ_ZOOM.max, !!dag);
-  const onSelectRef = useRef(onSelect);
-  onSelectRef.current = onSelect;
-  const dashes = useMemo(() => diagramDashes(lines), [lines]);
-  const [look, setLook] = useState<MotorLook>(readLook);
-  const lookKey = `${look.piel}|${look.modo}|${look.division}`;
-  const motor = useRef<{ esquema(): Esquema | null; colors: Map<string, number> } | null>(null);
-  const dashKey = JSON.stringify(dashes);
+  // The callbacks change on every render of App: kept in a ref, so the scene isn't drawn again for that.
+  const calls = useRef({ onSelect, onLook, onCommit, setZoom });
+  calls.current = { onSelect, onLook, onCommit, setZoom };
+  const look = lookOf(wb);
+  // The zoom goes apart: it changes without drawing anew.
+  const lookKey = JSON.stringify({ ...look, zoom: undefined });
   const [slots, setSlots] = useState<{ cards: Record<string, HTMLElement>; chips: Record<string, HTMLElement> }>({ cards: {}, chips: {} });
-  const relayout = useRef<() => void>(() => {});
   const [pick, setPick] = useState<Pick | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; kind: 'card' | 'chip'; name: string } | null>(null);
   // Moving cards by hand (kept in this browser by the cell the diagram starts from), a number's
@@ -120,7 +116,10 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   const [rangeVersion, setRangeVersion] = useState(0);
   const [resetVersion, setResetVersion] = useState(0);
   const [form, setForm] = useState<{ kind: ValueFormKind; id: string; x: number; y: number } | null>(null);
-  const mounted = useRef<{ setValue(id: string, x: number): void } | null>(null);
+  // The cards whose program is open inside the diagram (by the engine's ids): the scene opens and
+  // closes them itself; they are kept for when it is drawn anew.
+  const opened = useRef<string[]>([]);
+  const mounted = useRef<(MotorMounted & { shape: string; insides: string }) | null>(null);
   const touched = useRef(false);
   const model = useMemo(() => (dag ? motorModel(dag) : null), [dag]);
   const hasLayout = useMemo(() => !!readLayout(layoutKey), [layoutKey, layoutVersion, moving]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -139,11 +138,10 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   }, [roots, matrixView]);
   const whole = !!matrixView && (wholeAsked || selectedWhole);
   const wholeSlot = useRef<HTMLDivElement>(null);
-  const wholeScaled = useScaledBox(wholeSlot, zoom, whole);
   useEffect(() => {
     if (!whole || !matrixView || !wholeSlot.current) return;
-    return mountMatrix(wholeSlot.current, wb, evaluation.values, matrices, matrixView.matrix, readLook(), style);
-  }, [whole, matrixView, matrices, wb, evaluation, style]); // eslint-disable-line react-hooks/exhaustive-deps
+    return mountMatrix(wholeSlot.current, wb, evaluation.values, matrices, matrixView.matrix, { ...look, theme }, style);
+  }, [whole, matrixView, matrices, wb, evaluation, style, lookKey, theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => onLayout?.({ crossings: dag?.crossings ?? 0 }), [dag, onLayout]);
   useEffect(() => setPick(null), [dag]);
@@ -176,7 +174,6 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
   };
   const showsCurve = (f: string) => sparksAll || chosen.has(keyOf('card', f, 'curva'));
   const showsChip = (p: string) => sparksAll || chosen.has(keyOf('chip', p, 'dato'));
-  const shownRanges = (f: string) => (dag?.ranges[f] ?? []).filter((r) => chosen.has(keyOf('card', f, `datos|${r.ref}`)));
   const toggle = (key: string) => setCharts(chosen.has(key) ? charts.filter((k) => k !== key) : [...charts, key]);
 
   // Numbers to sweep: the one the curves follow (if any curve shows) and each chip with a chart.
@@ -227,74 +224,134 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
     };
   }, [dag, neededKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The diagram: drawn anew when its formulas, its look or the way it moves change; when only
+  // the sheet's values change (a number dragged and written), they are put in the same scene.
   useEffect(() => {
-    if (!dag || !slot.current) return;
     const box = slot.current;
-    // A formula that isn't a number (DERIVADA writes a function) shows its text.
-    const text = (name: string) => {
-      const c = dag.formulaCell[name];
-      const v = c ? evaluation.values[c.sheetId]?.[c.key] : null;
-      return typeof v === 'string' ? v : null;
-    };
+    if (!dag || !box) {
+      mounted.current?.dispose();
+      mounted.current = null;
+      setLive(null);
+      return;
+    }
+    const read = diagramCells(wb, evaluation.values, dag, { style });
+    const shape = JSON.stringify([
+      // the formulas as drawn: one with its function in a cell changes with that cell's text
+      read.celdas.map((c) => c.formula),
+      Object.values(dag.formulaCell).map((c) => `${c.sheetId}!${c.key}=${wb.sheets.find((s) => s.id === c.sheetId)?.cells[c.key]?.raw ?? ''}`),
+      Object.values(dag.paramCell).map((c) => `${c.sheetId}!${c.key}`),
+      lookKey, moving, rangeVersion, resetVersion, style, theme, findings?.length ?? 0,
+    ]);
+    // An open program is drawn with the run of its cell's arguments: other values, or the program
+    // changed, draw it anew. With none open the scene is kept (it runs the program when it is opened).
+    const insides = wb.programs?.length ? JSON.stringify([read.celdas.map((c) => c.valor), wb.programs]) : '';
+    if (mounted.current?.shape === shape && (!opened.current.length || mounted.current.insides === insides)) {
+      mounted.current.insides = insides;
+      mounted.current.update(wb, dag, evaluation.values);
+      setLive({ el: mounted.current.el, dag, root, escena: mounted.current.escena });
+      return;
+    }
+    mounted.current?.dispose();
     const ranges: Record<string, ParamRange> = {};
     const typed = readRanges();
     for (const [id, c] of Object.entries(dag.paramCell)) if (typed[`${c.sheetId}!${c.key}`]) ranges[id] = typed[`${c.sheetId}!${c.key}`];
-    const stored = model ? readLayout(layoutKey) : null;
-    const m = mountMotor(box, dag, {
-      look,
-      dashes,
-      text,
+    const stored = readLayout(layoutKey);
+    const cards: Record<string, HTMLElement> = {}, chips: Record<string, HTMLElement> = {};
+    let m: MotorMounted;
+    try {
+      m = mountMotor(box, wb, evaluation.values, dag, {
+      look: { ...look, zoom },
+      theme,
+      style,
+      findings: findings ?? undefined,
       move: moving,
-      positions: stored && model ? fromStored(dag, model, stored).pos : undefined,
+      positions: stored && Object.keys(stored.pos).length ? stored.pos : undefined,
+      folded: stored?.folded,
+      opened: opened.current,
+      onOpened: (ids) => { opened.current = ids; },
       onMoved: (pos) => {
-        if (!model) return;
-        saveLayout(layoutKey, toStored(dag, model, { pos, folded: [] }));
+        saveLayout(layoutKey, { pos: Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, { x: Math.round(p.x), y: Math.round(p.y) }])), folded: m.escena.plegadas });
         setLayoutVersion((v) => v + 1);
       },
+      onFolded: (ids) => saveLayout(layoutKey, { pos: readLayout(layoutKey)?.pos ?? {}, folded: ids }),
       ranges,
-      onTapDato: (id) => {
+      onTapDato: (name) => {
         // On a tablet, touching a number opens the number keyboard to type a value.
         if (!touched.current) return;
-        const r = m.esquema()?.nodo(id)?.getBoundingClientRect();
-        if (r) setForm({ kind: 'valor', id, x: r.left, y: r.bottom + 6 });
+        const id = m.cells.ids[name];
+        const r = id ? box.querySelector(`.dato[data-n="${CSS.escape(id)}"]`)?.getBoundingClientRect() : null;
+        if (r) setForm({ kind: 'valor', id: name, x: r.left, y: r.bottom + 6 });
       },
-      cellValue: (sheetId, key) => evaluation.values[sheetId]?.[key],
-      onSelect: (c) => onSelectRef.current(c),
-      onLook: (q) => {
-        saveLook(q);
-        setLook(q);
+      onSelect: (c) => calls.current.onSelect(c),
+      onCommit: (c, x) => calls.current.onCommit?.(c, x),
+      onLook: (c) => {
+        // Ctrl + wheel inside the diagram: the strip shows its zoom; the rest is kept with the book.
+        if (Math.abs(c.zoom - zoomRef.current) > 0.001) calls.current.setZoom?.(c.zoom);
+        calls.current.onLook?.(c);
       },
-    });
-    motor.current = { esquema: m.esquema, colors: m.model.colors };
-    mounted.current = m;
+      onSpark: (name, place) => {
+        if (dag.formulaCell[name]) cards[name] = place;
+        else chips[name] = place;
+      },
+      });
+    } catch (e) {
+      // The engine couldn't lay it out: say so in its place, the rest of the panel goes on.
+      mounted.current = null;
+      setLive(null);
+      const p = document.createElement('p');
+      p.className = 'empty eq-empty';
+      p.textContent = `No se pudo dibujar este esquema: ${(e as Error).message}`;
+      box.replaceChildren(p);
+      return;
+    }
+    mounted.current = Object.assign(m, { shape, insides });
+    setLive({ el: m.el, dag, root, escena: m.escena });
     let alive = true;
     void m.ready.then(() => {
-      if (!alive) return;
-      relayout.current = m.relayout;
-      // The slots for the small charts, in the cards and in the data pills.
-      const cards: Record<string, HTMLElement> = {}, chips: Record<string, HTMLElement> = {};
-      m.el.querySelectorAll<HTMLElement>('[data-spark]').forEach((n) => (cards[n.dataset.spark!] = n));
-      m.el.querySelectorAll<HTMLElement>('[data-spark-param]').forEach((n) => (chips[n.dataset.sparkParam!] = n));
-      setSlots({ cards, chips });
-      setLive({ el: m.el, dag, root });
+      if (!alive || mounted.current !== m) return;
+      setSlots({ cards: { ...cards }, chips: { ...chips } });
     });
-    // Right click on a formula's card or a number: Cells' menu (charts, export, the card's layout).
-    // Other cards (an unfolded function) keep the engine's own menu.
-    const onContext = (e: MouseEvent) => openMenuAt(e, e.target as Element, e.clientX, e.clientY);
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dag, lookKey, moving, rangeVersion, resetVersion, style, theme, findings]);
+  // Gone from the page: the scene goes too.
+  useEffect(
+    () => () => {
+      mounted.current?.dispose();
+      mounted.current = null;
+      setLive(null);
+    },
+    [],
+  );
+  // The strip's zoom buttons: the engine zooms the scene (and draws its wires at that size).
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  useEffect(() => {
+    const m = mounted.current;
+    if (m && Math.abs(m.escena.config().zoom - zoom) > 0.001) m.escena.ponerZoom(zoom);
+  }, [zoom, slots]);
+
+  // Right click on a formula's card or a number: Cells' menu (charts, export, values). On a tablet
+  // (iPad Safari has no right click), holding a finger still on a card or a pill opens it too.
+  useEffect(() => {
+    const box = slot.current;
+    if (!box || !dag) return;
+    const nameOf = (id: string | undefined) => (id ? mounted.current?.cells.names[id] : undefined);
     /** Cells' menu for the card or pill under the target; false when it is neither. */
     const openMenuAt = (e: Event, target: Element, x: number, y: number) => {
-      const num = target.closest?.('.me-dato') as HTMLElement | null;
-      const card = target.closest?.('.me-tarjeta[data-node]') as HTMLElement | null;
-      const name = card?.dataset.node;
-      const pick = num && dag.paramCell[num.dataset.id!] ? { kind: 'chip' as const, name: num.dataset.id! } : name && dag.formulaCell[name] ? { kind: 'card' as const, name } : null;
+      const num = nameOf((target.closest?.('.dato') as HTMLElement | null)?.dataset.n);
+      const card = nameOf((target.closest?.('.tj') as HTMLElement | null)?.dataset.n);
+      const pick = num && dag.paramCell[num] && !dag.formulaCell[num] ? { kind: 'chip' as const, name: num } : card && dag.formulaCell[card] ? { kind: 'card' as const, name: card } : null;
       if (!pick) return false;
       e.preventDefault();
       e.stopPropagation();
       setMenu({ x, y, ...pick });
       return true;
     };
+    const onContext = (e: MouseEvent) => openMenuAt(e, e.target as Element, e.clientX, e.clientY);
     box.addEventListener('contextmenu', onContext, true);
-    // On a tablet (iPad Safari has no right click): holding a finger still on a card or a pill opens the same menu.
     let hold: { timer: number; x: number; y: number; id: number } | null = null;
     const cancelHold = () => {
       if (hold) clearTimeout(hold.timer);
@@ -318,36 +375,22 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
     box.addEventListener('pointerup', cancelHold, true);
     box.addEventListener('pointercancel', cancelHold, true);
     return () => {
-      alive = false;
-      motor.current = null;
-      mounted.current = null;
-      setLive(null);
-      setSlots({ cards: {}, chips: {} });
       box.removeEventListener('contextmenu', onContext, true);
       cancelHold();
       box.removeEventListener('pointerdown', onDown, true);
       box.removeEventListener('pointermove', onMove, true);
       box.removeEventListener('pointerup', cancelHold, true);
       box.removeEventListener('pointercancel', cancelHold, true);
-      m.dispose();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dag, dashKey, lookKey, moving, rangeVersion, resetVersion]);
-
-  // A chart that appears or goes changes a formula's size: lay the arrows out again.
-  const shownKey = [sparksAll, ...charts].join('|');
-  useEffect(() => {
-    const t = setTimeout(() => relayout.current(), 0);
-    return () => clearTimeout(t);
-  }, [shownKey, slots]);
+  }, [dag]);
 
   const strip = matrixView ? <MatrixStrip evaluation={evaluation} view={matrixView} whole={whole} setWhole={(v) => setWholeAsked(v)} /> : null;
   if (whole)
     return (
       <>
         {strip}
-        <div className="dag-zoom matrix-whole" style={wholeScaled.outer}>
-          <div ref={wholeSlot} className="equation-dag" style={wholeScaled.inner} />
+        <div className="dag-zoom matrix-whole">
+          <div ref={wholeSlot} className="equation-dag" />
         </div>
       </>
     );
@@ -365,10 +408,11 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
       </>
     );
   const nameOfParam = (p: string) => (params[p] ? texToPlain(params[p].symbol) : '');
-  // The color the engine gave the formula (its cables and symbol), for its small chart.
+  // The color the engine gave the formula (its wires and symbol), for its small chart.
   const colorOf = (f: Formula) => {
-    const c = DIAGRAM_COLORS[motor.current?.colors.get(f.name) ?? -1];
-    return c ? (theme === 'light' ? c.light : c.dark) : 'currentColor';
+    const id = mounted.current?.cells.ids[f.name];
+    const c = id ? mounted.current?.escena.raiz.querySelector<HTMLElement>(`.tj[data-n="${CSS.escape(id)}"]`) : null;
+    return (c && getComputedStyle(c).getPropertyValue('--c').trim()) || 'currentColor';
   };
   const open = (next: Pick) => {
     setPick(next);
@@ -411,32 +455,22 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
         )}
         {moving && <span className="hint">Arrastrá las tarjetas y los datos. Mientras tanto los datos no cambian de valor.</span>}
       </div>
-      <div ref={zoomBox} className="dag-zoom" style={scaled.outer}>
-        <div ref={slot} className="equation-dag" style={scaled.inner} />
+      <div className="dag-zoom">
+        <div ref={slot} className="equation-dag" />
       </div>
       {formulas.map((f) => {
         const el = slots.cards[f.name];
         if (!el) return null;
         const sw = sweeps[param];
-        const rs = shownRanges(f.name);
-        if (!showsCurve(f.name) && !rs.length) return null;
+        if (!showsCurve(f.name)) return null;
         return createPortal(
-          <>
-            {showsCurve(f.name) && (
-              <Spark
-                size="card"
-                samples={sw ? sw.xs.map((x, j) => ({ x, y: sw.outs[f.name][j] })) : null}
-                current={values[param]}
-                color={colorOf(f)}
-                caption={(g) => (g.kind === 'constant' ? `no depende de ${nameOfParam(param)}` : `${g.short} · ${nameOfParam(param)}`)}
-                title={(g) => `${texToPlain(f.symbol)} según ${nameOfParam(param)}: ${g.text} Clic para ampliar.`}
-                onClick={() => open({ param, out: f.name, from: '', to: '' })}
-              />
-            )}
-            {rs.map((r) => (
-              <RangeBars key={r.ref} range={r} wb={wb} evaluation={evaluation} color={colorOf(f)} onClick={() => onSelect({ sheetId: r.sheetId, key: r.keys[0] })} />
-            ))}
-          </>,
+          <Spark
+            samples={sw ? sw.xs.map((x, j) => ({ x, y: sw.outs[f.name][j] })) : null}
+            current={values[param]}
+            color={colorOf(f)}
+            title={(g) => `${texToPlain(f.symbol)} según ${nameOfParam(param)}: ${g.text} Clic para ampliar.`}
+            onClick={() => open({ param, out: f.name, from: '', to: '' })}
+          />,
           el,
           f.name,
         );
@@ -449,7 +483,6 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
         const sw = sweeps[p];
         return createPortal(
           <Spark
-            size="chip"
             samples={sw ? sw.xs.map((x, j) => ({ x, y: sw.outs[rootName][j] })) : null}
             current={values[p]}
             color="currentColor"
@@ -467,6 +500,9 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
             if (!f) return null;
             const sym = texToPlain(f.symbol);
             const curveKey = keyOf('card', f.name, 'curva');
+            const cells = mounted.current?.cells;
+            const id = cells?.ids[f.name] ?? '';
+            const program = calledProgram(wb, cells?.celdas.find((c) => `${c.hoja}!${c.clave}` === id)?.formula);
             return (
               <>
                 <div className="ctx-title">{sym} · {cellText(dag.formulaCell[f.name])}</div>
@@ -475,39 +511,18 @@ export function EquationView({ wb, evaluation, root, roots, depth, theme, lines,
                     Gráfico al lado: {sym} según {nameOfParam(param)}
                   </MenuCheck>
                 )}
-                {(dag.ranges[f.name] ?? []).map((r) => {
-                  const key = keyOf('card', f.name, `datos|${r.ref}`);
-                  return (
-                    <MenuCheck key={r.ref} on={chosen.has(key)} onClick={() => toggle(key)}>
-                      Gráfico de los datos de {r.ref} ({r.keys.length} celdas)
-                    </MenuCheck>
-                  );
-                })}
                 {Object.keys(params).length > 0 && (
                   <button type="button" onClick={() => open({ param, out: f.name, from: '', to: '' })}>Ampliar en el gráfico grande</button>
+                )}
+                {program && (
+                  <button type="button" onClick={() => mounted.current?.escena.abrir(id)}>
+                    {mounted.current?.escena.abiertos.includes(id) ? `Cerrar ${program}` : `Ver ${program} por dentro`}
+                  </button>
                 )}
                 <button type="button" onClick={() => dag.formulaCell[f.name] && onSelect(dag.formulaCell[f.name])}>Ir a la celda {cellText(dag.formulaCell[f.name])}</button>
                 <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'pdf').catch((e) => notify((e as Error).message))}>Exportar esta ecuación como PDF</button>
                 <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, f.name, 'png').catch((e) => notify((e as Error).message))}>Exportar esta ecuación como PNG</button>
                 <button type="button" onClick={() => void exportPicture(wb, evaluation, theme, undefined, 'pdf').catch((e) => notify((e as Error).message))}>Exportar el esquema completo como PDF</button>
-                {(() => {
-                  // The card's own layout, as the engine's menu offers it.
-                  const esq = motor.current?.esquema();
-                  const card = esq?.nodo(f.name);
-                  if (!esq || !card) return null;
-                  const vertical = card.dataset.modo === 'v';
-                  const inLine = card.classList.contains('me-div-linea');
-                  return (
-                    <>
-                      <button type="button" onClick={() => { esq.ajustarTarjeta(f.name, { modo: vertical ? 'h' : 'v' }); setMenu(null); }}>
-                        {vertical ? 'Pasar esta tarjeta a horizontal' : 'Pasar esta tarjeta a vertical'}
-                      </button>
-                      <button type="button" onClick={() => { esq.ajustarTarjeta(f.name, { division: inLine ? 'barra' : 'linea' }); setMenu(null); }}>
-                        {inLine ? 'División en barra' : 'División en línea (a / b)'}
-                      </button>
-                    </>
-                  );
-                })()}
               </>
             );
           })() : (() => {
@@ -571,81 +586,14 @@ function MenuCheck({ on, disabled, onClick, children }: { on: boolean; disabled?
   );
 }
 
-/** The numbers of a range a formula reads, as small bars, named by the text to their left. */
-function RangeBars({ range, wb, evaluation, color, onClick }: { range: DagRange; wb: Workbook; evaluation: Evaluation; color: string; onClick(): void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const clickRef = useRef(onClick);
-  clickRef.current = onClick;
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const stop = (e: Event) => e.stopPropagation();
-    const click = (e: Event) => {
-      e.stopPropagation();
-      clickRef.current();
-    };
-    el.addEventListener('pointerdown', stop);
-    el.addEventListener('mousedown', stop);
-    el.addEventListener('click', click);
-    return () => {
-      el.removeEventListener('pointerdown', stop);
-      el.removeEventListener('mousedown', stop);
-      el.removeEventListener('click', click);
-    };
-  }, []);
-  const vals = evaluation.values[range.sheetId] ?? {};
-  const sheet = wb.sheets.find((s) => s.id === range.sheetId);
-  const points = range.keys.flatMap((key) => {
-    const v = vals[key];
-    if (typeof v !== 'number') return [];
-    const { r, c } = parseKey(key);
-    let name = key;
-    for (let cc = c - 1; cc >= 0 && sheet; cc--) {
-      const t = vals[toKey(r, cc)];
-      if (typeof t === 'string' && t.trim()) {
-        name = t;
-        break;
-      }
-    }
-    return [{ key, name, v }];
-  });
-  const shown = points.slice(0, 40);
-  const W = 150, H = 40;
-  const lo = minOf(shown.map((p) => p.v), 0), hi = maxOf(shown.map((p) => p.v), 0);
-  const span = hi - lo || 1, zero = H - ((0 - lo) / span) * H;
-  const bw = shown.length ? W / shown.length : W;
-  const sum = points.reduce((a, p) => a + p.v, 0);
-  const fmt = (v: number) => v.toLocaleString('es-AR', { maximumSignificantDigits: 4 });
-  const title = points.length
-    ? `${range.ref}: ${points.length} números · mín ${fmt(minOf(points.map((p) => p.v)))} · máx ${fmt(maxOf(points.map((p) => p.v)))} · suma ${fmt(sum)}\n` +
-      shown.map((p) => `${p.name}: ${fmt(p.v)}`).join('\n')
-    : `${range.ref}: sin números`;
-  return (
-    <div ref={ref} role="button" tabIndex={-1} title={title} style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
-      <svg width={W} height={H} aria-hidden="true" style={{ display: 'block' }}>
-        <line x1={0} x2={W} y1={zero} y2={zero} stroke="currentColor" strokeOpacity={0.25} />
-        {shown.map((p, i) => {
-          const y = H - ((p.v - lo) / span) * H;
-          return <rect key={p.key} x={i * bw + Math.min(1, bw * 0.15)} width={Math.max(1, bw - Math.min(2, bw * 0.3))} y={Math.min(y, zero)} height={Math.max(1, Math.abs(zero - y))} rx={Math.min(2, bw / 4)} fill={color} />;
-        })}
-      </svg>
-      <span style={{ fontSize: 10, lineHeight: '12px', whiteSpace: 'nowrap', color: 'color-mix(in srgb, currentColor, transparent 35%)', fontFamily: 'var(--mono, monospace)' }}>
-        {range.ref} · {points.length} dato{points.length === 1 ? '' : 's'}
-      </span>
-    </div>
-  );
-}
-
 /**
  * A small chart in a slot of a card or a data pill: the curve, a dot at today's value, and (on
  * cards) a short reading of its shape.
  */
-function Spark({ size, samples, current, color, caption, title, onClick }: {
-  size: 'card' | 'chip';
+function Spark({ samples, current, color, title, onClick }: {
   samples: Sample[] | null;
   current: number;
   color: string;
-  caption?: (g: ReturnType<typeof readGrowth>) => string;
   title: (g: ReturnType<typeof readGrowth>) => string;
   onClick(): void;
 }) {
@@ -670,7 +618,8 @@ function Spark({ size, samples, current, color, caption, title, onClick }: {
       el.removeEventListener('click', click);
     };
   }, []);
-  const W = size === 'card' ? 92 : 48, H = size === 'card' ? 30 : 16, pad = 3;
+  // The engine's place beside a value: 44 × 16 px.
+  const W = 44, H = 16, pad = 2;
   const growth = samples ? readGrowth(samples) : null;
   const pts = samples?.filter((s): s is { x: number; y: number } => s.y !== null) ?? [];
   let path = '', dot: { x: number; y: number } | null = null;
@@ -704,14 +653,9 @@ function Spark({ size, samples, current, color, caption, title, onClick }: {
     >
       <svg width={W} height={H} aria-hidden="true" style={{ display: 'block', overflow: 'visible' }}>
         {!samples && <line x1={pad} x2={W - pad} y1={H / 2} y2={H / 2} stroke="currentColor" strokeOpacity={0.2} strokeDasharray="2 3" />}
-        {path && <path d={path} fill="none" stroke={color} strokeWidth={size === 'card' ? 1.6 : 1.3} strokeLinejoin="round" strokeLinecap="round" />}
-        {dot && <circle cx={dot.x} cy={dot.y} r={size === 'card' ? 2.8 : 2.2} fill={color} stroke="var(--well, #fff)" strokeWidth={1} />}
+        {path && <path d={path} fill="none" stroke={color} strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" />}
+        {dot && <circle cx={dot.x} cy={dot.y} r={2.2} fill={color} stroke="var(--well, #fff)" strokeWidth={1} />}
       </svg>
-      {size === 'card' && caption && (
-        <span style={{ fontSize: 10, lineHeight: '12px', whiteSpace: 'nowrap', color: 'color-mix(in srgb, currentColor, transparent 35%)', fontFamily: 'var(--mono, monospace)' }}>
-          {growth ? caption(growth) : '…'}
-        </span>
-      )}
     </div>
   );
 }

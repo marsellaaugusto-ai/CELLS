@@ -45,6 +45,10 @@ describe('detalle de la cuenta', () => {
     expect(withNumbers('\\use{a}+1', () => '#DIV/0!')).toBe('\\text{#DIV/0!}+1');
   });
 
+  it('a function, which has no number, keeps its symbol', () => {
+    expect(withNumbers("\\use{f}'(\\use{a})", (id) => (id === 'a' ? '2' : '—'))).toBe("\\use{f}'({2})");
+  });
+
   it('the glossary lists numbers, then results', () => {
     const rows = glossaryRows(wb, model, shown, sheet);
     expect(rows.map((r) => [r.kind, r.cell])).toEqual([['dato', 'A1'], ['dato', 'A2'], ['resultado', 'B1']]);

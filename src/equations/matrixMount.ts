@@ -2,15 +2,13 @@
 // values as a grid, and the matrices (and loose cells) it is made from as pills with their grids
 // and sizes. The «whole matrix» view of the cell diagram.
 
-import '../vendor/motor-esquemas/esquema.css';
-import { crearEsquema, type DefDato, type DefTarjeta } from '../vendor/motor-esquemas';
-import { loadKatex, texToHtml } from '../notation/katex';
+import { crearEscena, simboloCells, txt, type Configuracion, type Dato, type DatosTarjeta, type Matriz } from '../vendor/motor-esquemas';
+import '../vendor/motor-esquemas/estilos';
 import type { Value, Workbook } from '../model/types';
 import { toKey } from '../model/address';
-import { cellEquation } from './levels';
 import { elementSources, matrixValues, type Matrix } from './matrixModel';
-import { dims, gridHtml } from './matrixGrid';
-import type { MotorLook } from './motorMount';
+import { dims } from './matrixGrid';
+import { formulaNode, plainSymbol } from './levelMount';
 import type { TexStyle } from '../notation/tex';
 
 const KIND: Record<Matrix['kind'], string> = {
@@ -35,61 +33,40 @@ export function matrixInputs(wb: Workbook, ms: Matrix[], m: Matrix): { matrices:
   return { matrices: [...found], loose: [...loose].slice(0, 12) };
 }
 
-export function mountMatrix(slot: HTMLElement, wb: Workbook, values: Record<string, Record<string, Value>>, ms: Matrix[], m: Matrix, look: MotorLook, style: TexStyle = 'libro'): () => void {
-  const box = document.createElement('div');
-  box.className = 'cm-diagram';
-  slot.replaceChildren(box);
-  let gone = false;
-  void (async () => {
-    const katex = await loadKatex();
-    if (gone) return;
-    const tex = (t: string) => texToHtml(katex, t, false);
-    const { matrices, loose } = matrixInputs(wb, ms, m);
-    const first = m.anchor ?? `${m.range.split(':')[0]}`;
-    const eq = cellEquation(wb, values, m.sheetId, first, style);
-    const vals = values[m.sheetId] ?? {};
-    const datos: DefDato[] = [
-      ...matrices.map((x) => {
-        const el = document.createElement('span');
-        el.className = 'cm-dato cm-matrix-pill';
-        el.innerHTML = `<span class="cm-matrix-name">${tex(x.symbol)}<small>${dims(x.rows, x.cols)}</small></span>${gridHtml(matrixValues(values, x), { maxNumbers: 6 })}`;
-        return { id: x.id, el, ayuda: `${x.label} · ${x.range}` };
-      }),
-      ...loose.map((k) => {
-        const el = document.createElement('span');
-        el.className = 'cm-dato';
-        const v = vals[k];
-        el.innerHTML = `<b>${k}</b><span class="cm-eq">=</span><b class="cm-val">${typeof v === 'number' ? v.toLocaleString('es-AR', { maximumFractionDigits: 4 }) : String(v ?? '')}</b>`;
-        return { id: `cell:${k}`, el };
-      }),
-    ];
-    const ec = document.createElement('span');
-    ec.className = 'cm-ec';
-    if (m.kind === 'formula') ec.innerHTML = tex(eq ? `\\displaystyle ${m.symbol} = ${eq.tex}` : m.symbol);
-    else {
-      // Assembled or a field: no one formula for the whole matrix. Say what it is made from,
-      // and give one entry's equation as an example.
-      const from = matrices.map((x) => x.symbol).join(',\\ ');
-      const head = from ? `${m.symbol} \\leftarrow ${from}` : m.symbol;
-      ec.innerHTML = `<div>${tex(`\\displaystyle ${head}`)}</div>${eq ? `<div class="cm-example">por ejemplo ${tex(`${eq.symbol} = ${eq.tex}`)}</div>` : ''}`;
-    }
-    const res = document.createElement('span');
-    res.className = 'cm-res';
-    res.innerHTML = gridHtml(matrixValues(values, m), { maxNumbers: 8 });
-    const card: DefTarjeta = {
-      id: m.id,
-      titulo: `${m.label || m.range} · ${dims(m.rows, m.cols)} · ${KIND[m.kind]}`,
-      codigo: m.range,
-      entradas: [...matrices.map((x) => ({ id: x.id, html: `${tex(x.symbol)} <small>${dims(x.rows, x.cols)}</small>` })), ...loose.map((k) => ({ id: `cell:${k}`, html: k }))],
-      ecuacion: ec,
-      resultado: res,
-      salida: tex(m.symbol),
-    };
-    const esq = crearEsquema(datos, [card], { piel: look.piel, modo: look.modo, division: look.division, clase: 'cm-esquema' });
-    box.append(esq.el);
-  })();
-  return () => {
-    gone = true;
-    box.remove();
+/** A matrix's numbers as the engine takes them (an empty or text entry: 0, said in its help). */
+const grid = (values: Record<string, Record<string, Value>>, m: Matrix): Matriz => matrixValues(values, m).map((r) => r.map((x) => x ?? 0));
+
+export function mountMatrix(
+  slot: HTMLElement,
+  wb: Workbook,
+  values: Record<string, Record<string, Value>>,
+  ms: Matrix[],
+  m: Matrix,
+  look: Partial<Configuracion> & { theme?: 'light' | 'dark' },
+  _style: TexStyle = 'libro', // eslint-disable-line @typescript-eslint/no-unused-vars
+): () => void {
+  const { matrices, loose } = matrixInputs(wb, ms, m);
+  const vals = values[m.sheetId] ?? {};
+  const datos: Dato[] = [
+    ...matrices.map((x) => ({ id: x.id, simbolo: simboloCells(plainSymbol(x.symbol)), valor: grid(values, x), ayuda: `${x.label} · ${x.range} · ${dims(x.rows, x.cols)}` })),
+    ...loose.map((k) => {
+      const v = vals[k];
+      return { id: `cell:${k}`, simbolo: txt(k), valor: typeof v === 'number' ? v : String(v ?? '') };
+    }),
+  ];
+  const symbol = simboloCells(plainSymbol(m.symbol));
+  const card: DatosTarjeta = {
+    id: m.id,
+    titulo: `${m.label || m.range} · ${dims(m.rows, m.cols)} · ${KIND[m.kind]}`,
+    codigo: m.range,
+    color: 'c0',
+    entradas: [...matrices.map((x) => ({ de: x.id, simbolo: simboloCells(plainSymbol(x.symbol)) })), ...loose.map((k) => ({ de: `cell:${k}`, simbolo: txt(k) }))],
+    // One formula: the engine writes its symbol and the matrices it reads; assembled or a field: what it is made from.
+    ecuacion: (m.kind === 'formula' && m.anchor ? formulaNode(wb, values, m.sheetId, m.anchor) : null) ?? txt(m.kind === 'formula' ? (m.anchor ? `${m.anchor} · fórmula matricial` : m.range) : `armada con ${[...matrices.map((x) => plainSymbol(x.symbol)), ...loose].join(', ') || 'números'}`),
+    resultado: { simbolo: symbol, valor: grid(values, m) },
   };
+  const { theme, ...cfg } = look;
+  const escena = crearEscena({ datos, tarjetas: [card] }, { ...cfg, pieles: ['r2', 'r3'], tema: theme === 'dark' ? 'oscuro' : 'claro', desplazar: false, recalcular: false });
+  slot.replaceChildren(escena.raiz);
+  return () => escena.raiz.remove();
 }

@@ -15,11 +15,11 @@ test('una entrada de K sale de una entrada de k₁ y otra de k₂, y se ve toda 
   await expect(strip.locator('td.cm-g-a')).toHaveCount(1); // G15 in k₁
   await expect(strip.locator('td.cm-g-b')).toHaveCount(1); // J13 in k₂
   // The equation reads with the matrices' names.
-  await expect(page.getByRole('region', { name: 'Ecuación' }).locator('.me-tarjeta', { hasText: 'G22' }).locator('.katex').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Ecuación' }).locator('.tj[data-n$="!G22"]')).toBeVisible();
 
-  // The whole matrix: one card fed by k₁ and k₂, with their grids.
+  // The whole matrix: one card fed by k₁ and k₂, with their numbers.
   await strip.getByRole('button', { name: 'Ver toda la matriz' }).click();
-  await expect(page.locator('.cm-matrix-pill')).toHaveCount(2);
+  await expect(page.locator('.matrix-whole .dato[data-tipo="matriz"]')).toHaveCount(2);
   await expect(strip.getByRole('button', { name: 'Ver la entrada' })).toHaveAttribute('aria-pressed', 'true');
   expect(problems).toEqual([]);
 });
@@ -30,7 +30,7 @@ test('elegir el rango entero de la matriz muestra toda la matriz', async ({ page
   await rail(page, 'Ecuación');
   await cell(page, 'E20').click();
   await cell(page, 'J25').click({ modifiers: ['Shift'] });
-  await expect(page.locator('.cm-matrix-pill')).toHaveCount(2);
+  await expect(page.locator('.matrix-whole .dato[data-tipo="matriz"]')).toHaveCount(2);
 });
 
 test('una celda de la placa: el estencil con sus cuatro vecinas', async ({ page }) => {

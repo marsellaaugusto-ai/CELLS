@@ -43,11 +43,11 @@ import { CommandPalette } from './components/CommandPalette';
 import { Welcome, type WelcomeChoice } from './components/Welcome';
 import { buildCommands } from './components/appCommands';
 import { DEFAULT_LINES, type LineOptions } from './equations/lines';
-import { diagramCanvas, exportGlossary, exportPicture, exportSvg, fitZoom } from './equations/exportDiagrams';
+import { diagramCanvas, exportGlossary, exportPicture, exportSvg, fitView } from './equations/exportDiagrams';
 import { SheetImages } from './components/images/SheetImages';
 import { PlaceImage, ToSheetButton } from './components/images/placeContext';
 import { useImagePlacer } from './components/images/useImagePlacer';
-import { ZoomControl, clampZoom } from './components/Zoom';
+import { ZoomControl } from './components/Zoom';
 import { EQ_ZOOM } from './components/eqZoom';
 import { NotationSwitch } from './components/NotationSwitch';
 import { LevelBar } from './components/LevelBar';
@@ -444,6 +444,13 @@ export default function App() {
     writePref('cells:eqPlot', v);
   };
   // Small charts in the diagram: in every formula and number, or only the ones chosen with a right click.
+  // The diagram's look (motor-esquemas' «Personalizar»: skin R2 or R3, notation…), kept with the book.
+  // The zoom is the strip's own and stays in this browser.
+  const eqPiel = wb.esquema?.piel === 'r2' ? 'r2' : 'r3';
+  const setEqLook = (c: object) => {
+    const { zoom: _z, ...look } = c as Record<string, unknown>; // eslint-disable-line @typescript-eslint/no-unused-vars
+    if (JSON.stringify(look) !== JSON.stringify(wb.esquema ?? {})) edit({ type: 'esquema', value: look });
+  };
   const [eqSparksAll, setEqSparksAllState] = useState(() => readPref('cells:eqSparksAll', false));
   const setEqSparksAll = (v: boolean) => {
     setEqSparksAllState(v);
@@ -1333,10 +1340,25 @@ export default function App() {
               min={EQ_ZOOM.min}
               max={EQ_ZOOM.max}
               onFit={() => {
-                const z = fitZoom();
-                if (z) setEqZoom(clampZoom(z, EQ_ZOOM.min, EQ_ZOOM.max));
+                fitView();
               }}
             />
+            {eqLevel === 'celda' && (
+              <span className="eq-piel" role="group" aria-label="Piel del esquema">
+                {(['r2', 'r3'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className="pill"
+                    aria-pressed={eqPiel === p}
+                    title={p === 'r2' ? 'R2 «Plano técnico»: tarjetas de líneas finas y cables rectos.' : 'R3 «Circuito»: tarjetas con bandas de color y cables curvos.'}
+                    onClick={() => setEqLook({ ...wb.esquema, piel: p })}
+                  >
+                    {p.toUpperCase()}
+                  </button>
+                ))}
+              </span>
+            )}
             <StripMore narrow={eqNarrow} label="del esquema">
             <button
               type="button"
@@ -1423,6 +1445,7 @@ export default function App() {
               sheetId={sheet.id}
               zoneId={eqZone}
               zoom={eqZoom}
+              theme={theme}
               onOpen={(t) => {
                 // Touching a card opens the level below: a sheet, a zone, or a block's first cell.
                 if (t.level === 'hoja') setSheetId(t.sheetId);
@@ -1452,6 +1475,12 @@ export default function App() {
             onSelect={(cell) => goTo(cell.sheetId, cell.key)}
             zoom={eqZoom}
             setZoom={setEqZoom}
+            findings={findings}
+            onLook={setEqLook}
+            onCommit={(cell, x) => {
+              const prev = book.snapshot.sheets.find((s) => s.id === cell.sheetId)?.cells[cell.key]?.raw ?? '';
+              edit({ type: 'setCell', sheetId: cell.sheetId, key: cell.key, raw: withSliderValue(prev, x) });
+            }}
           />
           )}
         </Suspense>
@@ -2142,6 +2171,8 @@ export default function App() {
           onChoose={(choice: WelcomeChoice) => {
             writePref('cells:welcomed', true);
             setWelcome(false);
+            // The sample book stays in the list of books.
+            if (choice === 'empty') void panelProps.newBook();
             if (choice === 'example' || choice === 'file') {
               setMode(choice === 'example' ? 'guia' : 'archivo');
               setPanelOpen(true);

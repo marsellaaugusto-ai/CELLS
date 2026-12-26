@@ -144,3 +144,122 @@ En `src/polish.css`, Cells cambia la letra de algunas clases del motor:
 - `.cm-esquema .katex`, `.me-in .katex` y `.me-out .katex`: el tamaño de KaTeX dentro de las tarjetas.
 
 Son ajustes de la piel de Cells. Si el motor tuviera una variable para la letra de los números (`--me-mono`), Cells la pondría sin tocar clases `.me-*`.
+
+## Para el motor nuevo (main, `feb66ad`), copiado en Cells en la v4.37
+
+> **Hecho.** El motor agregó todo lo de esta lista (main `d515caf`), y Cells ya lo usa: ver la sección siguiente.
+
+Cells copió el `src/` del main del motor (sin las pruebas) a `src/vendor/motor-esquemas` y lo usa,
+con el adaptador `escenaDesdeCells` y el parche de `docs/cells-parche`, para el «Esquema nuevo».
+Se prende desde «⋯» en la barra del esquema. Las pieles son R2 y R3; la R4 queda para los nodos de
+Programas: «Ver en R4» dibuja el programa con el motor (`src/programs/motorScene.ts` lo traduce a una escena) y la edición sigue en el lienzo de Cells. El esquema de siempre (la copia vieja en
+`src/vendor/motor-esquemas`) sigue siendo el que se ve por defecto y el que dibuja Zona, Hoja y Libro.
+
+El pedido completo para el repositorio del motor, listo para pegar, está en [prompt-motor-esquemas.md](prompt-motor-esquemas.md). Lo que haría falta para que el esquema nuevo reemplace al viejo:
+
+1. **Elegir qué pieles ofrece el panel «Personalizar».** Por ejemplo, `pieles: ['r2', 'r3']` en `OpcionesEscena`. Hoy el panel también ofrece R4: si se la elige, se ve hasta que Cells vuelve a dibujar el esquema con la piel de su barra.
+2. **Acercar y alejar.** Cells tiene botones de zoom y Ctrl + rueda. Al motor le falta un `escala` (o `configurar({ escala })`) que agrande el esquema y vuelva a medir los cables. La app usa CSS `zoom`, así que el motor también tendría que medir bien dentro de un `zoom`.
+3. **Un solo lugar que se desplace.** `.esc` tiene `overflow: auto` propio. Dentro del panel de Cells, que ya se desplaza, quedan dos barras. Haría falta una opción para que el esquema tome su tamaño natural y deje el desplazamiento a quien lo contiene.
+4. **Lugares para gráficos chicos.** El esquema viejo deja en cada dato y en cada resultado un lugar (`cm-spark`) para que Cells dibuje cómo cambia el resultado. El motor nuevo tiene `grafico` por tarjeta, pero no un lugar chico junto al valor.
+5. **Rangos grandes con sus valores.** `escenaDesdeCells` escribe un rango grande como un símbolo con índice. El esquema viejo lo muestra como una píldora de vector o de matriz, con barras o con un mapa de calor (`pildoraVector`, `pildoraMatriz`). Con `valor` como lista ya se podría: falta que el adaptador lea los valores del rango (por ejemplo, un `valoresRango(hoja, desde, hasta)` en `EsquemaCells`).
+6. **Mover tarjetas y guardar dónde quedaron** (`mover`, `posiciones`, `alMover` del motor viejo).
+7. **Avisar cuando terminó de dibujar** (una promesa `listo`). Cells la necesita para exportar el esquema como imagen y para sus pruebas.
+8. **Niveles Zona, Hoja y Libro.** Hoy los dibuja Cells con la copia vieja (`levelMount.ts`, tarjetas `objetos.ts`). Haría falta algo como `crearTarjeta` para un bloque (un título, un resumen y las entradas y salidas), en las pieles nuevas.
+
+## Cells en el motor nuevo (main `d515caf`), v4.38
+
+Cells dejó la copia vieja del motor. `src/vendor/motor-esquemas` es ahora el `src/` del main
+`d515caf` (sin las pruebas), sin tocar. Capturas en [capturas/motor-nuevo](capturas/motor-nuevo).
+
+### Qué usa Cells
+
+- **Esquema de una fórmula (R2 y R3):**
+  - `escenaDesdeCells` con las celdas del DAG de Cells: `src/equations/motor.ts`. Usa `separador: ';'`, `valoresRango`, `nombres` solo con «Como en la planilla», `hallazgos` y `verifica`.
+  - `crearEscena` con `pieles: ['r2', 'r3']`, `desplazar: false`, `recalcular: false`, `chispa`, `mover`/`alMover`, `plegadas`/`alPlegar`, `alIrACelda` y `alCambiarConfig`.
+  - Lo elegido en «Personalizar» se guarda en el libro (`Workbook.esquema`, edición `esquema`). El zoom queda en el navegador.
+- **Zoom:** los botones de Cells llaman a `ponerZoom` y «Ajustar» llama a `ajustarVista`. Ctrl + rueda lo hace el motor, y Cells sigue su zoom con `alCambiarConfig`. Se sacó el arreglo que anulaba el `zoom` de la app: el motor ya mide bien adentro.
+- **Datos que se arrastran:**
+  - Tienen `ajuste` (el rango del dato o el que escribió la persona).
+  - Mientras se arrastra, Cells recalcula con su DAG y llama a `ponerValores` y `ponerEstado`.
+  - Con `fin`, escribe el número en la celda con una edición del libro.
+- **Exportar:** espera `escena.listo`. Para una sola tarjeta oculta `.esc-cables` y `.esc-puertos`.
+- **Niveles Zona, Hoja y Libro:** tarjetas con `bloque` (`src/equations/levelMount.ts`). Las fórmulas de una zona son tarjetas comunes con su árbol (`nodoDesdeCells`).
+- **Matriz entera:** una tarjeta con la matriz como valor y sus matrices de entrada como datos (`matrixMount.ts`).
+- **Programas, «Ver en R4»:** `src/programs/motorScene.ts`, sin disfraces:
+  - Entrada y Valor son `Dato`.
+  - Fórmula es una tarjeta. Por tramos es una tarjeta con `casos` y `rama`. Alto es una tarjeta con `alto`.
+  - Iterar es un marco con `estados`, `condicion`, `maximo`, `resultado` y `traza`, y con `salidas` cuando se usan las vueltas, el motivo o el historial. Para cada es un marco con `lista` y `resultados`.
+  - El número de vuelta k es `vueltaActual`. El elemento y la posición son `elementoDe` y `posicionDe`. Un marco dentro de otro va en sus `tarjetas`.
+  - Las salidas del programa son `DatosEscena.salidas`. Las posiciones del lienzo de Cells van en `posiciones`, y `mover`/`alMover` guarda en el programa lo que se mueve en R4.
+
+### Problemas encontrados
+
+Los 9 (ciclos, dibujarse sola, marcos que crecen, ecuaciones anchas, resultados de Para cada, `data-n`,
+sumatorias, funciones de cálculo y trazo por color) están resueltos en el main `6f1ec92`. Ver la sección que sigue.
+
+## Cells con el main `6f1ec92`, v4.39
+
+`src/vendor/motor-esquemas` es el `src/` del main `6f1ec92` (sin las pruebas), sin tocar. Capturas,
+con la app al 80 % y al 90 %, en [capturas/motor-nuevo-2](capturas/motor-nuevo-2).
+
+### Qué sacó y qué usa ahora Cells
+
+- **Ciclos:** se fue `breakCycles`. Las celdas en ciclo van tal cual, y el motor dibuja la vuelta con «↻ iterativo».
+- **Dibujarse sola:** se fueron las esperas de `listo` al montar. Quedan la de exportar y la que ubica los gráficos chicos.
+- **Datos:** se buscan por `data-n`.
+- **Posiciones:** solo se guardan las que se mueven a mano (`alMover`). `alAcomodar` no hizo falta.
+- **DERIVADA, DERIVAR, INTEGRAR y EVALUAR:** con `funcionesAparte`, la función va en su tarjeta f(x) = …, también cuando está escrita en otra celda. (Cells traducía las llamadas; desde la v4.40 ya no hace falta.)
+- **Programa llamado desde una celda** (`=COLLATZ(A1)`): «Ver COLLATZ por dentro», en el menú de su tarjeta, lo abre con la corrida de esa celda (faceta `grupo` y `abiertos`; `src/equations/programGroups.ts`).
+- **Un trazo por color:** se elige en «Personalizar» y se guarda en el libro con el resto.
+- **Disposición del núcleo en Python:** no se usa. Cells no tiene nada que corra en un servidor; exporta desde el navegador.
+
+## Cells con el main `14bb989`, v4.40
+
+`src/vendor/motor-esquemas` es el `src/` del main `14bb989` (sin las pruebas), sin tocar. Los nueve
+puntos que quedaban de la v4.39 están hechos y en uso. Capturas en claro y en oscuro, con la app al
+100 % y al 80 %, en [capturas/motor-nuevo-3](capturas/motor-nuevo-3).
+
+- **Funciones de cálculo:** el motor las lee como las escribe Cells. `src/equations/analyticCalls.ts` quedó para lo que solo lee Cells («xy», «x²», `cbrt(x)`, argumentos con coma): va como árbol.
+- **Programa por dentro:** `escena.abrir` y `alAbrir`, sin volver a montar, con las posiciones del programa.
+- **Editor:** «Editar en R4», en Programas, abre `crearEditor` con el cálculo de Cells. `src/programs/motorEditor.ts` traduce el programa de ida y vuelta, `motorCalc.ts` da `leer` y `calcular`, y `components/programs/MotorEditor.tsx` lo monta. El editor de Cells sigue estando.
+
+Los catorce puntos que quedaban de esta versión están hechos en el main `a65f8e4`.
+
+## Cells con el main `a65f8e4`, v4.41
+
+`src/vendor/motor-esquemas` es el `src/` del main `a65f8e4` (sin las pruebas), sin tocar. Capturas en
+claro y en oscuro, con la app al 100 % y al 80 %, en [capturas/motor-nuevo-4](capturas/motor-nuevo-4).
+
+### Qué sacó y qué usa ahora Cells
+
+- **Marcos:** los anidados se abren y se editan. Los valores iniciales, la condición (con k o sin relación), la lista como fórmula, el máximo, la parada por ciclo y los nombres de las salidas van en los campos de `MarcoEditor`. Se fueron las tarjetas que Cells agregaba para suplirlos y el aviso de las salidas que no se veían.
+- **Entradas:** se fue la tira de abajo del dibujo; se cambian en el menú del motor, con unidad y descripción, que quedan en el libro.
+- **Cálculo:** `calcular` recibe `condición:…`, `inicial:…` y `lista:…`, lee cada fórmula una vez y pasa complejos, matrices, textos y fracciones `{num, den}` sin convertirlos.
+- **Funciones escritas como texto:** Cells pasa su lector en `leerFuncion`. Se fue el reemplazo del texto por el árbol, y el cable a la celda del texto se conserva.
+- **SVG completo:** no está conectado; lo decide el usuario.
+
+Un marco de 10 000 vueltas, con el `calcular` de antes y con el de ahora: con una fórmula, 38 → 32 ms; por
+tramos, 48 → 27 ms; con números complejos, 207 → 184 ms. (Con el motor anterior se cortaba a las 1000 vueltas.)
+
+### Para arreglar en el motor
+
+- **«Ajustar» se pasa la primera vez.** El esquema sigue en vertical (eso quedó bien), pero no entra. Cómo verlo: `=COLLATZ.PASOS(A2:A4)`, «Ver COLLATZ.PASOS por dentro» en una vista de unos 1.080 px, que pasa sola a vertical. El primer `ajustarVista()` pone 180 % y las tarjetas se salen unos 760 px a la derecha; otro, más tarde, pone 122 % y entra. Dónde: `tarjeta/escena.ts`, `ajustarVista`. El ancho del lienzo que mide al 100 % (unos 600 px) no es el que tiene después de redibujar con zoom (unos 1.010 px).
+
+### Lo que le falta al editor del motor para reemplazar al de Cells
+
+Impide abrir el programa (Cells dice por qué y se sigue editando en el lienzo):
+
+1. **Un Alto fuera de un marco.** Dónde: `editor/programa.ts`. En Cells es un nodo suelto que solo dice si se cumple.
+2. **Un estado sin valor inicial o sin siguiente** (un marco recién agregado): tendría que abrirse con el estado marcado como incompleto.
+3. **Una entrada llamada `k` o `i`** en un programa con marcos: esos nombres son siempre la vuelta y la posición. Alcanzaría con poder elegir el nombre de la posición de un Para cada.
+
+Se abre, pero con menos:
+
+4. **Menú del marco sin lugar para la app.** `menuMarco` no llama a nada como `menuNodo`; Cells no puede poner ahí su casilla «fracciones exactas».
+5. **Salidas del marco como salidas del programa.** El menú les da nombre, pero no hay cómo mandarlas a una salida (en un nodo sí: «Salida del programa»).
+6. **Cambiar el nombre de una entrada** no lo cambia en las fórmulas que la usan: quedan sin conectar.
+7. **Máximo de vueltas:** 100 000 por marco; en Cells, 1 000 000.
+8. **Listas de textos, complejos o fracciones.** El historial de un estado así y los resultados de Para cada se pasan como un texto, que no se puede usar en otra fórmula.
+9. **Para cada sobre una matriz** la recorre por filas; Cells, elemento por elemento, y el resultado conserva la forma.
+10. **Fracciones muy largas.** Con Herón y más de 4 vueltas, el valor de la tarjeta tiene decenas de cifras y la estira. Convendría cortarla con «…» y dejar el número entero en el título.
+11. **Valores iniciales:** el menú también ofrece uno para variables que no son estados (en Collatz, «condición», que se calcula en la misma vuelta). Captura: `menu-marco-light-100.webp`.
