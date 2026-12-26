@@ -194,7 +194,7 @@ Elegí una celda con fórmula y abrí **Ecuación** en el menú lateral.
   pellizcar con dos dedos (lo que está bajo el puntero queda quieto); el porcentaje abre los tamaños de siempre, uno
   propio y «Ajustar a la selección»; el esquema tiene además «Ajustar» al ancho. El lienzo de Programas va de 25 %
   a 400 % de la misma forma, y su Gráfico se acerca con + / − o la rueda («Ver todo» lo vuelve a mostrar entero).
-  En «Ver en R4» y «Editar en R4», clic derecho en un marco → **Gráfico del recorrido** lo muestra al lado del marco, y queda guardado con el programa.
+  En «Ver en R4» y «Editar en R4», clic derecho en un marco (o mantenerlo apretado, en una tablet) → **Gráfico del recorrido** lo muestra al lado del marco, y queda guardado con el programa. Tocar una vuelta ahí mueve «Recorrer».
 - **Deslizadores** (clic derecho → Convertir en deslizador, o Datos → Deslizadores): el número de una celda se mueve
   entre un mínimo y un máximo, a mano (arrastrando su manija en el panel) o reproduciéndolo con ▶, en tres modos: ida y
   vuelta, repetir (vuelve al mínimo) o una vez (se detiene en el máximo). Su borde es una onda y, mientras corre, una

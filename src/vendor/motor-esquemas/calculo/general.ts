@@ -9,20 +9,32 @@
 // - Con fracciones (que da la app: 1/3 es { num: 1, den: 3 }): suma, resta, producto, división, potencia de
 //   exponente entero, |x| y comparaciones, exactas entre fracciones y enteros; con un decimal o en otra
 //   función, la fracción entra como número.
+// - Una lista (o una tabla) puede tener complejos, fracciones y textos: cada cuenta va elemento por elemento
+//   y con las reglas de cada uno (con fracciones, exacta).
 // - Un texto solo se compara (=, ≠); VERDADERO y FALSO valen 1 y 0 en una cuenta, como en una hoja.
 // El proceso paso a paso sigue siendo solo con números reales (calculo/pasos.ts); esto da el resultado.
 
 import type { Expr } from './pasos';
-import { esFraccion, numeroDeFraccion, type Complejo, type Fraccion } from '../tarjeta/valores';
+import { esFraccion, numeroDeFraccion, type Complejo, type Fraccion, type Lista, type Tabla } from '../tarjeta/valores';
 
-export type ValorCalculo = number | Complejo | number[] | number[][] | string | boolean | Fraccion;
+export type ValorCalculo = number | Complejo | number[] | number[][] | Lista | Tabla | string | boolean | Fraccion;
 /** lo que entra en una cuenta: VERDADERO/FALSO ya son 1/0, y un texto no es un número */
 type Cuenta = number | Complejo | number[] | number[][];
 
 const esC = (x: ValorCalculo): x is Complejo => typeof x === 'object' && !Array.isArray(x) && !esFraccion(x);
 const esM = (x: ValorCalculo): x is number[][] => Array.isArray(x) && Array.isArray(x[0]);
 const esL = (x: ValorCalculo): x is number[] => Array.isArray(x) && !Array.isArray(x[0]);
-const deCuenta = (x: ValorCalculo): Cuenta => (typeof x === 'boolean' ? Number(x) : typeof x === 'string' ? NaN : esFraccion(x) ? numeroDeFraccion(x) : x);
+/** una lista o una tabla con algo que no es un número */
+const esMixta = (x: ValorCalculo): x is Lista | Tabla => Array.isArray(x) && (x as unknown[]).some((y) => (Array.isArray(y) ? y.some((z) => typeof z !== 'number') : typeof y !== 'number'));
+const deCuenta = (x: ValorCalculo): Cuenta => (typeof x === 'boolean' ? Number(x) : typeof x === 'string' || esMixta(x) ? NaN : esFraccion(x) ? numeroDeFraccion(x) : (x as Cuenta));
+type Operacion = (...xs: ValorCalculo[]) => ValorCalculo;
+/** una cuenta que, si alguna lista tiene complejos, fracciones o textos, va elemento por elemento con la regla de cada uno */
+const conListas = (f: Operacion): Operacion => (...xs) => {
+  if (!xs.some(esMixta)) return f(...xs);
+  const listas = xs.filter((x): x is Lista => Array.isArray(x));
+  if (listas.some((x) => x.length !== listas[0].length)) return NaN;
+  return listas[0].map((_, i) => conListas(f)(...xs.map((x) => (Array.isArray(x) ? (x[i] as ValorCalculo) : x)))) as Lista;
+};
 const c = (x: number | Complejo): Complejo => (typeof x === 'number' ? { re: x, im: 0 } : x);
 /** un complejo sin parte imaginaria vuelve a ser un número */
 const simple = (z: Complejo): number | Complejo => (Math.abs(z.im) < 1e-14 * Math.max(1, Math.abs(z.re)) ? z.re : z);
@@ -125,13 +137,16 @@ const FUNCIONES: Record<string, { real: (x: number) => number; compleja?: (x: Co
 };
 
 /** los números de los argumentos (una lista cuenta con todos sus elementos) */
-const numerosDe = (xs: ValorCalculo[]): number[] => xs.flatMap((x0) => {
+const numerosDe = (xs: ValorCalculo[]): number[] => xs.flatMap((x0): number[] => {
+  if (esMixta(x0)) return numerosDe(x0.flat() as ValorCalculo[]);
   const x = deCuenta(x0);
   return esM(x) ? x.flat() : esL(x) ? x : esC(x) ? [NaN] : [x];
 });
+/** el mayor (o el menor), sin repartirlos como argumentos: un historial puede tener un millón de valores */
+const extremo = (xs: ValorCalculo[], f: (a: number, b: number) => number, vacio: number) => numerosDe(xs).reduce((a, b) => f(a, b), vacio);
 const FUNCIONES_N: Record<string, (xs: ValorCalculo[]) => ValorCalculo> = {
-  máx: (xs) => Math.max(...numerosDe(xs)), max: (xs) => Math.max(...numerosDe(xs)),
-  mín: (xs) => Math.min(...numerosDe(xs)), min: (xs) => Math.min(...numerosDe(xs)),
+  máx: (xs) => extremo(xs, Math.max, -Infinity), max: (xs) => extremo(xs, Math.max, -Infinity),
+  mín: (xs) => extremo(xs, Math.min, Infinity), min: (xs) => extremo(xs, Math.min, Infinity),
   prom: (xs) => { const n = numerosDe(xs); return n.reduce((a, b) => a + b, 0) / n.length; },
   redondear: ([x, d = 0]) => unaria(x, (y) => Math.round(y * 10 ** (d as number)) / 10 ** (d as number)),
   'redondear↑': ([x, d = 0]) => unaria(x, (y) => Math.sign(y) * Math.ceil(Math.abs(y) * 10 ** (d as number)) / 10 ** (d as number)),
@@ -156,10 +171,10 @@ const COMPARAR: Record<string, (a: number, b: number) => boolean> = {
  */
 export function distancia(a0: ValorCalculo, b0: ValorCalculo): number {
   if (typeof a0 === 'string' || typeof b0 === 'string') return a0 === b0 ? 0 : Infinity;
-  const [a, b] = [deCuenta(a0), deCuenta(b0)];
+  const [a, b] = [esMixta(a0) ? a0 : deCuenta(a0), esMixta(b0) ? b0 : deCuenta(b0)];
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return Infinity;
-    return a.reduce<number>((m, x, i) => Math.max(m, distancia(x as ValorCalculo, b[i] as ValorCalculo)), 0);
+    return (a as ValorCalculo[]).reduce<number>((m, x, i) => Math.max(m, distancia(x, b[i] as ValorCalculo)), 0);
   }
   if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b);
   return C.modulo(C.resta(c(a), c(b)));
@@ -189,42 +204,40 @@ export function comparar(rel: string, a: ValorCalculo, b: ValorCalculo): boolean
 /** El valor de una expresión con números, complejos, listas, matrices, textos o VERDADERO/FALSO. `i` (la unidad imaginaria) es Expr 'const' con s = 'i'. */
 export function valorGeneral(e: Expr, vals: Record<string, ValorCalculo>): ValorCalculo {
   const r = (y: Expr) => valorGeneral(y, vals);
+  /** la cuenta con dos valores (o con uno), elemento por elemento si hace falta */
+  const con = (f: (a: ValorCalculo, b: ValorCalculo) => ValorCalculo, a: ValorCalculo, b: ValorCalculo = 0) => conListas(f as Operacion)(a, b);
   switch (e.k) {
     case 'num': return e.v;
     case 'const': return e.s === 'i' ? { re: 0, im: 1 } : e.v;
     case 'var': return vals[e.clave] ?? NaN;
     case 'sum': {
-      const [a, b] = [r(e.a), r(e.b)];
-      if (e.o === '+') return exacta(a, b, Q.suma) ?? binaria(a, b, (x, y) => x + y, C.suma);
-      return exacta(a, b, Q.resta) ?? binaria(a, b, (x, y) => x - y, C.resta);
+      if (e.o === '+') return con((a, b) => exacta(a, b, Q.suma) ?? binaria(a, b, (x, y) => x + y, C.suma), r(e.a), r(e.b));
+      return con((a, b) => exacta(a, b, Q.resta) ?? binaria(a, b, (x, y) => x - y, C.resta), r(e.a), r(e.b));
     }
     case 'mul': {
-      const [a, b] = [r(e.a), r(e.b)];
-      return exacta(a, b, Q.por) ?? (esM(a) || esM(b) ? porMatriz(a, b) : binaria(a, b, (x, y) => x * y, C.por));
+      return con((a, b) => exacta(a, b, Q.por) ?? (esM(a) || esM(b) ? porMatriz(a, b) : binaria(a, b, (x, y) => x * y, C.por)), r(e.a), r(e.b));
     }
     case 'div': {
-      const [a, b] = [r(e.a), r(e.b)];
-      return exacta(a, b, Q.div) ?? (esM(b) ? NaN : binaria(a, b, (x, y) => x / y, C.div));
+      return con((a, b) => exacta(a, b, Q.div) ?? (esM(b) ? NaN : binaria(a, b, (x, y) => x / y, C.div)), r(e.a), r(e.b));
     }
     case 'pot': {
       // (la potencia de una matriz no es la de sus elementos: que la calcule la app)
-      const [a, b] = [r(e.a), r(e.b)];
-      return exacta(a, b, Q.pot) ?? (esM(a) || esM(b) ? NaN : binaria(a, b, (x, y) => x ** y, potC));
+      return con((a, b) => exacta(a, b, Q.pot) ?? (esM(a) || esM(b) ? NaN : binaria(a, b, (x, y) => x ** y, potC)), r(e.a), r(e.b));
     }
-    case 'neg': return exacta(0, r(e.a), Q.resta) ?? unaria(r(e.a), (x) => -x, (z) => ({ re: -z.re, im: -z.im }));
+    case 'neg': return con((a) => exacta(0, a, Q.resta) ?? unaria(a, (x) => -x, (z) => ({ re: -z.re, im: -z.im })), r(e.a));
     case 'raiz': {
       const i = e.i ? real(r(e.i)) : 2;
-      return unaria(r(e.a), (x) => (i === 2 ? Math.sqrt(x) : x ** (1 / i)), (z) => potC(z, { re: 1 / i, im: 0 }));
+      return con((a) => unaria(a, (x) => (i === 2 ? Math.sqrt(x) : x ** (1 / i)), (z) => potC(z, { re: 1 / i, im: 0 })), r(e.a));
     }
     case 'par': {
       const a = r(e.a);
-      return e.abs ? exacta(a, 1, ([n, d]) => [absB(n), d]) ?? unaria(a, Math.abs, C.modulo) : a;
+      return e.abs ? con((x) => exacta(x, 1, ([n, d]) => [absB(n), d]) ?? unaria(x, Math.abs, C.modulo), a) : a;
     }
     case 'fn': {
       const f = FUNCIONES[e.f];
-      return f ? unaria(r(e.a), f.real, f.compleja) : NaN;
+      return f ? con((a) => unaria(a, f.real, f.compleja), r(e.a)) : NaN;
     }
-    case 'mod': return binaria(r(e.a), r(e.b), (x, y) => x - y * Math.floor(x / y));
+    case 'mod': return con((a, b) => binaria(a, b, (x, y) => x - y * Math.floor(x / y)), r(e.a), r(e.b));
     case 'fnN': {
       const f = FUNCIONES_N[e.f];
       return f ? f(e.args.map(r)) : NaN;
@@ -242,5 +255,5 @@ export function esValorUtil(x: ValorCalculo): boolean {
   if (typeof x === 'string' || typeof x === 'boolean') return true;
   if (esFraccion(x)) return exacto(x) !== null;
   if (esC(x)) return Number.isFinite(x.re) && Number.isFinite(x.im);
-  return esM(x) ? x.every((f) => f.every(Number.isFinite)) : x.every(Number.isFinite);
+  return (x as (ValorCalculo)[]).every(esValorUtil);
 }

@@ -97,6 +97,11 @@ export interface EachNode extends NodeBase {
   /** The name of the element (x) and of its position (i, from 1). */
   item: string;
   index: string;
+  /**
+   * With a matrix of several rows and columns: 'rows' goes row by row (each one a list), as the
+   * frames made in the engine's editor do; absent, element by element.
+   */
+  by?: 'rows';
   /** As in an Iterar: the name given to the list that comes out. */
   names?: Record<string, string>;
   label?: string;

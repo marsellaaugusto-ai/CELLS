@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { aEscena } from '../vendor/motor-esquemas';
+import { aEscena, renombrarEntrada } from '../vendor/motor-esquemas';
 import { EXTRA_FUNCTIONS } from '../engine/functions';
 import { cellsCalc, fromCells, toCells } from './motorCalc';
+import { sampleOf } from './motorNames';
 import { exactIds, fromEngine, limits, toEngine, type EngineProgram } from './motorEditor';
 import { runProgram } from './run';
 import { analyze } from './structure';
@@ -25,9 +26,11 @@ const there = (p: EngineProgram) => {
   expect(r.problemas).toEqual([]);
   return Object.fromEntries(r.escena.salidas!.map((s) => [s.id.replace('salida:', ''), r.resultados[s.de]]).filter(([name]) => name !== 'motivo'));
 };
-/** (a history that isn't of numbers or lists the engine gives as a text) */
-const joined = (v: ReturnType<typeof fromCells>, p: Program, name: string) => (v === null ? there(toEngine(p).program)[name] : v);
-const here = (p: Program) => Object.fromEntries(outputs(p).filter((o) => o.name !== 'motivo').map((o) => [o.name, joined(fromCells(o.value, true), p, o.name)]));
+/** (texts like 1/2 are fractions only when the program calculates with them) */
+const here = (p: Program) => {
+  const exact = p.nodes.some((n) => n.kind === 'iterate' && n.exact);
+  return Object.fromEntries(outputs(p).filter((o) => o.name !== 'motivo').map((o) => [o.name, fromCells(o.value, exact)]));
+};
 /** A program written short: nodes, and wires as «from:port > to:port». */
 const program = (nodes: (Partial<ProgramNode> & { id: string; kind: string })[], wires: string[]): Program => ({
   id: 'p', name: 'P',
@@ -124,9 +127,9 @@ describe('programs in the engine’s editor', () => {
   });
 });
 
-describe('frames in the engine’s editor, as Cells has them', () => {
-  const step = (parent: string, formula: string, id = 's'): Partial<ProgramNode> & { id: string; kind: string } => ({ id, kind: 'formula', formula, parent });
+const step = (parent: string, formula: string, id = 's'): Partial<ProgramNode> & { id: string; kind: string } => ({ id, kind: 'formula', formula, parent });
 
+describe('frames in the engine’s editor, as Cells has them', () => {
   it('a frame inside another: the outer state goes in and comes back from the inner one', () => {
     // a counter outside; inside, the state x starts in the outer x and gives it its next value
     const p = program(
@@ -343,6 +346,108 @@ describe('frames in the engine’s editor, as Cells has them', () => {
   });
 });
 
+describe('programs that couldn’t be opened before v4.43', () => {
+  const out = (p: Program) => outputs(p).map((o) => o.value);
+  const goes = (p: Program) => {
+    expect(limits(p)).toEqual([]);
+    const { program: ep } = toEngine(p);
+    expect(fromEngine(ep)).toEqual(p);
+    return ep;
+  };
+
+  it('an Alto outside the frames says if it is met', () => {
+    const ep = goes(program([{ id: 'a', kind: 'input', name: 'g', sample: '3' }, { id: 's', kind: 'stop', formula: 'g<5' }, { id: 'r', kind: 'output', name: 'r' }], ['a:out > s:g', 'a:out > r:in']));
+    expect(ep.nodos).toEqual([{ id: 's', texto: 'g<5', alto: true }]);
+    expect(drawn(ep).resultados.s).toBe(true);
+  });
+
+  it('an empty frame opens with what it lacks; written there, it runs in the sheet', () => {
+    const p = program([{ id: 'a', kind: 'input', name: 'a', sample: '9' }, { id: 'f', kind: 'iterate', states: ['x'] }, { id: 'e', kind: 'each' }, { id: 'r', kind: 'output', name: 'r' }], ['a:out > r:in']);
+    const ep = goes(p);
+    expect(drawn(ep).incompletos).toEqual({ f: [{ estado: 'x', falta: ['inicial', 'siguiente'] }] });
+    const back = fromEngine({
+      ...ep, nodos: [{ id: 's', texto: 'x = (x+a/x)/2' }], salidas: [{ nombre: 'r', variable: 'x' }],
+      marcos: ep.marcos.map((m) => (m.id === 'f' ? { ...m, nodos: ['s'], iniciales: { x: 'a' }, tolerancia: 1e-12 } : m)),
+    });
+    expect(out(back)[0]).toBeCloseTo(3, 10);
+    // half made: only the first value
+    const half = fromEngine({ ...ep, marcos: ep.marcos.map((m) => (m.id === 'f' ? { ...m, iniciales: { x: 'a' } } : m)) });
+    expect(drawn(goes(half)).incompletos).toEqual({ f: [{ estado: 'x', falta: ['siguiente'] }] });
+  });
+
+  it('inputs called k and i, also with a frame inside another', () => {
+    const p = program(
+      [
+        { id: 'k', kind: 'input', name: 'k', sample: '3' }, { id: 'i', kind: 'input', name: 'i', sample: '10' }, { id: 'l', kind: 'input', name: 'N', sample: '{1;2;5}' },
+        { id: 'e', kind: 'each' },
+        { id: 'f', kind: 'iterate', states: ['s'], stop: 'k>=4', parent: 'e' },
+        step('f', 's+r+q+p', 't'),
+        step('e', 'z+j', 'u'),
+        { id: 'r', kind: 'output', name: 'r' },
+      ],
+      ['l:out > e:in:lista', 'e:cur:item > f:in:s', 'f:cur:s > t:s', 'f:cur:k > t:r', 'k:out > t:q', 'e:cur:index > t:p', 't:out > f:next:s', 'f:out:s > u:z', 'i:out > u:j', 'u:out > e:next:resultado', 'e:out:resultado > r:in'],
+    );
+    const ep = agrees(p);
+    expect(ep.marcos.find((m) => m.id === 'f')).toMatchObject({ vuelta: 'k_2', condicion: 'k_2>=4' });
+    expect(ep.marcos.find((m) => m.id === 'e')).toMatchObject({ posicion: 'i_2' });
+    expect(out(p)[0]).toEqual([[33], [38], [45]]); // x + (0+1+2+3) + 4·3 + 4·i + 10
+    // the condition changed there, with the round's name and with the input
+    const until = (condicion: string) => fromEngine({ ...ep, marcos: ep.marcos.map((m) => (m.id === 'f' ? { ...m, condicion } : m)) });
+    expect(node(until('k_2 >= 1'), (n) => n.id === 'f')).toMatchObject({ stop: 'k >= 1' });
+    expect(out(until('k_2 >= k'))[0]).toEqual(out(until('k_2 >= 3'))[0]);
+  });
+
+  it('the position by the name it has in Cells, and the one given in the menu', () => {
+    const p = program([{ id: 'l', kind: 'input', name: 'N', sample: '{4;6}' }, { id: 'e', kind: 'each', index: 'pos' }, step('e', 'x*pos'), { id: 'r', kind: 'output', name: 'r' }], ['l:out > e:in:lista', 'e:cur:item > s:x', 'e:cur:index > s:pos', 's:out > e:next:resultado', 'e:out:resultado > r:in']);
+    const ep = agrees(p);
+    expect(ep.marcos[0].posicion).toBe('pos');
+    const back = fromEngine({ ...ep, nodos: [{ id: 's', texto: 'y = x*j' }], marcos: ep.marcos.map((m) => ({ ...m, posicion: 'j' })) });
+    expect(node(back, (n) => n.id === 'e')).toMatchObject({ index: 'j' });
+    expect(out(back)[0]).toEqual([[4], [12]]);
+  });
+
+  const overMatrix = (formula: string, by?: 'rows', sample = '{1,2;3,4;5,6}') =>
+    program([{ id: 'l', kind: 'input', name: 'A', sample }, { id: 'e', kind: 'each', ...(by ? { by } : {}) }, step('e', formula), { id: 'r', kind: 'output', name: 'r' }], ['l:out > e:in:lista', 'e:cur:item > s:x', 's:out > e:next:resultado', 'e:out:resultado > r:in']);
+  it('a Para cada over a matrix: by elements and by rows', () => {
+    expect(agrees(overMatrix('x^2')).marcos[0].recorre).toBe('elementos');
+    expect(out(overMatrix('x^2'))[0]).toEqual([[1, 4], [9, 16], [25, 36]]);
+    expect(agrees(overMatrix('SUMA(x)', 'rows')).marcos[0].recorre).toBe('filas');
+    expect(out(overMatrix('SUMA(x)', 'rows'))[0]).toEqual([[3], [7], [11]]);
+    agrees(overMatrix('2*x', 'rows'));
+    expect(out(overMatrix('2*x', 'rows'))[0]).toEqual([[2, 4], [6, 8], [10, 12]]);
+    // over a list, each round may give one
+    agrees(overMatrix('SECUENCIA(2)*x', undefined, '{1;2}'));
+    expect(out(overMatrix('SECUENCIA(2)*x', undefined, '{1;2}'))[0]).toEqual([[1, 2], [2, 4]]);
+    // a list has no rows: the same both ways
+    for (const list of ['{1;2;3}', '{1,2,3}']) agrees(overMatrix('2*x', 'rows', list));
+  });
+  it('a Para cada made in the engine’s editor goes by rows, there and in the sheet', () => {
+    const { program: ep } = toEngine(program([{ id: 'l', kind: 'input', name: 'A', sample: '{1,2;3,4}' }], []));
+    const made = fromEngine({ ...ep, nodos: [{ id: 's', texto: 'y = SUMA(x)' }], marcos: [{ id: 'e', tipo: 'paraCada', nodos: ['s'], lista: 'A', resultado: 's' }], salidas: [{ nombre: 'r', variable: 'Y' }] });
+    expect(node(made, (n) => n.id === 'e')).toMatchObject({ by: 'rows' });
+    expect(out(made)[0]).toEqual([[3], [7]]);
+  });
+  it('a Para cada that gives texts, and mixed ones', () => {
+    agrees(overMatrix('CONCATENAR("n";x)', undefined, '{1;2}'));
+    expect(out(overMatrix('CONCATENAR("n";x)', undefined, '{1;2}'))[0]).toEqual([['n1'], ['n2']]);
+    agrees(overMatrix('SI(x>2;COMPLEJO(x;1);x)', undefined, '{1;2;3}'));
+  });
+
+  it('what comes out of a frame, made an output from its menu', () => {
+    const p = template('RAIZ.HERON'), { program: ep } = toEngine(p), f = ep.marcos[0].id;
+    const back = fromEngine({ ...ep, salidas: [...ep.salidas!, { nombre: 'vueltas', variable: 'vueltas', de: `${f}:salida:vueltas` }] });
+    expect(back.wires.at(-1)!.from).toEqual({ node: f, port: 'pasos' });
+    agrees(back);
+  });
+
+  it('an input renamed there keeps what uses it, and no helper becomes a node', () => {
+    // the state's next value is the input itself: a node of the engine's own passes it
+    const p = program([{ id: 'a', kind: 'input', name: 'a', sample: '5' }, { id: 'z', kind: 'value', formula: '0' }, { id: 'f', kind: 'iterate', states: ['x'], stop: 'k>=2' }, { id: 'r', kind: 'output', name: 'r' }], ['z:out > f:in:x', 'a:out > f:next:x', 'f:out:x > r:in']);
+    const back = fromEngine(renombrarEntrada(agrees(p), 'a', 'b', calc) as EngineProgram);
+    expect(back).toEqual({ ...p, nodes: p.nodes.map((n) => (n.id === 'a' ? { ...n, name: 'b' } : n)) });
+  });
+});
+
 describe('cellsCalc', () => {
   it('10 000 rounds of a frame take a moment', () => {
     const p = { nodos: [{ id: 'n0', texto: 'n = 1' }, { id: 'a', texto: 'a = 3' }, { id: 'p', texto: 'n', tramos: { casos: [{ valor: 'n/2+7', condicion: 'ES.PAR(n)' }], siNo: 'a*n/3+1' } }], marcos: [{ id: 'm', nodos: ['p'], condicion: 'n < 0', maximo: 10_000 }] };
@@ -374,6 +479,11 @@ describe('cellsCalc', () => {
     expect(f('y = n+1', NaN)).toBeNull();
   });
   it('values come back as they went', () => {
-    for (const v of [3, { re: 1, im: -2 }, [1, 2, 3], [[1, 2], [3, 4]], [[1, 2, 3]], true, 'hola']) expect(fromCells(toCells(v))).toEqual(v);
+    for (const v of [3, { re: 1, im: -2 }, [1, 2, 3], [[1, 2], [3, 4]], [[1, 2, 3]], true, 'hola', ['a', 2, { re: 1, im: 2 }], [['a', 'b'], [1, 2]]]) expect(fromCells(toCells(v))).toEqual(v);
+    expect(toCells([{ num: 1, den: 3 }, 2])).toEqual([['1/3'], [2]]);
+    expect(fromCells([['1/3'], [2]], true)).toEqual([{ num: '1', den: '3' }, 2]);
+    expect(fromCells([[true], [1]])).toEqual(['VERDADERO', 1]);
+    expect(fromCells([[1], [{ error: '#N/A' }]])).toBeNull();
+    expect(sampleOf(['a', 2, { re: 1, im: 2 }])).toBe('{"a";2;"1+2i"}');
   });
 });

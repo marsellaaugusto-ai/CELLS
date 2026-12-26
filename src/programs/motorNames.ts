@@ -1,7 +1,7 @@
 // What a text means when it is typed in motor-esquemas' node editor, for Cells: its name, its
 // formula as the sheet's reader takes it, and the values as text. Pure.
 
-import type { Fraccion, ValorCalculo } from '../vendor/motor-esquemas';
+import type { Elemento, Fraccion, ValorCalculo } from '../vendor/motor-esquemas';
 import { esFraccion, textoDeFraccion } from '../vendor/motor-esquemas';
 import { complexValue, parseComplex } from '../engine/complex';
 
@@ -60,7 +60,9 @@ export function sampleOf(v: ValorCalculo | undefined): string {
   if (typeof v === 'number') return String(v).replace('.', ',');
   if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO';
   if (typeof v === 'string') return v;
-  if (Array.isArray(v)) return `{${(v as (number | number[])[]).map((r) => (Array.isArray(r) ? r.join(',') : r)).join(';')}}`;
+  // (inside braces the sheet takes numbers and texts: a complex number or a fraction is its text)
+  const item = (x: Elemento) => (typeof x === 'number' ? String(x) : `"${typeof x === 'string' ? x : esFraccion(x) ? textoDeFraccion(x).replace('−', '-') : complexValue(x)}"`);
+  if (Array.isArray(v)) return `{${(v as (Elemento | Elemento[])[]).map((r) => (Array.isArray(r) ? r.map(item).join(',') : item(r))).join(';')}}`;
   if (esFraccion(v)) return `=${textoDeFraccion(v).replace('−', '-')}`;
   return String(complexValue(v));
 }

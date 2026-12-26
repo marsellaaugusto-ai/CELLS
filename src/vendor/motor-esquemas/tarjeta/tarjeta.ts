@@ -2,7 +2,7 @@
 // Los datos no van adentro: son píldoras afuera (ver escena.ts).
 
 import { tipoDeSimbolo, tipoDeValor, type TipoValor } from './puertos';
-import { arbolDeValor, esArreglo, esComplejo, esFraccion, numeroDeFraccion, partesDeComplejo, textoDeDimension, textoDeFraccion, type Complejo, type Fraccion, type Valor } from './valores';
+import { arbolDeValor, esArreglo, esComplejo, esFraccion, fraccionCorta, numeroDeFraccion, partesDeComplejo, textoDeDimension, textoDeFraccion, type Complejo, type Fraccion, type Valor } from './valores';
 import { fila, rel, type Color, type Nodo } from '../notacion/arbol';
 import type { Elecciones } from '../notacion/convenciones';
 import { escribirNumero, type FormatoNumero } from '../notacion/numeros';
@@ -97,8 +97,10 @@ export function spanDeValor(valor: number | string | boolean | Complejo | Fracci
   // un sí o no (un interruptor, un control que llega de un documento): como lo escribe el núcleo
   if (typeof valor === 'boolean') return spanValor(valor ? 'sí' : 'no');
   if (esFraccion(valor)) {
-    const s = spanValor(textoDeFraccion(valor));
-    if (textoDeFraccion(valor).includes('/')) s.title = `≈ ${escribirNumero(Number(numeroDeFraccion(valor).toPrecision(8)), fmt)}`;
+    // (muy larga, va cortada con «…»: el número entero queda en el título, con su valor aproximado)
+    const [entero, corto] = [textoDeFraccion(valor), fraccionCorta(valor)];
+    const s = spanValor(corto);
+    if (entero.includes('/') || corto !== entero) s.title = `${corto !== entero ? `${entero} ` : ''}≈ ${escribirNumero(Number(numeroDeFraccion(valor).toPrecision(8)), fmt)}`;
     return s;
   }
   if (!esComplejo(valor)) return spanValor(escribirNumero(valor, fmt, decimales));
@@ -242,8 +244,9 @@ export function crearTarjeta(d: DatosTarjeta, elecciones: Elecciones = {}): HTML
       res.append(el('span', 'que-hacer', r.queHacer));
       res.classList.add('con-que-hacer');
     }
-    const s = el('span', 'sal-s', dibujar(r.simbolo, elecciones));
-    s.dataset.sal = '';
+    // (de una condición no sale un valor: su resultado solo dice si se cumple, y no tiene puerto)
+    const s = el('span', 'sal-s', dibujar(d.alto ? fila() : r.simbolo, elecciones));
+    if (!d.alto) s.dataset.sal = '';
     // el tipo de lo que sale (número, vector, matriz o texto): da la forma de sus puertos
     s.dataset.tipo = r.tipo ?? (r.valor === undefined ? tipoDeSimbolo(r.simbolo) : undefined) ?? tipoDeValor(r.valor, r.verifica !== undefined);
     sal.append(s);

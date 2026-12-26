@@ -57,19 +57,7 @@ const firstId = (frame: string, state: string) => `${frame}~inicial~${state}`;
 
 /** What the engine's editor has no place for in this program: it can't be opened there. */
 export function limits(p: Program): string[] {
-  const a = analyze(p);
-  const out = new Set<string>();
-  for (const n of p.nodes) {
-    if (n.kind === 'stop' && !a.scopeOf(n)) out.add('tiene un Alto fuera de un marco');
-    if (n.kind === 'input' && ['k', 'i'].includes(n.name.toLowerCase()) && p.nodes.some(isFrame)) out.add(`su entrada «${n.name}» se llama como la vuelta o la posición de un marco`);
-    if (n.kind === 'iterate')
-      for (const s of n.states) {
-        if (!resolve(p, n, `in:${s}`)) out.add(`a «${s}» le falta el valor inicial`);
-        if (!resolve(p, n, `next:${s}`)) out.add(`a «${s}» le falta el valor de la vuelta siguiente`);
-      }
-  }
-  if (a.cyclic.size) out.add('tiene una vuelta de cables fuera de un marco');
-  return [...out];
+  return analyze(p).cyclic.size ? ['tiene una vuelta de cables fuera de un marco'] : [];
 }
 
 /** What a name is inside a frame (or outside: ''), without a wire: a value of a frame around it, or an input (as run.ts does). */
@@ -166,9 +154,22 @@ function translate(p: Program): Translation {
 
   // The names that can't be chosen: inputs, then states and elements from the outer frames in.
   for (const n of a.inputs) take({ node: n.id, port: 'out' }, n.name);
+  // The round and the position have a name of their own when «k» and «i» don't serve: an input is
+  // called so, or the position has another name in Cells.
+  const reserved = new Set(RESERVED);
+  const counters = new Map<string, string>();
+  const counterOf = (f: FrameNode) => counters.get(f.kind === 'each' ? f.index.toLowerCase() : 'k')!;
+  for (const f of frames) {
+    const name = f.kind === 'each' ? f.index : 'k', key = name.toLowerCase();
+    if (counters.has(key)) continue;
+    const mine = name === 'i' || name === 'k' ? !a.inputs.some((n) => n.name.toLowerCase() === key) : usable(name);
+    counters.set(key, mine ? name : numbered(name));
+    used.add(counters.get(key)!.toLowerCase());
+    reserved.add(counters.get(key)!.toLowerCase());
+  }
   const holders = new Map<string, FrameNode[]>();
   const mayShare = (f: FrameNode, name: string, own: string): boolean => {
-    if (RESERVED.includes(name.toLowerCase()) || variableProblem(name)) return false;
+    if (reserved.has(name.toLowerCase()) || variableProblem(name)) return false;
     const first = f.kind === 'iterate' ? resolve(p, f, `in:${name}`) : null;
     const input = a.inputs.find((n) => n.name.toLowerCase() === name.toLowerCase());
     if (input) {
@@ -275,7 +276,7 @@ function translate(p: Program): Translation {
   /** The name of a value for who reads it from `scope`. The round and the position of an outer frame, behind another's, go by a node. */
   const nameFor = (r: PortRef, scope: string): string | undefined => {
     if (r.port !== 'cur:k' && r.port !== 'cur:index') return names.get(keyOf(r));
-    const own = r.port === 'cur:k' ? 'k' : 'i', frame = a.byId.get(r.node) as FrameNode;
+    const frame = a.byId.get(r.node) as FrameNode, own = counterOf(frame);
     for (let g = a.byId.get(scope); g && g.id !== frame.id; g = parentOf(g))
       if (g.kind === frame.kind) {
         const id = `~cur~${frame.id}`;
@@ -347,7 +348,14 @@ function translate(p: Program): Translation {
       const direct = giver && a.scopeOf(giver) === f.id && giver.kind !== 'input';
       if (out && !direct) helpers.push({ id: `~out~${f.id}`, name: free('resultado'), from: out, frame: f });
       if (out && !direct) used.add(helpers[helpers.length - 1].name.toLowerCase());
-      return { ...nodosDe, tipo: 'paraCada', lista: comes('in:lista'), elemento: names.get(`${f.id}:cur:item`), resultado: !out ? undefined : direct ? idOf(out) : `~out~${f.id}`, salida: names.get(`${f.id}:out:resultado`) };
+      const item = names.get(`${f.id}:cur:item`)!;
+      return {
+        ...nodosDe, tipo: 'paraCada', lista: comes('in:lista'), elemento: item, recorre: f.by === 'rows' ? 'filas' : 'elementos',
+        ...(counterOf(f) === 'i' ? {} : { posicion: counterOf(f) }),
+        // (an empty frame is taken away by the editor at the next change, unless it says it has a state)
+        ...(inside.length ? {} : { estados: [item] }),
+        resultado: !out ? undefined : direct ? idOf(out) : `~out~${f.id}`, salida: names.get(`${f.id}:out:resultado`),
+      };
     }
     const iniciales: Record<string, string> = {};
     for (const s of f.states) {
@@ -357,7 +365,8 @@ function translate(p: Program): Translation {
     const map = new Map(stopVars(f).map((v) => [v.toLowerCase(), named(p, f.id, v)] as const));
     const condicion = f.stop.trim() ? mapNames(f.stop.trim().replace(/^=/, ''), (w) => { const r = map.get(w.toLowerCase()); return r ? nameFor(r, f.id) : undefined; }) : texts.get(stopId(f.id));
     return {
-      ...nodosDe, tipo: 'iterar', condicion, tolerancia: f.tol, maximo: f.max,
+      // (all its states by name: one that lacks something is drawn, marked)
+      ...nodosDe, tipo: 'iterar', estados: f.states.map((s) => curName(f.id, s)), ...(counterOf(f) === 'k' ? {} : { vuelta: counterOf(f) }), condicion, tolerancia: f.tol, maximo: f.max,
       ...(Object.keys(iniciales).length ? { iniciales } : {}), ...(salidas.has(f.id) ? { salidas: salidas.get(f.id) } : {}),
       ...(f.cycle === false ? {} : { ciclo: true }), ...(f.exact ? { exacto: true } : {}),
     };
@@ -494,7 +503,8 @@ export function fromEngine(ep0: EngineProgram): Program {
   const written = (n: NodoEditor | undefined) => n && JSON.stringify([n.texto, n.tramos ?? null, !!n.alto]);
   const same = (n: NodoEditor) => written(oldNodo.get(n.id)) === written(n);
   const byId = new Map(ep.nodos.map((n) => [n.id, n]));
-  const helper = (id: string) => HELPER.test(id) && !!byId.get(id) && same(byId.get(id)!);
+  // (while it only passes a value, also with another name: an input renamed in the editor)
+  const helper = (id: string) => HELPER.test(id) && !!byId.get(id) && /^[A-Za-z_À-ɏ][\w.À-ɏ]*$/.test(textOf(byId.get(id)!));
   const frameOf = new Map(ep.marcos.flatMap((m) => m.nodos.map((id) => [id, m.id] as const)));
   const inputId = (e: EngineInput) => e.id ?? `${base.id}~${e.nombre}`;
   const nameOf = (n: NodoEditor) => (n.alto ? null : n.tramos ? n.texto.split('=')[0].trim() || 'y' : splitNamed(n.texto).name);
@@ -596,8 +606,8 @@ export function fromEngine(ep0: EngineProgram): Program {
       pathAt: m.recorrido && (moved(m.id) ?? (b && isFrame(b) ? b.pathAt : undefined)),
     };
     if (m.tipo === 'paraCada') {
-      const item = m.elemento ?? 'x';
-      nodes.push(tidy({ ...common, kind: 'each', item: b?.kind === 'each' && old?.elemento === item ? b.item : item, index: b?.kind === 'each' ? b.index : 'i' }) as ProgramNode);
+      const item = m.elemento ?? 'x', index = m.posicion ?? 'i';
+      nodes.push(tidy({ ...common, kind: 'each', item: b?.kind === 'each' && old?.elemento === item ? b.item : item, index: b?.kind === 'each' && (old?.posicion ?? 'i') === index ? b.index : index, by: m.recorre === 'elementos' ? undefined : 'rows' }) as ProgramNode);
       if (m.lista?.trim()) comes(m, 'in:lista', m.lista, old?.lista, listId(m.id), scene?.lista?.de, scene?.lista?.de ? undefined : scene?.lista?.usa);
       link(refOf(scene?.resultados?.de), { node: m.id, port: 'next:resultado' });
       continue;

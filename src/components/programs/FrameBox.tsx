@@ -94,6 +94,10 @@ export function FrameBox(p: NodeViewProps & { size: { w: number; h: number }; st
               <span>posición</span>
               <Field label="Nombre de la posición" value={n.index} onSave={(v) => !variableProblem(v.trim()) && p.change({ index: v.trim() } as Partial<ProgramNode>)} />
             </label>
+            <label className="pg-mini pg-exact" title="De una matriz, dar una vuelta por fila: el elemento es la fila entera, como una lista. Sin esto, una vuelta por cada número.">
+              <input type="checkbox" aria-label="Recorrer por filas" checked={n.by === 'rows'} onChange={(e) => p.change({ by: e.target.checked ? 'rows' : undefined } as Partial<ProgramNode>)} />
+              <span>por filas</span>
+            </label>
           </>
         )}
       </div>

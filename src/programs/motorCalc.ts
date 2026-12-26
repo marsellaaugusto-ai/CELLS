@@ -5,7 +5,7 @@
 
 import {
   arbolDeValor, armarLectura, casos, ErrorFormula, esFraccion, fila, n, op, simboloEnLectura, textoDeFraccion, txt, v,
-  type CalculoDeAfuera, type ValorCalculo,
+  type CalculoDeAfuera, type Elemento, type ValorCalculo,
 } from '../vendor/motor-esquemas';
 import { complexValue, parseComplex } from '../engine/complex';
 import { isError, type Value } from '../model/types';
@@ -20,21 +20,34 @@ import type { PValue } from './types';
 
 /** A value of the engine's editor as a program's: a list is a column, a fraction its text (as an exact frame writes it). */
 export function toCells(v: ValorCalculo): PValue {
+  if (Array.isArray(v)) return (v as (Elemento | Elemento[])[]).map((r) => (Array.isArray(r) ? r : [r]).map(oneToCells));
+  return oneToCells(v);
+}
+function oneToCells(v: Elemento | boolean): Value {
   if (typeof v === 'number') return Number.isFinite(v) ? v : { error: '#N/A' };
-  if (Array.isArray(v)) return Array.isArray(v[0]) ? (v as number[][]) : (v as number[]).map((x) => [x]);
   if (typeof v !== 'object') return v;
   return esFraccion(v) ? textoDeFraccion(v).replace('−', '-') : complexValue(v);
 }
 
 /**
- * A program's value for the engine's editor; null when it is an error or something it has no form
- * for (a list with texts). `exact`: it comes from a frame with fractions, whose texts are numbers.
+ * A program's value for the engine's editor; null when it is an error, or a list with one (or with
+ * an empty element). `exact`: it comes from a frame with fractions, whose texts are numbers.
  */
 export function fromCells(v: PValue, exact = false): ValorCalculo | null {
   if (v === null) return null;
   if (isMatrix(v)) {
-    if (!v.length || !v.every((r) => r.every((x) => typeof x === 'number'))) return null;
-    const rows = v as number[][];
+    if (!v.length) return null;
+    const rows: Elemento[][] = [];
+    for (const r of v) {
+      const row: Elemento[] = [];
+      for (const x of r) {
+        const y = fromCells(x, exact) as Elemento | boolean | null;
+        if (y === null) return null;
+        // (inside a list the engine takes a truth value as a text)
+        row.push(typeof y === 'boolean' ? (y ? 'VERDADERO' : 'FALSO') : y);
+      }
+      rows.push(row);
+    }
     return rows.every((r) => r.length === 1) ? rows.map((r) => r[0]) : rows;
   }
   if (isError(v as Value)) return null;

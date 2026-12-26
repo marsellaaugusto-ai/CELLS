@@ -16,7 +16,7 @@
 import {
   casos, complejoDeTexto, conVuelta, elementoDe, estadoActual, estadoFinal, fila, historial, nodoDesdeCells, posicionDe, rel,
   resultadosDe, salidaMarco, simboloCells, txt, vueltaActual,
-  type Color, type DatosEscena, type DatosMarco, type DatosTarjeta, type Dato, type Nodo, type NodoCells, type NodoSalida, type PosicionNodo, type Valor,
+  type Color, type DatosEscena, type DatosMarco, type DatosTarjeta, type Dato, type Elemento, type Nodo, type NodoCells, type NodoSalida, type PosicionNodo, type Valor,
 } from '../vendor/motor-esquemas';
 import { parseFormula, type Node } from '../equations/parse';
 import { SPANISH_FUNCTIONS, translateFormula } from '../engine/translate';
@@ -32,29 +32,31 @@ const PALETTE: Color[] = ['c0', 'c1', 'c2', 'c3', 'c4', 'c5'];
 
 /**
  * A value of the run as the engine writes it: a number, a complex one, a text, or a list of rows.
- * `exact`: the program calculates with fractions, so 37/32 is one (a very long one stays short).
+ * `exact`: the program calculates with fractions, so 37/32 is one (the engine cuts a very long one).
  */
 export function motorValue(v: PValue | undefined, exact = false): Valor | undefined {
   if (v === undefined || v === null) return undefined;
   if (typeof v === 'number') return Number.isFinite(v) ? v : String(v);
   if (Array.isArray(v)) {
-    const rows = v.map((r) => r.map((x) => (typeof x === 'number' ? x : NaN)));
-    if (rows.every((r) => r.every(Number.isFinite))) return rows.length === 1 ? rows[0] : rows;
-    // Texts, fractions, complex numbers: a text, as the engine writes the lists it can't hold.
-    const items = v.map((r) => r.map((x) => shortValue(x)).join(' '));
-    return `[${(items.length > 6 ? [...items.slice(0, 4), '…', items[items.length - 1]] : items).join('; ')}]`;
+    // Each element as it is: a number, a text, a complex number, a fraction (an error, its text).
+    const rows = v.map((r) => r.map((x) => (motorValue(x, exact) ?? '') as Elemento));
+    return rows.length === 1 ? rows[0] : rows;
   }
   if (typeof v === 'boolean') return v ? 'VERDADERO' : 'FALSO';
   if (isError(v)) return v.error;
   // a complex number, as the engine writes it (a + bi)
   if (typeof v === 'string') {
-    const f = exact && v.length <= 18 ? fractionOf(v) : null;
+    const f = exact ? fractionOf(v) : null;
     if (f) return f;
     const z = complejoDeTexto(v);
     if (z && z.im !== 0) return z;
   }
   return shortValue(v);
 }
+
+/** A column of values of any kind as a list (each element alone, not in a row of its own). */
+const asList = (x: Valor): Valor =>
+  Array.isArray(x) && x.every((r) => Array.isArray(r) && r.length === 1) ? (x as Elemento[][]).map((r) => r[0]) : x;
 
 /** Variable names in a formula become refs (named by `refName`), so the translator calls us to write them. */
 function namesToRefs(n: Node): NodoCells {
@@ -124,7 +126,7 @@ const numbers = (v: PValue | undefined): number[] | undefined => {
   const x = motorValue(v);
   if (typeof x === 'number') return [x];
   if (Array.isArray(x) && x.every((r) => typeof r === 'number')) return x as number[];
-  if (Array.isArray(x) && x.every((r) => Array.isArray(r) && r.length === 1)) return (x as number[][]).map((r) => r[0]);
+  if (Array.isArray(x) && x.every((r) => Array.isArray(r) && r.length === 1 && typeof r[0] === 'number')) return (x as number[][]).map((r) => r[0]);
   return undefined;
 };
 
@@ -300,18 +302,21 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
     };
   };
   /** Several results as a list, whatever the shape of the list that was gone through. */
-  const gatheredList = (v: PValue | undefined) => numbers(v) ?? shown(v);
+  const gatheredList = (v: PValue | undefined) => {
+    const x = shown(v);
+    return numbers(v) ?? (x === undefined ? x : asList(x));
+  };
   /** The outputs a frame gives besides its states' final values, when something reads them. */
   const usedOuts = (f: FrameNode) => {
     const ports = new Set(outsOf(f.id).map((w) => w.from.port));
     return { vueltas: ports.has(ITER_OUTS.steps), motivo: ports.has(ITER_OUTS.reason), historial: f.kind === 'iterate' ? f.states.filter((s) => ports.has(`hist:${s}`)) : [] };
   };
 
-  /** The histories that aren't of plain numbers (fractions, complex…): the engine only makes a list of numbers by itself. */
+  /** The histories that aren't of plain numbers (fractions, complex…): the engine makes by itself only those of numbers. */
   const historiesOf = (f: FrameNode, states: string[]) => {
     const own = states.flatMap((s) => {
       const v = run?.values.get(`${f.id}:hist:${s}`);
-      return v === undefined || numbers(v) ? [] : [[s, shown(v)!] as const];
+      return v === undefined || numbers(v) ? [] : [[s, asList(shown(v)!)] as const];
     });
     return own.length ? { historiales: Object.fromEntries(own) } : {};
   };
@@ -337,7 +342,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
         tarjetas: inside(f),
         estados: [],
         resultado,
-        lista: { de: list?.de ?? '', simbolo: list?.simbolo ?? programSymbol('lista'), elemento: programSymbol(f.item), posicion: programSymbol(f.index), valores: items === undefined ? undefined : (Array.isArray(items) ? items.flat() : [items]).map((x) => shown(x) ?? '') },
+        lista: { de: list?.de ?? '', simbolo: list?.simbolo ?? programSymbol('lista'), elemento: programSymbol(f.item), posicion: programSymbol(f.index), valores: items === undefined ? undefined : (!Array.isArray(items) ? [items] : f.by === 'rows' && items.length > 1 && items[0].length > 1 ? items.map((r) => [r]) : items.flat()).map((x) => shown(x) ?? '') },
         ...(gatheredFrom ? { resultados: { de: gatheredFrom.de, simbolo: programSymbol('resultados'), valores: gatheredList(run?.values.get(`${f.id}:out:resultado`)) } } : {}),
         traza: traceOf(f, [{ id: 'elemento', port: 'cur:item' }]),
       };
@@ -385,6 +390,7 @@ export function programScene(program: Program, run: RunResult | null): DatosEsce
 export function frameValues(program: Program, run: RunResult | null): Record<string, Valor> {
   const out: Record<string, Valor> = {};
   if (!run) return out;
+  const exact = program.nodes.some((n) => n.kind === 'iterate' && n.exact);
   for (const f of program.nodes.filter(isFrame)) {
     const t = run.frames.get(f.id);
     if (t) {
@@ -393,8 +399,8 @@ export function frameValues(program: Program, run: RunResult | null): Record<str
     }
     if (f.kind === 'iterate')
       for (const s of f.states) {
-        const v = run.values.get(`${f.id}:hist:${s}`), h = numbers(v) ?? motorValue(v);
-        if (h !== undefined) out[historial(f.id, s)] = h;
+        const v = run.values.get(`${f.id}:hist:${s}`), h = numbers(v) ?? asList(motorValue(v, exact) ?? []);
+        if (v !== undefined) out[historial(f.id, s)] = h;
       }
   }
   return out;

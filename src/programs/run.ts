@@ -419,11 +419,16 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
     for (const [name, port] of Object.entries(frameNames(f))) inner.names.set(name, `${f.id}:${port}`);
     const list = inputOf(f, 'in:lista', env);
     const grid: Value[][] = isMatrix(list) ? list : [[list]];
+    // By rows, each round gets a whole row, as a list (a column), as in the engine's editor.
+    const byRows = f.by === 'rows';
+    /** A round that gives a list gives a row: by rows, and over a plain list. */
+    const gathers = byRows || grid.every((r) => r.length === 1);
+    const rounds: PValue[][] = !byRows ? grid : (grid.length > 1 && grid[0].length > 1 ? grid.map((r) => r.map((x) => [x])) : grid.flat()).map((x) => [x]);
     const chosen = new Map<string, number>();
     const out: Value[][] = [];
     let i = 0;
     let stopped: StopReason = 'done';
-    for (const row of grid) {
+    for (const row of rounds) {
       const outRow: Value[] = [];
       for (const item of row) {
         if (now() > deadline) {
@@ -438,10 +443,13 @@ export function runProgram(program: Program, args: PValue[], options: RunOptions
         const r = inputOf(f, 'next:resultado', inner);
         inner.vals.set(`${f.id}:next:resultado`, r);
         record(t, inner, chosen);
-        outRow.push(isMatrix(r) ? (r.length === 1 && r[0].length === 1 ? r[0][0] : { error: '#VALUE!' }) : r);
+        if (gathers && isMatrix(r) && r.length && (r.length === 1 || r.every((x) => x.length === 1))) outRow.push(...r.flat());
+        else outRow.push(isMatrix(r) ? (r.length === 1 && r[0].length === 1 ? r[0][0] : { error: '#VALUE!' }) : r);
       }
       out.push(outRow);
     }
+    // (rows of different lengths don't make a table)
+    if (gathers) out.forEach((r, j) => r.length !== out[0].length && out.splice(j, 1, [{ error: '#VALUE!' }]));
     keepLast(inner, chosen);
     t.reason = stopped;
     t.message = REASON_TEXT[stopped];

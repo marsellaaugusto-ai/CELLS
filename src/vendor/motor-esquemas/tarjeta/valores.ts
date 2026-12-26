@@ -13,7 +13,7 @@
 // La misma cuenta está en el núcleo (python/motor_esquemas/notacion/valores.py), con casos compartidos.
 
 import { aNumero } from '../calculo/pasos';
-import { delim, mat, n, sim, type Nodo } from '../notacion/arbol';
+import { delim, fila, mat, n, op, sim, txt, v as letra, type Nodo } from '../notacion/arbol';
 
 export type Vector = number[];
 export type Matriz = number[][];
@@ -30,7 +30,13 @@ export interface Fraccion {
   num: number | string;
   den: number | string;
 }
-export type Valor = number | string | Vector | Matriz | Complejo | Fraccion;
+/** Un elemento de una lista: un número, un texto, un complejo o una fracción. */
+export type Elemento = number | string | Complejo | Fraccion;
+/** Una lista con elementos que no son todos números (el historial de un estado complejo, por ejemplo). */
+export type Lista = Elemento[];
+/** Una tabla con elementos que no son todos números: una lista de filas. */
+export type Tabla = Elemento[][];
+export type Valor = number | string | Vector | Matriz | Lista | Tabla | Complejo | Fraccion;
 
 export const esComplejo = (v: unknown): v is Complejo => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as Complejo).re === 'number' && typeof (v as Complejo).im === 'number';
 
@@ -44,6 +50,16 @@ export function textoDeFraccion(f: Fraccion): string {
   const menos = n.startsWith('-') !== d.startsWith('-') && !/^-?0+$/.test(n);
   const [a, b] = [n.replace(/^[-+]/, ''), d.replace(/^[-+]/, '')];
   return `${menos ? '−' : ''}${a}${b === '1' ? '' : `/${b}`}`;
+}
+
+/** Cuántas cifras de cada parte de una fracción se escriben enteras. */
+export const CIFRAS_DE_FRACCION = 12;
+/**
+ * Una fracción como se muestra: igual que `textoDeFraccion`, pero una parte de más de `CIFRAS_DE_FRACCION`
+ * cifras va cortada («665857…832»), para que no estire la tarjeta. El número entero va en el título.
+ */
+export function fraccionCorta(f: Fraccion): string {
+  return textoDeFraccion(f).replace(/\d+/g, (x) => (x.length > CIFRAS_DE_FRACCION ? `${x.slice(0, 6)}…${x.slice(-3)}` : x));
 }
 
 /**
@@ -73,20 +89,20 @@ export function numeroDe(v: Valor | null | undefined): number {
 export function conCifras(v: Valor, cifras: number): Valor {
   const f = (x: number) => (Number.isFinite(x) ? Number(x.toPrecision(cifras)) : x);
   if (typeof v === 'number') return f(v);
-  if (esArreglo(v)) return esMatriz(v) ? v.map((fila) => fila.map(f)) : v.map(f);
+  if (esArreglo(v)) return (v as (Elemento | Elemento[])[]).map((x) => conCifras(x, cifras)) as Lista | Tabla;
   return esComplejo(v) ? { re: f(v.re), im: f(v.im) } : v;
 }
 
-export const esArreglo = (v: Valor | undefined): v is Vector | Matriz => Array.isArray(v);
-export const esMatriz = (v: Vector | Matriz): v is Matriz => v.length > 0 && Array.isArray(v[0]);
+export const esArreglo = (v: Valor | undefined): v is Lista | Tabla => Array.isArray(v);
+export const esMatriz = (v: Lista | Tabla): v is Tabla => v.length > 0 && Array.isArray(v[0]);
 
 /** Las filas de un arreglo: un vector es una columna. */
-export function filasDe(v: Vector | Matriz): number[][] {
+export function filasDe(v: Lista | Tabla): Elemento[][] {
   return esMatriz(v) ? v : v.map((x) => [x]);
 }
 
 /** La dimensión, para escribir al lado: «n = 3» un vector, «3×3» una matriz. */
-export function textoDeDimension(v: Vector | Matriz): string {
+export function textoDeDimension(v: Lista | Tabla): string {
   // con espacios finos: en la letra de ancho fijo, «n = 3» se veía ancho
   if (!esMatriz(v)) return `n\u2009=\u2009${v.length}`;
   return `${v.length}×${Math.max(0, ...v.map((f) => f.length))}`;
@@ -98,8 +114,19 @@ function aLaVista(largo: number): (number | null)[] {
   return [...Array.from({ length: PRIMERAS }, (_, i) => i), null, largo - 1];
 }
 
+/** Un elemento de una lista, escrito: un número o un texto, una fracción (1/3) o un complejo (3 + 4i). */
+function arbolDeElemento(x: Elemento, decimales?: number): Nodo {
+  if (esFraccion(x)) return n(fraccionCorta(x));
+  if (esComplejo(x)) {
+    if (x.im === 0) return n(x.re, decimales);
+    const i = [...(Math.abs(x.im) === 1 ? [] : [n(Math.abs(x.im), decimales)]), letra('i')];
+    return x.re === 0 ? fila(...(x.im < 0 ? [op('−')] : []), ...i) : fila(n(x.re, decimales), op(x.im < 0 ? '−' : '+'), ...i);
+  }
+  return typeof x === 'number' ? n(x, decimales) : txt(x);
+}
+
 /** El árbol de notación de un vector o una matriz: entre corchetes, recortado si es muy grande. */
-export function arbolDeValor(v: Vector | Matriz, decimales?: number): Nodo {
+export function arbolDeValor(v: Lista | Tabla, decimales?: number): Nodo {
   const filas = filasDe(v);
   const columnas = Math.max(0, ...filas.map((f) => f.length));
   const fs = aLaVista(filas.length);
@@ -110,7 +137,7 @@ export function arbolDeValor(v: Vector | Matriz, decimales?: number): Nodo {
       if (i === null) return sim('⋮');
       if (j === null) return sim('⋯');
       const x = filas[i][j];
-      return x === undefined ? sim('') : n(x, decimales);
+      return x === undefined ? sim('') : arbolDeElemento(x, decimales);
     }),
   );
   return delim('[', ']', mat(celdas, { alin: 'r' }));
@@ -123,7 +150,10 @@ export function arbolDeValor(v: Vector | Matriz, decimales?: number): Nodo {
  * negativos) y una matriz como mapa de calor de un solo tono (sin rojo ni azul: en estructuras son
  * tracción y compresión). Devuelve un SVG para poner junto al símbolo y la dimensión.
  */
-export function vistaCompacta(v: Vector | Matriz, ancho = 96, alto = 26): SVGSVGElement {
+export function vistaCompacta(v0: Lista | Tabla, ancho = 96, alto = 26): SVGSVGElement {
+  // (una fracción entra como número; un texto o un complejo no tiene barra)
+  const numero = (x: Elemento) => (typeof x === 'string' ? NaN : numeroDe(x));
+  const v: Vector | Matriz = esMatriz(v0) ? v0.map((f) => f.map(numero)) : v0.map(numero);
   const SVGNS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(SVGNS, 'svg');
   svg.setAttribute('class', 'compacta');
@@ -137,15 +167,16 @@ export function vistaCompacta(v: Vector | Matriz, ancho = 96, alto = 26): SVGSVG
     if (op !== undefined) r.setAttribute('fill-opacity', op.toFixed(3));
     svg.append(r);
   };
-  if (!esMatriz(v)) {
-    const todos = v.filter(Number.isFinite);
+  if (!Array.isArray(v[0])) {
+    const xs = v as Vector;
+    const todos = xs.filter(Number.isFinite);
     const lo = Math.min(0, ...todos);
     const hi = Math.max(0, ...todos);
-    const n = Math.min(v.length, ancho);
+    const n = Math.min(xs.length, ancho);
     const paso = ancho / n;
     const y = (x: number) => alto - (hi > lo ? ((x - lo) / (hi - lo)) * alto : alto / 2);
     for (let i = 0; i < n; i++) {
-      const x = v[Math.floor((i * v.length) / n)];
+      const x = xs[Math.floor((i * xs.length) / n)];
       if (!Number.isFinite(x)) continue;
       const [a, b] = [y(x), y(0)];
       rect(i * paso + paso * 0.1, Math.min(a, b), paso * 0.8, Math.max(0.8, Math.abs(b - a)));
@@ -157,14 +188,15 @@ export function vistaCompacta(v: Vector | Matriz, ancho = 96, alto = 26): SVGSVG
     }
     return svg;
   }
-  const filas = v.length;
-  const cols = Math.max(1, ...v.map((f) => f.length));
-  const todos = v.flat().filter(Number.isFinite);
+  const m = v as Matriz;
+  const filas = m.length;
+  const cols = Math.max(1, ...m.map((f) => f.length));
+  const todos = m.flat().filter(Number.isFinite);
   const lo = Math.min(...todos);
   const hi = Math.max(...todos);
   const lado = Math.min(ancho / cols, alto / filas);
   svg.setAttribute('width', String(lado * cols));
   svg.setAttribute('viewBox', `0 0 ${lado * cols} ${alto}`);
-  v.forEach((f, i) => f.forEach((x, j) => Number.isFinite(x) && rect(j * lado, i * lado, lado, lado, 0.12 + 0.88 * (hi > lo ? (x - lo) / (hi - lo) : 0.5))));
+  m.forEach((f, i) => f.forEach((x, j) => Number.isFinite(x) && rect(j * lado, i * lado, lado, lado, 0.12 + 0.88 * (hi > lo ? (x - lo) / (hi - lo) : 0.5))));
   return svg;
 }
